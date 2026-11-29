@@ -62,6 +62,10 @@ sudo apt-get install -y build-essential pkg-config curl git autoconf bison re2c 
 ```bash
 brew install autoconf bison re2c pkg-config openssl@3 curl oniguruma libxml2 sqlite libffi gettext icu4c libpq argon2 readline libsodium
 export PATH="$(brew --prefix bison)/bin:$PATH"
+for lib in openssl@3 curl oniguruma libxml2 sqlite libffi icu4c libpq libsodium; do
+    PKG_CONFIG_PATH="$(brew --prefix "$lib")/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+done
+export PKG_CONFIG_PATH
 ```
 
 在 Rapira 源码目录中，使用单独的 `php-src` 检出运行 `php` 目标：
@@ -82,7 +86,7 @@ make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
 ```
 
-这些命令不会构建 `igbinary`。要在 PHP 8.4 和 PHP 8.5 上获得完整的发布版扩展集，请使用[构建脚本](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh)。它会下载固定版本的 `igbinary` 归档文件、验证其 SHA-256 校验和，并传入 `--enable-igbinary`。Rapira 不随附 `redis`。
+这些命令不会构建 `igbinary`。在 macOS 上，请向 `./configure` 传入 `--with-iconv="$(xcrun --show-sdk-path)/usr"` 和 `--with-gettext="$(brew --prefix gettext)"`，或者运行[构建脚本](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh)。要在 PHP 8.4 和 PHP 8.5 上获得完整的发布版扩展集，请使用[构建脚本](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh)。它会下载固定版本的 `igbinary` 归档文件、验证其 SHA-256 校验和，并传入 `--enable-igbinary`。Rapira 不随附 `redis`。
 
 ### 不带版本号的 `libphp.so` 名称
 

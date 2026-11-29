@@ -186,7 +186,7 @@ APP_ENV=prod rapira serve rapira.toml
 APP_ENV = "prod"
 ```
 
-部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
+部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache` 或 `opcache.restrict_api`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。如果设置了 `opcache.restrict_api`，请在每次部署后重启 Rapira。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
 
 在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Symfony 时，请在 builder 阶段预热 `var/cache/prod`，并将 `/tmp` 挂载为可写。未设置 `APP_SHARE_DIR` 时，Symfony 会将 `FilesystemAdapter` 缓存池写入缓存目录。请在 `cache:warmup` 之前以及运行时设置 `APP_SHARE_DIR=var/share`，然后将 `/app/var/share` 挂载为可写（`--tmpfs /app/var/share:rw,mode=1777`）。或者，配置 Redis 等外部缓存，同时保持 `/app/var/cache/prod` 只读。
 

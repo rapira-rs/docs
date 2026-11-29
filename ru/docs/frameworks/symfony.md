@@ -186,7 +186,7 @@ APP_ENV=prod rapira serve rapira.toml
 APP_ENV = "prod"
 ```
 
-После развёртывания отправьте `SIGUSR2` серверу, чтобы перезагрузить приложения. Эта перезагрузка очищает OPcache, поэтому она загружает новый код и при `opcache.validate_timestamps = 0`, если не задан `opcache.file_cache`. Перезапустите Rapira после изменения файла, который загружает `opcache.preload`. См. [Запуск в продакшене](/ru/docs/deployment).
+После развёртывания отправьте `SIGUSR2` серверу, чтобы перезагрузить приложения. Эта перезагрузка очищает OPcache, поэтому она загружает новый код и при `opcache.validate_timestamps = 0`, если не заданы `opcache.file_cache` или `opcache.restrict_api`. Если задан `opcache.restrict_api`, перезапускайте Rapira после каждого развёртывания. Перезапустите Rapira после изменения файла, который загружает `opcache.preload`. См. [Запуск в продакшене](/ru/docs/deployment).
 
 При запуске Symfony в [контейнере Distroless](/ru/docs/intro/installation#distroless) в режиме только для чтения предварительно прогрейте `var/cache/prod` на этапе сборки и смонтируйте `/tmp` для записи. Без `APP_SHARE_DIR` Symfony записывает пулы `FilesystemAdapter` в каталог кеша. Задайте `APP_SHARE_DIR=var/share` перед `cache:warmup` и во время выполнения, затем смонтируйте `/app/var/share` для записи (`--tmpfs /app/var/share:rw,mode=1777`). Либо настройте внешний кеш, например Redis, оставляя `/app/var/cache/prod` только для чтения.
 

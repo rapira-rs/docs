@@ -69,5 +69,5 @@ curl http://127.0.0.1:8000/
 | `2` | 命令行无效，例如未知选项或缺少 `CONFIG`。 |
 | `70` | 常驻 worker 在其线程池处理任何工作单元前达到 `max_boot_failures`。 |
 | `101` | 一个 PHP worker 线程发生 panic。 |
-| `124` | 某个线程池中的所有 worker 在超过 `request_terminate_timeout_secs` 后的 5 秒看门狗宽限期内仍处于阻塞状态。 |
+| `124` | 某个线程池中的所有 worker 在超过 `request_terminate_timeout_secs` 后的 5 秒看门狗宽限期过后仍处于阻塞状态。 |
 | `130` | 停止期间收到第二个 `SIGTERM` 或 `SIGINT`，并强制退出。 |

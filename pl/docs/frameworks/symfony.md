@@ -186,7 +186,7 @@ Możesz też ustawić `APP_ENV` w [`[http.pool.env]`](/pl/docs/configuration#htt
 APP_ENV = "prod"
 ```
 
-Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache`. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
+Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache` lub `opcache.restrict_api`. Gdy ustawiono `opcache.restrict_api`, uruchom Rapirę ponownie po każdym wdrożeniu. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
 
 Gdy uruchamiasz Symfony w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, utwórz zawczasu `var/cache/prod` na etapie budowania i zamontuj `/tmp` z prawem zapisu. Bez `APP_SHARE_DIR` Symfony zapisuje pule `FilesystemAdapter` w katalogu cache. Ustaw `APP_SHARE_DIR=var/share` przed `cache:warmup` oraz w czasie działania, a następnie zamontuj `/app/var/share` z prawem zapisu (`--tmpfs /app/var/share:rw,mode=1777`). Alternatywnie skonfiguruj zewnętrzny cache, taki jak Redis, pozostawiając `/app/var/cache/prod` tylko do odczytu.
 

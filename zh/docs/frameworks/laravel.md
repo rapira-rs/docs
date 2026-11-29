@@ -186,9 +186,9 @@ max_requests = 500
 
 `max_requests` 在高于此值、最多为此值 1.5 倍的随机请求数后回收应用。它限制内存泄漏的影响，但不会修复泄漏。请参阅[进程模型](/zh/docs/process-model)。
 
-在 Worker 和 Dispatcher 模式下，应用代码保留在内存中。部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
+在 Worker 和 Dispatcher 模式下，应用代码保留在内存中。部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache` 或 `opcache.restrict_api`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。如果设置了 `opcache.restrict_api`，请在每次部署后重启 Rapira。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
 
-在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Laravel 时，请在运行 `php artisan config:cache` 之前设置 `LOG_CHANNEL=stderr`，并运行 `php artisan view:cache`。请配置外部 session、cache 和 queue 驱动（或为基于数据库的驱动配置可写的外部数据库），使 Laravel 不会写入 SQLite。将 `/tmp` 挂载为可写，并将 `/app/storage/framework/views` 挂载为可写，因为 Laravel 的 `/up` 健康检查会使用 `tempnam()` 编译一个未缓存的 vendor Blade 视图。如果使用基于文件的 session 或 cache 驱动，请改为将 `/app/storage` 挂载为可写。
+在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Laravel 时，请在运行 `php artisan config:cache` 之前设置 `LOG_CHANNEL=stderr`，并运行 `php artisan view:cache`。请配置外部 session、cache 和 queue 驱动（或为基于数据库的驱动配置可写的外部数据库），使 Laravel 不会写入 SQLite。请将 `/tmp` 挂载为可写。Laravel 的 `/up` 健康检查会使用 `tempnam()` 编译一个未缓存的 vendor Blade 视图，因此它需要将 `/app/storage/framework/views` 挂载为可写。在该路径上挂载空的 `tmpfs` 会隐藏构建时视图，Laravel 会在首次使用时编译视图。如果不想使用该挂载并保持构建时编译的视图只读，请使用 Rapira 的 `/livez` 和 `/readyz` 探针，或者使用非 Blade 的健康检查路由。如果使用基于文件的 session 或 cache 驱动，请将 `/app/storage` 挂载为可写。
 
 ## 开发
 

@@ -186,7 +186,7 @@ Alternatively, set `APP_ENV` in [`[http.pool.env]`](/docs/configuration#http-poo
 APP_ENV = "prod"
 ```
 
-After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` is set. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
+After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` or `opcache.restrict_api` is set. With `opcache.restrict_api` set, restart Rapira after each deployment. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
 
 When you run Symfony in a read-only [Distroless container](/docs/intro/installation#distroless), pre-warm `var/cache/prod` in the builder stage and mount `/tmp` writable. Without `APP_SHARE_DIR`, Symfony writes `FilesystemAdapter` pools to the cache directory. Set `APP_SHARE_DIR=var/share` before `cache:warmup` and at runtime, then mount `/app/var/share` writable (`--tmpfs /app/var/share:rw,mode=1777`). Alternatively, configure an external cache such as Redis while keeping `/app/var/cache/prod` read-only.
 

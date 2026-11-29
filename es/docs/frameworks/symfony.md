@@ -186,7 +186,7 @@ Como alternativa, define `APP_ENV` en [`[http.pool.env]`](/es/docs/configuration
 APP_ENV = "prod"
 ```
 
-Después de un despliegue, envía `SIGUSR2` al servidor para recargar las aplicaciones. Esta recarga vacía OPcache, así que carga el código nuevo también cuando `opcache.validate_timestamps = 0`, salvo que `opcache.file_cache` esté configurado. Reinicia Rapira después de cambiar un archivo que carga `opcache.preload`. Consulta [En producción](/es/docs/deployment).
+Después de un despliegue, envía `SIGUSR2` al servidor para recargar las aplicaciones. Esta recarga vacía OPcache, así que carga el código nuevo también cuando `opcache.validate_timestamps = 0`, salvo que `opcache.file_cache` u `opcache.restrict_api` esté configurado. Con `opcache.restrict_api` definido, reinicia Rapira después de cada despliegue. Reinicia Rapira después de cambiar un archivo que carga `opcache.preload`. Consulta [En producción](/es/docs/deployment).
 
 Cuando ejecutes Symfony en un [contenedor Distroless](/es/docs/intro/installation#distroless) de solo lectura, precalienta `var/cache/prod` en la etapa de compilación y monta `/tmp` con permiso de escritura. Sin `APP_SHARE_DIR`, Symfony escribe los pools de `FilesystemAdapter` en el directorio de caché. Establece `APP_SHARE_DIR=var/share` antes de `cache:warmup` y en tiempo de ejecución, y monta `/app/var/share` con permiso de escritura (`--tmpfs /app/var/share:rw,mode=1777`). Como alternativa, configura una caché externa como Redis manteniendo `/app/var/cache/prod` de solo lectura.
 

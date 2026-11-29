@@ -62,6 +62,10 @@ Instala las dependencias de compilación en macOS:
 ```bash
 brew install autoconf bison re2c pkg-config openssl@3 curl oniguruma libxml2 sqlite libffi gettext icu4c libpq argon2 readline libsodium
 export PATH="$(brew --prefix bison)/bin:$PATH"
+for lib in openssl@3 curl oniguruma libxml2 sqlite libffi icu4c libpq libsodium; do
+    PKG_CONFIG_PATH="$(brew --prefix "$lib")/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+done
+export PKG_CONFIG_PATH
 ```
 
 Desde el directorio de código fuente de Rapira, ejecuta el objetivo `php` con una copia dedicada de `php-src`:
@@ -82,7 +86,7 @@ make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
 ```
 
-Estos comandos no compilan `igbinary`. Para el conjunto completo de extensiones de los releases en PHP 8.4 y PHP 8.5, usa [el script de compilación](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh). Descarga el archivo fijado de `igbinary`, comprueba su suma de verificación SHA-256 y pasa `--enable-igbinary`. Rapira no incluye `redis`.
+Estos comandos no compilan `igbinary`. En macOS, pasa `--with-iconv="$(xcrun --show-sdk-path)/usr"` y `--with-gettext="$(brew --prefix gettext)"` a `./configure`, o ejecuta [el script de compilación](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh). Para el conjunto completo de extensiones de los releases en PHP 8.4 y PHP 8.5, usa [el script de compilación](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh). Descarga el archivo fijado de `igbinary`, comprueba su suma de verificación SHA-256 y pasa `--enable-igbinary`. Rapira no incluye `redis`.
 
 ### El nombre `libphp.so` a secas
 
