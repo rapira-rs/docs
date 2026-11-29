@@ -188,7 +188,7 @@ max_requests = 500
 
 En los modos Worker y Dispatcher, el código de la aplicación permanece en memoria. Después de un despliegue, envía `SIGUSR2` al servidor para recargar las aplicaciones. Esta recarga vacía OPcache, así que carga el código nuevo también cuando `opcache.validate_timestamps = 0`, salvo que `opcache.file_cache` esté configurado. Reinicia Rapira después de cambiar un archivo que carga `opcache.preload`. Consulta [En producción](/es/docs/deployment).
 
-Cuando ejecutes Laravel en un [contenedor Distroless](/es/docs/intro/installation#distroless) de solo lectura, establece `LOG_CHANNEL=stderr` y drivers de sesión y caché que no usen SQLite antes de ejecutar `php artisan config:cache`, y ejecuta también `php artisan view:cache`. Monta `/tmp` con permiso de escritura y monta también `/app/storage/framework/views` (o `/app/storage`) con permiso de escritura porque la comprobación de estado integrada `/up` de Laravel compila con `tempnam()` una vista Blade de `vendor` que no está en caché.
+Cuando ejecutes Laravel en un [contenedor Distroless](/es/docs/intro/installation#distroless) de solo lectura, establece `LOG_CHANNEL=stderr` antes de `php artisan config:cache` y ejecuta `php artisan view:cache`. Configura drivers externos de sesión, caché y colas (o una base de datos externa con permiso de escritura para los drivers basados en base de datos) para que Laravel no escriba en SQLite. Monta `/tmp` con permiso de escritura y monta `/app/storage/framework/views` con permiso de escritura porque la comprobación de estado `/up` de Laravel compila con `tempnam()` una vista Blade de `vendor` que no está en caché. Si usas drivers de sesión o caché basados en archivos, monta `/app/storage` con permiso de escritura en su lugar.
 
 ## Desarrollo
 

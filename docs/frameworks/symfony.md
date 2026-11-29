@@ -103,7 +103,7 @@ After `$kernel->reboot(null)`, get the new container with `$kernel->getContainer
 
 Rapira keeps `$_ENV` until the worker script restarts. It does not rebuild this superglobal for each request. Values that `bootEnv()` loads before the loop remain available during later requests. This behavior also applies with `variables_order = "GPCS"` and `auto_globals_jit = On`.
 
-Before the first request, `$_SERVER` contains the startup and pool environment. Dotenv does not replace a variable that `$_SERVER` or `$_ENV` already contains. So an environment variable has priority over the same variable in `.env`, also with `variables_order = "GPCS"`.
+When `variables_order` includes `S`, `$_SERVER` contains the startup and pool environment before the first request. `$_ENV` contains it when `variables_order` includes `E`. Dotenv does not replace a variable that `$_SERVER` or `$_ENV` already contains. Thus, an environment variable takes priority over `.env` when `variables_order` includes `S` or `E`, including `variables_order = "GPCS"`.
 
 For example, add `usePutenv()` if application code must read Dotenv values with `getenv()`:
 
@@ -188,7 +188,7 @@ APP_ENV = "prod"
 
 After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` is set. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
 
-When you run Symfony in a read-only [Distroless container](/docs/intro/installation#distroless), pre-warm `var/cache/prod` in the builder stage and mount `/tmp` writable. Symfony 8.1 sets `APP_SHARE_DIR=var/share` for `FilesystemAdapter` cache pools, so also mount `/app/var/share` writable (`--tmpfs /app/var/share:rw,mode=1777`) or configure an external cache such as Redis while keeping `/app/var/cache/prod` read-only.
+When you run Symfony in a read-only [Distroless container](/docs/intro/installation#distroless), pre-warm `var/cache/prod` in the builder stage and mount `/tmp` writable. Without `APP_SHARE_DIR`, Symfony writes `FilesystemAdapter` pools to the cache directory. Set `APP_SHARE_DIR=var/share` before `cache:warmup` and at runtime, then mount `/app/var/share` writable (`--tmpfs /app/var/share:rw,mode=1777`). Alternatively, configure an external cache such as Redis while keeping `/app/var/cache/prod` read-only.
 
 ## What resets between requests
 

@@ -75,7 +75,7 @@ Rapira reconstruye todo lo de la columna izquierda para cada petición. El códi
 | Funciones de shutdown registradas **dentro** del handler | Los valores de `$_ENV` cargados antes del bucle |
 | El reloj de `max_execution_time`, que se reinicia para cada petición | |
 
-Rapira inicia un temporizador de `max_execution_time` nuevo para cada petición y lo pausa mientras espera trabajo o espacio en el flujo de respuesta. Por defecto, [`http.pool.execution_clock`](/es/docs/configuration#http-pool) es `"wall"` (tiempo transcurrido). En Linux con temporizadores por hilo, define `http.pool.execution_clock = "cpu"` para contar solo el tiempo de CPU del hilo del worker.
+Rapira inicia un temporizador de `max_execution_time` nuevo para cada petición y lo pausa mientras espera trabajo o espacio en el flujo de respuesta. Por defecto, [`http.pool.execution_clock`](/es/docs/configuration#http-pool) es `"wall"` (tiempo transcurrido). En Linux con temporizadores por hilo, define `http.pool.execution_clock = "cpu"` para contar solo el tiempo de CPU del hilo del worker. Con múltiples workers y sin temporizadores por hilo, Rapira establece `max_execution_time=0` y `max_input_time=-1`, mientras que `request_terminate_timeout_secs` sigue aplicándose.
 
 Los tres comportamientos siguientes se aplican a un worker persistente.
 
@@ -157,7 +157,7 @@ Rapira inicia PHP una vez en el hilo principal antes de que arranquen los worker
 
 En PHP 8.4, OPcache es un archivo `opcache.so` separado que necesita una línea `zend_extension` en `php.ini`. PHP 8.5 y PHP 8.6 incluyen OPcache en `libphp`. Consulta [php.ini](/es/docs/intro/installation#php-ini).
 
-En producción, `opcache.validate_timestamps = 0` elimina la comprobación de archivos de cada petición. Este ajuste impide la invalidación automática de la caché. Una recarga vacía OPcache, así que una recarga después de un despliegue carga el código nuevo, salvo que `opcache.file_cache` esté configurado. Los archivos que carga `opcache.preload` necesitan un reinicio completo. Consulta [En producción](/es/docs/deployment) para ver la secuencia.
+En producción, `opcache.validate_timestamps = 0` elimina la comprobación de archivos de cada petición. Este ajuste impide la invalidación automática de la caché. Una recarga vacía OPcache, así que una recarga después de un despliegue carga el código nuevo, salvo que `opcache.file_cache` u `opcache.restrict_api` esté configurado. Los archivos que carga `opcache.preload` necesitan un reinicio completo. Consulta [En producción](/es/docs/deployment) para ver la secuencia.
 
 Durante el desarrollo, una aplicación persistente no vuelve a leer su código de inicialización. Este comportamiento no depende de OPcache. Después de cambiar el script del worker o los servicios iniciados, pulsa Ctrl-C. Después, vuelve a ejecutar `rapira serve rapira.toml`.
 

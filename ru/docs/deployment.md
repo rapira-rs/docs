@@ -29,6 +29,7 @@ Type=exec
 WorkingDirectory=/srv/app
 ExecStart=/usr/bin/rapira serve /etc/rapira/rapira.toml
 ExecReload=/bin/kill -USR2 $MAINPID
+KillMode=mixed
 Restart=on-failure
 RuntimeDirectory=rapira
 Environment=PHPRC=/etc/rapira
@@ -53,6 +54,7 @@ sudo systemctl enable --now rapira
 
 - `Type=exec`: Rapira работает на **переднем плане**, поэтому `$MAINPID` указывает на процесс сервера.
 - `ExecReload`: команда `systemctl reload rapira` отправляет `SIGUSR2` серверу. Этот сигнал запускает описанную ниже перезагрузку.
+- `KillMode=mixed`: systemd отправляет `SIGTERM` только Rapira, чтобы дочерние процессы `proc_open()` продолжали работать, пока Rapira завершает текущую работу. После выхода Rapira или истечения `TimeoutStopSec` systemd отправляет `SIGKILL` оставшимся процессам.
 - `Restart=on-failure`: systemd перезапускает Rapira после сбоя. После обычной остановки перезапуск не выполняется.
 - `RuntimeDirectory=rapira`: systemd создаёт `/run/rapira` при запуске и удаляет его при остановке. Приведённые ниже примеры хранят pid-файл и Unix-сокет в этом каталоге.
 - `Environment=PHPRC`: PHP использует этот каталог для поиска `php.ini`.

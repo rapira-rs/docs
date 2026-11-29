@@ -29,6 +29,7 @@ Type=exec
 WorkingDirectory=/srv/app
 ExecStart=/usr/bin/rapira serve /etc/rapira/rapira.toml
 ExecReload=/bin/kill -USR2 $MAINPID
+KillMode=mixed
 Restart=on-failure
 RuntimeDirectory=rapira
 Environment=PHPRC=/etc/rapira
@@ -53,6 +54,7 @@ The unit uses these settings:
 
 - `Type=exec`: Rapira runs in the **foreground**, so `$MAINPID` identifies the server process.
 - `ExecReload`: `systemctl reload rapira` sends `SIGUSR2` to the server. This signal starts the reload process described below.
+- `KillMode=mixed`: systemd sends `SIGTERM` only to Rapira so `proc_open()` child processes keep running while Rapira drains. After Rapira exits or `TimeoutStopSec` expires, systemd sends `SIGKILL` to remaining processes.
 - `Restart=on-failure`: systemd restarts Rapira after a failure. It does not restart Rapira after a normal stop.
 - `RuntimeDirectory=rapira`: systemd creates `/run/rapira` during start and removes it during stop. The examples below put the pidfile and Unix socket in this directory.
 - `Environment=PHPRC`: PHP uses this directory to find `php.ini`.

@@ -75,7 +75,7 @@ See [Configuration](/docs/configuration#http-pool) for the other pool keys.
 | `getInfo(): HttpDispatcherInfo` | Returns `pendingCount()`, the requests in the queue of this worker, and `activeCount()`, which is `0` or `1`. |
 | `name(): string` | Returns `http`. |
 
-`receive()` blocks the PHP thread while it waits. The worker uses no CPU during the wait. The PHP `max_execution_time` timer pauses while waiting for a request or response stream space, and starts again for each request. On Linux with per-thread timers, set `http.pool.execution_clock = "cpu"` to count only worker thread CPU time. Rapira skips a queued request when its client left before the request reached PHP.
+`receive()` blocks the PHP thread while it waits. The worker uses no CPU during the wait. The PHP `max_execution_time` timer pauses while waiting for a request or response stream space, and starts again for each request. On Linux with per-thread timers, set `http.pool.execution_clock = "cpu"` to count only worker thread CPU time. With multiple workers and no per-thread timers, Rapira sets `max_execution_time=0` and `max_input_time=-1`, while `http.pool.request_terminate_timeout_secs` still applies. Rapira skips a queued request when its client left before the request reached PHP.
 
 ## One exchange at a time
 

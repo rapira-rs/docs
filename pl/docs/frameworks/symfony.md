@@ -103,7 +103,7 @@ Po `$kernel->reboot(null)` pobierz nowy kontener przez `$kernel->getContainer()`
 
 Rapira zachowuje `$_ENV` do ponownego uruchomienia skryptu workera. Nie odtwarza tej zmiennej superglobalnej przy każdym żądaniu. Wartości wczytane przez `bootEnv()` przed pętlą pozostają dostępne podczas późniejszych żądań. To zachowanie działa także z `variables_order = "GPCS"` i `auto_globals_jit = On`.
 
-Przed pierwszym żądaniem `$_SERVER` zawiera środowisko startowe i środowisko puli. Dotenv nie zastępuje zmiennej, którą `$_SERVER` lub `$_ENV` już zawiera. Dlatego zmienna środowiskowa ma pierwszeństwo przed tą samą zmienną w `.env`, także z `variables_order = "GPCS"`.
+Gdy `variables_order` zawiera `S`, `$_SERVER` zawiera środowisko startowe i środowisko puli przed pierwszym żądaniem. `$_ENV` zawiera je, gdy `variables_order` zawiera `E`. Dotenv nie zastępuje zmiennej, którą `$_SERVER` lub `$_ENV` już zawiera. Dlatego zmienna środowiskowa ma pierwszeństwo przed `.env`, gdy `variables_order` zawiera `S` lub `E`, w tym przy `variables_order = "GPCS"`.
 
 Na przykład dodaj `usePutenv()`, jeśli kod aplikacji musi odczytać wartości Dotenv przez `getenv()`:
 
@@ -188,7 +188,7 @@ APP_ENV = "prod"
 
 Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache`. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
 
-Gdy uruchamiasz Symfony w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, utwórz zawczasu `var/cache/prod` na etapie budowania i zamontuj `/tmp` z prawem zapisu. Symfony 8.1 ustawia `APP_SHARE_DIR=var/share` dla pul cache `FilesystemAdapter`, więc zamontuj także `/app/var/share` z prawem zapisu (`--tmpfs /app/var/share:rw,mode=1777`) albo skonfiguruj zewnętrzny cache, taki jak Redis, pozostawiając `/app/var/cache/prod` tylko do odczytu.
+Gdy uruchamiasz Symfony w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, utwórz zawczasu `var/cache/prod` na etapie budowania i zamontuj `/tmp` z prawem zapisu. Bez `APP_SHARE_DIR` Symfony zapisuje pule `FilesystemAdapter` w katalogu cache. Ustaw `APP_SHARE_DIR=var/share` przed `cache:warmup` oraz w czasie działania, a następnie zamontuj `/app/var/share` z prawem zapisu (`--tmpfs /app/var/share:rw,mode=1777`). Alternatywnie skonfiguruj zewnętrzny cache, taki jak Redis, pozostawiając `/app/var/cache/prod` tylko do odczytu.
 
 ## Zerowanie stanu między żądaniami
 

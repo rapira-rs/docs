@@ -60,10 +60,10 @@ Every other method or path gets `404` with an empty body. A path of a disabled s
 `/readyz` checks each PHP pool: `http`, then `grpc`. A pool is ready when at least one of its workers is idle or busy with a unit. Workers that start or drain do not count. `/readyz` returns `503` in these cases:
 
 - The workers of a pool start and do not yet wait for a unit. In Worker and Dispatcher modes, the entry script must boot first.
-- The entry script fails to boot. The worker retries with backoff, and the pool becomes ready after a boot succeeds. No request is necessary.
+- The entry script fails to boot and no worker in the pool is idle or busy. Each failed worker retries with backoff, and the pool becomes ready after a boot succeeds. No request is necessary.
 - Every worker of a pool is draining.
 
-A reload keeps `/readyz` at `200`, because worker threads stay running. See [Signals](/docs/process-model#signals) for the reload.
+A reload keeps `/readyz` at `200` when the new app boots. If the new app fails to boot and no worker in the pool is ready, `/readyz` returns `503` until a boot succeeds. See [Signals](/docs/process-model#signals) for the reload.
 
 Some cases give no answer at all. At the start of a stop, the observability listener stops accepting connections. If a worker reaches `max_boot_failures` before its pool serves a unit, the server exits with code `70`. See [Exit codes](/docs/cli#exit-codes).
 

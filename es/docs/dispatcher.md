@@ -75,7 +75,7 @@ Consulta [Configuración](/es/docs/configuration#http-pool) para ver las demás 
 | `getInfo(): HttpDispatcherInfo` | Devuelve `pendingCount()`, las peticiones en la cola de este worker, y `activeCount()`, que es `0` o `1`. |
 | `name(): string` | Devuelve `http`. |
 
-`receive()` bloquea el hilo de PHP mientras espera. El worker no usa CPU durante la espera. El temporizador `max_execution_time` de PHP se pausa mientras espera una petición o espacio en el flujo de respuesta, y empieza de nuevo para cada petición. En Linux con temporizadores por hilo, define `http.pool.execution_clock = "cpu"` para contar solo el tiempo de CPU del hilo del worker. Rapira omite una petición en cola cuando su cliente se fue antes de que la petición llegara a PHP.
+`receive()` bloquea el hilo de PHP mientras espera. El worker no usa CPU durante la espera. El temporizador `max_execution_time` de PHP se pausa mientras espera una petición o espacio en el flujo de respuesta, y empieza de nuevo para cada petición. En Linux con temporizadores por hilo, define `http.pool.execution_clock = "cpu"` para contar solo el tiempo de CPU del hilo del worker. Con múltiples workers y sin temporizadores por hilo, Rapira establece `max_execution_time=0` y `max_input_time=-1`, mientras que `http.pool.request_terminate_timeout_secs` sigue aplicándose. Rapira omite una petición en cola cuando su cliente se fue antes de que la petición llegara a PHP.
 
 ## Un exchange a la vez
 

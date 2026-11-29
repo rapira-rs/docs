@@ -60,10 +60,10 @@ Cualquier otro método o ruta recibe `404` con un cuerpo vacío. La ruta de una 
 `/readyz` comprueba cada pool de PHP: primero `http`, después `grpc`. Un pool está listo cuando al menos uno de sus workers está inactivo u ocupado con una unidad. Los workers que arrancan o que drenan no cuentan. `/readyz` devuelve `503` en estos casos:
 
 - Los workers de un pool arrancan y todavía no esperan una unidad. En los modos Worker y Dispatcher, el script de entrada debe inicializarse primero.
-- El script de entrada no se inicializa. El worker lo intenta de nuevo con espera progresiva, y el pool queda listo después de una inicialización correcta. No es necesaria ninguna petición.
+- El script de entrada no se inicializa y ningún worker del pool está inactivo u ocupado. Cada worker que falla lo intenta de nuevo con espera progresiva, y el pool queda listo después de una inicialización correcta. No es necesaria ninguna petición.
 - Todos los workers de un pool están drenando.
 
-Una recarga mantiene `/readyz` en `200`, porque los hilos worker siguen ejecutándose. Consulta [Señales](/es/docs/process-model#signals) para la recarga.
+Una recarga mantiene `/readyz` en `200` cuando la aplicación nueva arranca. Si la aplicación nueva falla al arrancar y ningún worker del pool está listo, `/readyz` devuelve `503` hasta que un arranque tenga éxito. Consulta [Señales](/es/docs/process-model#signals) para la recarga.
 
 Algunos casos no dan ninguna respuesta. Al inicio de una parada, la escucha de observabilidad deja de aceptar conexiones. Si un worker alcanza `max_boot_failures` antes de que su pool atienda una unidad, el servidor sale con el código `70`. Consulta [Códigos de salida](/es/docs/cli#exit-codes).
 

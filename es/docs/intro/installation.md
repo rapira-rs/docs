@@ -42,7 +42,7 @@ Rapira no usa ni cambia un PHP del sistema, un pool de php-fpm ni un PHP de Home
 La `libphp` del artefacto forma parte de la compilación y no es intercambiable. El binario `rapira` se enlaza con una biblioteca concreta. La ABI de PHP cambia entre versiones menores. Por eso, una compilación de Rapira admite una sola versión menor de PHP. El nombre del archivo identifica esta versión. No necesitas instalar PHP ni configurar `php-config`.
 :::
 
-::: question ¿Cómo paso de 8.4 a 8.5?
+::: question ¿Cómo cambio de versión menor de PHP?
 Instala el paquete de la otra versión de PHP. El gestor de paquetes sustituye el paquete de Rapira instalado. Los dos paquetes usan las mismas rutas. Declaran `provides`, `conflicts` y `replaces`, u `obsoletes` en RPM. Las instalaciones desde tarball usan directorios separados y pueden existir a la vez. Arranca cada versión desde su propia ruta.
 :::
 
@@ -254,6 +254,8 @@ Ejecuta el contenedor con un sistema de archivos raíz de solo lectura y un mont
 ```bash
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
+
+Si la aplicación escribe archivos en tiempo de ejecución como registros, sesiones o cachés, monta esas rutas con permiso de escritura o usa almacenamiento externo y registro en `stderr`. Cuando ejecutes sin `--read-only`, asigna al UID `65532` la propiedad de los directorios con permiso de escritura mediante `COPY --from=builder --chown=65532:65532`.
 
 De forma predeterminada, el modo Dispatcher almacena temporalmente las subidas multiparte en `/tmp`, por lo que `/tmp` debe tener permiso de escritura salvo que `http.uploads.dir` apunte a otro montaje con permiso de escritura. Como `/bin/sh` no está presente, las funciones de PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` y la forma con cadena de `proc_open()` fallan con `ENOENT`; usa la forma con array de `proc_open()` cuando inicies un ejecutable directamente.
 

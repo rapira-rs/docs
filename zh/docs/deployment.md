@@ -13,7 +13,7 @@ Rapira 也提供 `ghcr.io/rapira-rs/rapira` 容器镜像。镜像包含 PHP，�
 
 ## 一份 systemd unit
 
-Rapira 可以替代 php-fpm。一个服务器进程管理所有监听器和 PHP worker 线程。每个进程池运行固定数量的 worker，数量由 `workers` 设置。Systemd 只需监控这一个服务器进程。不需要单独的进程管理器。
+Rapira 可以替代 php-fpm。一个服务器进程管理所有监听器和 PHP worker 线程。每个线程池运行固定数量的 worker，数量由 `workers` 设置。Systemd 只需监控这一个服务器进程。不需要单独的进程管理器。
 
 `.deb` 和 `.rpm` 软件包安装二进制文件和嵌入式 PHP。它们不安装 service unit 或 `php.ini`。这些文件包含站点特定设置。软件包更新不得替换这些文件。已安装的文件见[安装](/zh/docs/intro/installation)。
 
@@ -29,6 +29,7 @@ Type=exec
 WorkingDirectory=/srv/app
 ExecStart=/usr/bin/rapira serve /etc/rapira/rapira.toml
 ExecReload=/bin/kill -USR2 $MAINPID
+KillMode=mixed
 Restart=on-failure
 RuntimeDirectory=rapira
 Environment=PHPRC=/etc/rapira
@@ -53,6 +54,7 @@ sudo systemctl enable --now rapira
 
 - `Type=exec`：Rapira 在**前台**运行，因此 `$MAINPID` 标识服务器进程。
 - `ExecReload`：`systemctl reload rapira` 向服务器发送 `SIGUSR2`。此信号启动下面所述的重载过程。
+- `KillMode=mixed`：systemd 只向 Rapira 发送 `SIGTERM`，以便在 Rapira 排空期间 `proc_open()` 子进程继续运行。Rapira 退出或 `TimeoutStopSec` 到期后，systemd 向其余进程发送 `SIGKILL`。
 - `Restart=on-failure`：systemd 在 Rapira 发生故障后重启它。正常停止后，systemd 不会重启 Rapira。
 - `RuntimeDirectory=rapira`：systemd 在启动时创建 `/run/rapira`，并在停止时将其删除。以下示例将 pidfile 和 Unix socket 放在此目录中。
 - `Environment=PHPRC`：PHP 使用此目录查找 `php.ini`。
@@ -119,7 +121,7 @@ Rapira 在正常关闭和宿主直接退出（`70`、`101`、`124`、`130`）时
 
 `stop_timeout_secs` 限制总的关闭等待时间（默认 `30` 秒）。打开的连接在 `stop_timeout_secs` 减去 5 秒的时间内排空；如果停止超时低于 10 秒，则排空时间为停止超时的一半。请将 systemd 的 `TimeoutStopSec` 设置为大于 `stop_timeout_secs`。
 
-部署可以将每个应用版本放在单独的目录中，并将入口脚本路径中的符号链接切换到新目录。切换后的重载会将每个进程池的每个 worker 移到新版本：代码、工作目录和默认的 sendfile 根目录。切换后请立即重载 Rapira。在重载之前，因其他原因（例如达到 `max_requests`）回收的应用会在新版本中启动。因此，在重载之前，进程池会运行两个版本。
+部署可以将每个应用版本放在单独的目录中，并将入口脚本路径中的符号链接切换到新目录。切换后的重载会将每个线程池的每个 worker 移到新版本：代码、工作目录和默认的 sendfile 根目录。切换后请立即重载 Rapira。在重载之前，因其他原因（例如达到 `max_requests`）回收的应用会在新版本中启动。因此，在重载之前，线程池会运行两个版本。
 
 重载会清空 OPcache，因此在 `opcache.validate_timestamps = 0` 时它也会加载新的 PHP 代码，除非设置了 `opcache.file_cache`。由一个 worker 重置 OPcache，同时其他 worker 等待，随后的请求重新编译其文件。
 
@@ -151,7 +153,7 @@ journalctl -u rapira -f
 
 ## 健康检查和指标
 
-添加 `[observability]` 表以提供健康探针和 Prometheus 指标。Rapira 在一个不运行 PHP 的独立线程上运行此监听器。`GET /livez` 表示服务器正在运行。`GET /readyz` 表示每个 PHP 进程池都有空闲或活动的 worker。`GET /metrics` 以 Prometheus 文本格式返回指标。
+添加 `[observability]` 表以提供健康探针和 Prometheus 指标。Rapira 在一个不运行 PHP 的独立线程上运行此监听器。`GET /livez` 表示服务器正在运行。`GET /readyz` 表示每个 PHP 线程池都有空闲或活动的 worker。`GET /metrics` 以 Prometheus 文本格式返回指标。
 
 ```toml
 [observability]
@@ -176,8 +178,8 @@ request_terminate_timeout_secs = 30
 
 `[grpc.pool]` 表接受相同的键。
 
-`max_requests` 在指定的工作单元数后在 worker 线程上回收应用。监听器、连接和进程池队列保持不变，所以没有请求丢失。Rapira 为每个 worker 增加一个随机数，最多为限制的一半，以避免同时回收。回收会释放应用的 PHP 内存。它不会释放扩展或 C 库在 PHP 之外泄漏的内存。Classic 模式忽略此设置。
+`max_requests` 在指定的工作单元数后在 worker 线程上回收应用。监听器、连接和线程池队列保持不变，所以没有请求丢失。Rapira 为每个 worker 增加一个随机数，最多为限制的一半，以避免同时回收。回收会释放应用的 PHP 内存。它不会释放扩展或 C 库在 PHP 之外泄漏的内存。Classic 模式忽略此设置。
 
-`request_terminate_timeout_secs` 为单个工作单元设置墙钟时间看门狗上限。达到限制时，看门狗中断 PHP 并唤醒阻塞的响应写入。原生 I/O 仍可能继续等待，因此请为套接字和数据库调用设置超时。再过五秒后，如果某个 worker 仍然阻塞，Rapira 会记录一次日志，同时其他 worker 继续提供服务。仅当某个进程池中的所有 worker 在宽限期过后仍处于阻塞状态时，Rapira 才以退出码 `124` 退出。
+`request_terminate_timeout_secs` 为单个工作单元设置墙钟时间看门狗上限。达到限制时，看门狗中断 PHP 并唤醒阻塞的响应写入。原生 I/O 仍可能继续等待，因此请为套接字和数据库调用设置超时。再过五秒后，如果某个 worker 仍然阻塞，Rapira 会记录一次日志，同时其他 worker 继续提供服务。仅当某个线程池中的所有 worker 在宽限期过后仍处于阻塞状态时，Rapira 才以退出码 `124` 退出。
 
-请在 `php.ini` 中设置 `memory_limit`，并为 Rapira 进程设置容器或 systemd 内存限制。有关进程池大小调整、启动失败重试、`SIGRTMAX` 和 `execution_clock`，请参阅[进程模型](/zh/docs/process-model)。
+请在 `php.ini` 中设置 `memory_limit`，并为 Rapira 进程设置容器或 systemd 内存限制。有关线程池大小调整、启动失败重试、`SIGRTMAX` 和 `execution_clock`，请参阅[进程模型](/zh/docs/process-model)。

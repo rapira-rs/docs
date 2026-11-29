@@ -188,7 +188,7 @@ max_requests = 500
 
 W trybach Worker i Dispatcher kod aplikacji pozostaje w pamięci. Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache`. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
 
-Gdy uruchamiasz Laravela w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, ustaw `LOG_CHANNEL=stderr` oraz sterowniki sesji i cache'u inne niż SQLite przed uruchomieniem `php artisan config:cache`, a także uruchom `php artisan view:cache`. Zamontuj z prawem zapisu `/tmp` oraz `/app/storage/framework/views` (lub `/app/storage`), ponieważ wbudowana kontrola stanu `/up` Laravela kompiluje niezapisany w cache'u widok Blade z pakietu vendor za pomocą `tempnam()`.
+Gdy uruchamiasz Laravela w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, ustaw `LOG_CHANNEL=stderr` przed uruchomieniem `php artisan config:cache` oraz uruchom `php artisan view:cache`. Skonfiguruj zewnętrzne sterowniki sesji, cache'u i kolejek (lub zapisywalną zewnętrzną bazę danych dla sterowników opartych na bazie danych), aby Laravel nie zapisywał danych w SQLite. Zamontuj `/tmp` oraz `/app/storage/framework/views` z prawem zapisu, ponieważ kontrola stanu `/up` Laravela kompiluje niezapisany w cache'u widok Blade z pakietu vendor za pomocą `tempnam()`. Jeśli używasz sterowników sesji lub cache'u opartych na plikach, zamiast tego zamontuj `/app/storage` z prawem zapisu.
 
 ## Programowanie
 

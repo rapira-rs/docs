@@ -9,7 +9,7 @@ Wdrożenie produkcyjne musi utrzymać dostępność Rapiry po ponownym uruchomie
 
 Rapira nie definiuje układu wdrożenia. Nie wymaga określonej ścieżki konfiguracji ani supervisora procesów. Ta strona definiuje konwencję używaną przez pozostałą dokumentację. Najpierw zainstaluj plik binarny zgodnie z [Instalacją](/pl/docs/intro/installation).
 
-Rapira jest też dostępna jako obraz `ghcr.io/rapira-rs/rapira`. Obraz zawiera PHP, a ty dodajesz do niego swoją aplikację. Mniejsze obrazy Distroless bez uprawnień roota (`php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless`) nie zawierają powłoki ani menedżera pakietów i działają poprawnie z `--read-only --tmpfs /tmp:rw,mode=1777`. Uruchom kontener z opcją `--init`, aby proces init usuwał zakończone procesy potomne. Kontener używa polityki restartów środowiska uruchomieniowego zamiast systemd. Pozostałe ustawienia nie zmieniają się. Więcej informacji zawierają sekcje [Docker](/pl/docs/intro/installation#docker) i [Obrazy Distroless](/pl/docs/intro/installation#distroless).
+Rapira jest też dostępna jako obraz `ghcr.io/rapira-rs/rapira`. Obraz zawiera PHP, a ty dodajesz do niego swoją aplikację. Mniejsze obrazy Distroless bez uprawnień roota (`php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless`) nie zawierają powłoki ani menedżera pakietów i działają poprawnie z `--read-only --tmpfs /tmp:rw,mode=1777`. Uruchom kontener z opcją `--init`, aby proces init usuwał zakończone procesy potomne. Kontener używa polityki restartów środowiska uruchomieniowego zamiast systemd. Pozostałe ustawienia się nie zmieniają. Więcej informacji zawierają sekcje [Docker](/pl/docs/intro/installation#docker) i [Obrazy Distroless](/pl/docs/intro/installation#distroless).
 
 ## Jednostka systemd
 
@@ -29,6 +29,7 @@ Type=exec
 WorkingDirectory=/srv/app
 ExecStart=/usr/bin/rapira serve /etc/rapira/rapira.toml
 ExecReload=/bin/kill -USR2 $MAINPID
+KillMode=mixed
 Restart=on-failure
 RuntimeDirectory=rapira
 Environment=PHPRC=/etc/rapira
@@ -53,6 +54,7 @@ Jednostka używa następujących ustawień:
 
 - `Type=exec`: Rapira działa na **pierwszym planie**, więc `$MAINPID` identyfikuje proces serwera.
 - `ExecReload`: polecenie `systemctl reload rapira` wysyła `SIGUSR2` do serwera. Ten sygnał rozpoczyna opisane niżej przeładowanie.
+- `KillMode=mixed`: systemd wysyła `SIGTERM` tylko do Rapiry, dzięki czemu procesy potomne uruchomione przez `proc_open()` działają dalej, gdy Rapira wygasza połączenia. Po zakończeniu działania Rapiry lub upływie `TimeoutStopSec` systemd wysyła `SIGKILL` do pozostałych procesów.
 - `Restart=on-failure`: systemd uruchamia Rapirę ponownie po awarii. Nie uruchamia jej ponownie po normalnym zatrzymaniu.
 - `RuntimeDirectory=rapira`: systemd tworzy `/run/rapira` podczas uruchamiania i usuwa go podczas zatrzymywania. Poniższe przykłady umieszczają pidfile i gniazdo uniksowe w tym katalogu.
 - `Environment=PHPRC`: PHP używa tego katalogu do znalezienia `php.ini`.

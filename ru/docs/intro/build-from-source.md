@@ -72,16 +72,17 @@ make php PHP_SRC=/path/to/php-src
 
 Цель собирает ZTS PHP с разделяемой библиотекой embed и устанавливает её в `$HOME/.local/share/php-zts`. Она включает `sodium` в каталоге `etc/php/conf.d` внутри префикса. Задайте `PHP_PREFIX`, чтобы установить PHP в другой каталог.
 
-Для релизного набора расширений настройте PHP напрямую в каталоге его исходников:
+Чтобы собрать базовый набор расширений напрямую в каталоге `php-src`:
 
 ```bash
+export PHP_PREFIX="$HOME/.local/share/php-zts"
 ./buildconf --force
-./configure --prefix="$HOME/.local/share/php-zts" $(tr '\n' ' ' < /path/to/rapira/.github/php-configure-flags.txt)
+./configure --prefix="$PHP_PREFIX" $(tr '\n' ' ' < /path/to/rapira/.github/php-configure-flags.txt)
 make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
 ```
 
-Релизные сборки для PHP 8.4 и PHP 8.5 также компилируют `igbinary` в `libphp`. [Скрипт сборки](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh) закрепляет версию исходников и контрольную сумму. Rapira не поставляет `redis`.
+Эти команды не собирают `igbinary`. Для полного релизного набора расширений на PHP 8.4 и PHP 8.5 используйте [скрипт сборки](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh). Он скачивает закреплённый архив `igbinary`, проверяет его контрольную сумму SHA-256 и передаёт `--enable-igbinary`. Rapira не поставляет `redis`.
 
 ### Простое имя `libphp.so`
 
@@ -102,13 +103,16 @@ export LD_LIBRARY_PATH="$HOME/.local/phplib:/usr/lib"
 
 ## Сборка Rapira
 
-После установки PHP соберите Rapira с помощью Cargo:
+После установки PHP задайте в `PHP_CONFIG` путь к `php-config` установленного PHP. Укажите `${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/php-config` для сборки из исходников либо `php-config` (или `php-config8.4`) для пакета дистрибутива. Затем соберите Rapira с помощью Cargo:
 
 ```bash
 git clone https://github.com/rapira-rs/rapira.git
 cd rapira
-export PHP_CONFIG="$HOME/.local/share/php-zts/bin/php-config"
-export LD_LIBRARY_PATH="$("$PHP_CONFIG" --prefix)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" # Linux
+export PHP_CONFIG="${PHP_CONFIG:-${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/php-config}"
+PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
+PHP_LIB_DIR="$PHP_PREFIX_DIR/lib"
+[ -d "$PHP_PREFIX_DIR/lib64" ] && PHP_LIB_DIR="$PHP_PREFIX_DIR/lib64:$PHP_LIB_DIR"
+export LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" # Linux
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg tokio_unstable"
 cargo build --release
 ```
@@ -135,8 +139,11 @@ mode = "worker"
 ```
 
 ```bash
-LD_LIBRARY_PATH="$HOME/.local/share/php-zts/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml         # Linux
-DYLD_LIBRARY_PATH="$HOME/.local/share/php-zts/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml   # macOS
+PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
+PHP_LIB_DIR="$PHP_PREFIX_DIR/lib"
+[ -d "$PHP_PREFIX_DIR/lib64" ] && PHP_LIB_DIR="$PHP_PREFIX_DIR/lib64:$PHP_LIB_DIR"
+LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml         # Linux
+DYLD_LIBRARY_PATH="$PHP_LIB_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml   # macOS
 ```
 
 ::: tip OPcache в PHP 8.4

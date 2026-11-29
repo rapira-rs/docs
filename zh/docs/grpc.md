@@ -7,7 +7,7 @@ description: "通过 PHP dispatcher 提供一元 gRPC、gRPC-Web 和 Connect 调
 
 Rapira 通过 PHP 处理一元 RPC 调用。一个监听器通过 HTTP/1.1 或明文 HTTP/2，在 TCP 或 Unix 套接字上接受 gRPC、gRPC-Web 和 Connect 调用。一元调用包含一个请求消息和一个响应消息。
 
-gRPC 进程池使用 Dispatcher 模式。Rapira 处理传输，并将二进制 protobuf 消息传给 PHP。每个 PHP worker 一次处理一个调用。不支持流式方法。监听器不终止 TLS。
+gRPC 线程池使用 Dispatcher 模式。Rapira 处理传输，并将二进制 protobuf 消息传给 PHP。每个 PHP worker 一次处理一个调用。不支持流式方法。监听器不终止 TLS。
 
 ## 运行回显服务
 
@@ -94,7 +94,7 @@ try {
 
 请求和响应使用同一种消息类型，因此 handler 可以直接返回这些字节。`ClosedException` 在关闭或应用重启期间结束循环。`WorkDiscardedException` 表示宿主已经取消了该调用。
 
-### 配置监听器和进程池
+### 配置监听器和线程池
 
 将以下配置保存为 `rapira.toml`：
 
@@ -239,7 +239,7 @@ $call->fail(new Rapira\Grpc\Status(
 
 Rapira 不捕获 `Rapira\Grpc\Exception\GrpcException`。请捕获它，并将其 `$status` 属性传给 `fail()`。
 
-Rapira 在 PHP 收到调用前拒绝该调用时，客户端收到 `UNAVAILABLE`。以下情况会发生这种拒绝：进程池队列持续满载 30 秒、进程池停止，或启动失败退避期间进程池中没有就绪的 worker。拦截器也可以在 PHP 收到调用前拒绝该调用。此时由拦截器设置状态，例如 `UNAUTHENTICATED`。请参阅[拦截器](#interceptors)。
+Rapira 在 PHP 收到调用前拒绝该调用时，客户端收到 `UNAVAILABLE`。以下情况会发生这种拒绝：线程池队列持续满载 30 秒、线程池停止，或启动失败退避期间线程池中没有就绪的 worker。拦截器也可以在 PHP 收到调用前拒绝该调用。此时由拦截器设置状态，例如 `UNAUTHENTICATED`。请参阅[拦截器](#interceptors)。
 
 ## 元数据
 
@@ -349,9 +349,9 @@ Rapira 不使用校验和或签名检查描述符集的内容。请使用你信�
 
 Rapira 在启动时、worker 启动前加载描述符集。描述符集无效、下载失败、缺少导入文件或配置了未知服务，都会阻止启动。更改描述符集后，请重启 Rapira。重载会保留已加载的描述符集。
 
-默认情况下，进程池提供集合中未被其他文件导入的文件里的服务。被其他文件导入的文件是依赖项，例如 `google/longrunning/operations.proto`。其中的服务不会被提供。设置 `grpc.services` 以指定所提供的服务，例如 `["billing.v1.InvoiceService"]`。当多个 Rapira 实例共用一个描述符集，或需要提供某个导入文件中的服务时，请使用此键。
+默认情况下，线程池提供集合中未被其他文件导入的文件里的服务。被其他文件导入的文件是依赖项，例如 `google/longrunning/operations.proto`。其中的服务不会被提供。设置 `grpc.services` 以指定所提供的服务，例如 `["billing.v1.InvoiceService"]`。当多个 Rapira 实例共用一个描述符集，或需要提供某个导入文件中的服务时，请使用此键。
 
-流式方法、进程池未提供的服务中的方法以及未知方法都返回 `UNIMPLEMENTED`。启动时，Rapira 为所提供服务中的每个流式方法记录一条警告。
+流式方法、线程池未提供的服务中的方法以及未知方法都返回 `UNIMPLEMENTED`。启动时，Rapira 为所提供服务中的每个流式方法记录一条警告。
 
 反射默认禁用。设置 `reflection = true` 时，Rapira 提供 `grpc.reflection.v1` 和 `grpc.reflection.v1alpha`。`ListServices` 返回所提供的服务。描述符集中的所有文件和符号都可获取，因此每个客户端都可以读取完整的描述符集。
 
@@ -396,9 +396,9 @@ JSON 转换解码每个 `google.protobuf.Any` 的内容时，为解码后的元�
 
 ## 同时运行 HTTP 和 gRPC
 
-在 ZTS PHP 上，一份配置可以同时包含 `[http]` 和 `[grpc]`。每个插件在同一个服务器进程内都有自己的监听器、PHP 入口脚本、队列和 worker 进程池。gRPC 进程池支持与 HTTP 进程池相同的 worker 数量、回收、环境变量、执行时钟和看门狗设置，且使用 `mode = "dispatcher"`。
+在 ZTS PHP 上，一份配置可以同时包含 `[http]` 和 `[grpc]`。每个插件在同一个服务器进程内都有自己的监听器、PHP 入口脚本、队列和 worker 线程池。gRPC 线程池支持与 HTTP 线程池相同的 worker 数量、回收、环境变量、执行时钟和看门狗设置，且使用 `mode = "dispatcher"`。
 
-所有 gRPC 设置请参阅[配置](./configuration#grpc)，进程池管理请参阅[进程模型](./process-model)。
+所有 gRPC 设置请参阅[配置](./configuration#grpc)，线程池管理请参阅[进程模型](./process-model)。
 
 ## Windows
 
@@ -406,4 +406,4 @@ JSON 转换解码每个 `google.protobuf.Any` 的内容时，为解码后的元�
 
 - `grpc.listen` 只接受 TCP 地址。
 - `grpc.interceptors` 和 `[grpc.auth]` 表不可用。
-- 任一进程池的 PHP 启动失败都会使服务器以退出码 70 停止。
+- 任一线程池的 PHP 启动失败都会使服务器以退出码 70 停止。

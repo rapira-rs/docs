@@ -200,7 +200,7 @@ APP_DEBUG = "0"
 
 Rapira sprawdza tabelę podczas uruchamiania, zanim wystartują workery. Pusta nazwa, nazwa zawierająca `=` lub znak NUL oraz wartość zawierająca znak NUL zatrzymują uruchamianie, a błąd podaje nazwę klucza.
 
-Zmienne puli dotyczą tylko własnej puli: `[http.pool.env]` nie jest widoczna dla workerów gRPC, a `[grpc.pool.env]` nie jest widoczna dla workerów HTTP. Zmienna puli nadpisuje zmienną środowiskową uruchomienia o tej samej nazwie, podczas gdy pozostałe zmienne uruchomienia pozostają widoczne dla `getenv()` oraz dla początkowych `$_SERVER` i `$_ENV` (gdy `variables_order` zawiera `E`).
+Zmienne puli dotyczą tylko własnej puli: `[http.pool.env]` nie jest widoczna dla workerów gRPC, a `[grpc.pool.env]` nie jest widoczna dla workerów HTTP. Zmienna puli nadpisuje zmienną środowiskową uruchomienia o tej samej nazwie. Pozostałe zmienne uruchomienia pozostają widoczne dla `getenv()`, początkowego `$_SERVER` oraz początkowego `$_ENV`, gdy `variables_order` zawiera `E`.
 
 W trybach Classic i Worker każde żądanie w `$_SERVER` zawiera zmienne z `[http.pool.env]` i żadnych innych zmiennych środowiskowych procesu. Zmienna żądania o tej samej nazwie ma pierwszeństwo: na przykład przy `SERVER_SOFTWARE = "x"` żądanie otrzymuje `$_SERVER['SERVER_SOFTWARE'] === 'Rapira'`, podczas gdy `getenv('SERVER_SOFTWARE')` zwraca `'x'`. W trybie Dispatcher `$_SERVER` zachowuje wartości początkowe (w tym `[http.pool.env]`).
 

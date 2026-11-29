@@ -75,7 +75,7 @@ Rapira rebuilds everything in the left column for every request. Ordinary PHP co
 | Shutdown functions registered **inside** the handler | `$_ENV` values loaded before the loop |
 | The `max_execution_time` clock, re-armed for each request | |
 
-Rapira starts a new `max_execution_time` timer for each request and pauses it while waiting for work or response stream space. By default, [`http.pool.execution_clock`](/docs/configuration#http-pool) is `"wall"` (elapsed time). On Linux with per-thread timers, set `http.pool.execution_clock = "cpu"` to count only worker thread CPU time.
+Rapira starts a new `max_execution_time` timer for each request and pauses it while waiting for work or response stream space. By default, [`http.pool.execution_clock`](/docs/configuration#http-pool) is `"wall"` (elapsed time). On Linux with per-thread timers, set `http.pool.execution_clock = "cpu"` to count only worker thread CPU time. With multiple workers and no per-thread timers, Rapira sets `max_execution_time=0` and `max_input_time=-1`, while `request_terminate_timeout_secs` still applies.
 
 The following three behaviors apply to a persistent worker.
 
@@ -157,7 +157,7 @@ Rapira starts PHP once on the main thread before workers start. OPcache shares c
 
 On PHP 8.4, OPcache is a separate `opcache.so` file that needs a `zend_extension` line in `php.ini`. PHP 8.5 and PHP 8.6 include OPcache in `libphp`. See [php.ini](/docs/intro/installation#php-ini).
 
-In production, `opcache.validate_timestamps = 0` removes the file check from each request. This setting prevents automatic cache invalidation. A reload empties OPcache, so a reload after a deployment loads the new code, unless `opcache.file_cache` is set. Files that `opcache.preload` loads need a complete restart. See [running in production](/docs/deployment) for the sequence.
+In production, `opcache.validate_timestamps = 0` removes the file check from each request. This setting prevents automatic cache invalidation. A reload empties OPcache, so a reload after a deployment loads the new code, unless `opcache.file_cache` or `opcache.restrict_api` is set. Files that `opcache.preload` loads need a complete restart. See [running in production](/docs/deployment) for the sequence.
 
 During development, a persistent application does not read its initialization code again. This behavior does not depend on OPcache. After changes to the worker script or initialized services, press Ctrl-C. Then run `rapira serve rapira.toml` again.
 

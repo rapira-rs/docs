@@ -64,7 +64,7 @@ rapira serve rapira.toml
 
 Worker 模式中的一个请求对应 `while` 循环的一次迭代。每次调用 handler 之前，Rapira 重新填充超全局变量。调用之后，Rapira 运行请求的 shutdown 函数，刷新输出缓冲，并关闭 session。Rapira 在这些步骤之后发送响应。脚本在 handler 外持有的值保留在内存中。
 
-在第一次调用 `handle_request()` 之前，`$_SERVER` 包含启动环境和进程池环境以及入口脚本路径，与 PHP CLI 下相同。完整列表请参阅[执行模式](/zh/docs/execution-modes)。
+在第一次调用 `handle_request()` 之前，`$_SERVER` 包含启动环境和线程池环境以及入口脚本路径，与 PHP CLI 下相同。完整列表请参阅[执行模式](/zh/docs/execution-modes)。
 
 ## 每个 worker 一个循环
 
@@ -147,7 +147,7 @@ worker 需要能容纳完整响应的内存。响应体增长期间，worker 最
 
 `handle_request()` 需要只有 Worker 模式才有的常驻循环。在 Classic 模式和 Dispatcher 模式下，它抛出 `Rapira\Exception\NotInWorkerModeError`。所有 Rapira 异常类都实现标记接口 `Rapira\Exception\RapiraThrowable`。一些使用错误是普通的 `\Error` 或 `\ValueError`，捕获 `RapiraThrowable` 的 `catch` 不会捕获它们。例如在 handler 内部调用 `handle_request()`。
 
-`Rapira\get_mode()` 以 `Rapira\Mode` 的 case 返回该 worker 所属进程池的[模式](/zh/docs/execution-modes)。在多种模式下运行的脚本在进入循环之前读取它：
+`Rapira\get_mode()` 以 `Rapira\Mode` 的 case 返回该 worker 所属线程池的[模式](/zh/docs/execution-modes)。在多种模式下运行的脚本在进入循环之前读取它：
 
 ```php
 if (\Rapira\get_mode() === \Rapira\Mode::Worker) {
@@ -164,11 +164,11 @@ if (\Rapira\get_mode() === \Rapira\Mode::Worker) {
 
 **未回收的循环引用。**PHP 引用计数会立即释放大多数值。只有循环回收器运行时，PHP 才会释放循环引用。示例在请求之间调用 `gc_collect_cycles()`。此调用是可选的，但可以使回收时间可预测。
 
-**无法完成的请求。**当前请求运行时，worker 无法处理其他请求。`http.pool.request_terminate_timeout_secs` 为单个请求设置墙钟时间的看门狗限制。到达限制时，看门狗中断 PHP 并唤醒阻塞的响应写入。再过五秒后，Rapira 对仍阻塞的 worker 记录一次日志，且仅当进程池中的所有 worker 都保持阻塞时才以 `124` 退出。有关此键和 `http.pool.max_requests`，请参阅[配置](/zh/docs/configuration)。有关看门狗的详细信息，请参阅[进程模型](/zh/docs/process-model)。
+**无法完成的请求。**当前请求运行时，worker 无法处理其他请求。`http.pool.request_terminate_timeout_secs` 为单个请求设置墙钟时间的看门狗限制。到达限制时，看门狗中断 PHP 并唤醒阻塞的响应写入。再过五秒后，Rapira 对仍阻塞的 worker 记录一次日志，且仅当线程池中的所有 worker 都保持阻塞时才以 `124` 退出。有关此键和 `http.pool.max_requests`，请参阅[配置](/zh/docs/configuration)。有关看门狗的详细信息，请参阅[进程模型](/zh/docs/process-model)。
 
-**初始化失败。**worker 脚本必须调用 `handle_request()` 并收到请求。初始化期间未捕获的异常可能在此之前结束脚本。Rapira 记为一次启动失败。重试延迟从 500 ms 开始，每次连续失败后翻倍，并在 5 秒处封顶。等待期间到达的请求不会提前触发下一次启动；当进程池中没有就绪的 worker 时，排队的请求收到 `503`。启动成功后会重置失败计数和延迟。
+**初始化失败。**worker 脚本必须调用 `handle_request()` 并收到请求。初始化期间未捕获的异常可能在此之前结束脚本。Rapira 记为一次启动失败。重试延迟从 500 ms 开始，每次连续失败后翻倍，并在 5 秒处封顶。等待期间到达的请求不会提前触发下一次启动；当线程池中没有就绪的 worker 时，排队的请求收到 `503`。启动成功后会重置失败计数和延迟。
 
-如果 worker 在其进程池处理任何请求之前达到 `http.pool.max_boot_failures`（默认 `5`），服务器以[退出码](/zh/docs/cli#exit-codes) `70` 停止。进程池处理过请求后，worker 会按退避间隔继续重试，而不是停止服务器。进程池管理请参阅[进程模型](/zh/docs/process-model#pool-management)。
+如果 worker 在其线程池处理任何请求之前达到 `http.pool.max_boot_failures`（默认 `5`），服务器以[退出码](/zh/docs/cli#exit-codes) `70` 停止。线程池处理过请求后，worker 会按退避间隔继续重试，而不是停止服务器。线程池管理请参阅[进程模型](/zh/docs/process-model#pool-management)。
 
 **未捕获的异常影响一个请求，不影响 worker。**如果 handler 抛出异常，Rapira 先调用 `set_exception_handler()` 注册的回调。如果没有回调处理该异常，Rapira 返回 `500`，除非 handler 已经发送响应头。在这两种情况下，循环都会继续。handler 中调用 `exit()` 或 `die()` 只结束当前请求，Rapira 将输出作为响应发送。致命错误会结束 worker 脚本，Rapira 以新的初始化再次运行脚本。
 

@@ -75,7 +75,7 @@ W workerze HTTP `\Rapira\get_dispatcher()` zwraca `Rapira\Http\HttpDispatcher`. 
 | `getInfo(): HttpDispatcherInfo` | Zwraca `pendingCount()`, czyli liczbę żądań w kolejce tego workera, oraz `activeCount()`, które wynosi `0` lub `1`. |
 | `name(): string` | Zwraca `http`. |
 
-Podczas oczekiwania `receive()` blokuje wątek PHP. Worker nie używa procesora podczas oczekiwania. Licznik PHP `max_execution_time` zatrzymuje się podczas oczekiwania na żądanie lub miejsce w strumieniu odpowiedzi i startuje od nowa dla każdego żądania. Na Linuksie z timerami per wątek ustaw `http.pool.execution_clock = "cpu"`, aby liczyć wyłącznie czas procesora wątku workera. Rapira pomija żądanie z kolejki, gdy jego klient odłączył się, zanim żądanie dotarło do PHP.
+Podczas oczekiwania `receive()` blokuje wątek PHP. Worker nie używa procesora podczas oczekiwania. Licznik PHP `max_execution_time` zatrzymuje się podczas oczekiwania na żądanie lub miejsce w strumieniu odpowiedzi i startuje od nowa dla każdego żądania. Na Linuksie z timerami per wątek ustaw `http.pool.execution_clock = "cpu"`, aby liczyć wyłącznie czas procesora wątku workera. Przy wielu workerach i bez timerów per wątek Rapira ustawia `max_execution_time=0` oraz `max_input_time=-1`, podczas gdy `http.pool.request_terminate_timeout_secs` nadal obowiązuje. Rapira pomija żądanie z kolejki, gdy jego klient odłączył się, zanim żądanie dotarło do PHP.
 
 ## Jedna wymiana naraz
 

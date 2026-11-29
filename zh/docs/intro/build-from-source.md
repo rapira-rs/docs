@@ -29,7 +29,7 @@ Rapira 将 PHP 解释器链接到自己的进程中，不使用 socket。使用 
 启用 OPcache 的多 worker 运行需要 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。Rapira 会检查各个次版本中是否为 PHP 8.4.29、8.5.14、8.6.1 或更高版本。
 
 ::: info NTS PHP 回退
-发行版中的 embed 软件包通常是非线程安全（NTS）的。链接到 NTS PHP 的构建只能运行一个包含单个 worker 的进程池。当 `workers` 大于 `1` 时，Rapira 会发出警告，并且会拒绝第二个 PHP 进程池。
+发行版中的 embed 软件包通常是非线程安全（NTS）的。链接到 NTS PHP 的构建只能运行一个包含单个 worker 的线程池。当 `workers` 大于 `1` 时，Rapira 会发出警告，并且会拒绝第二个 PHP 线程池。
 :::
 
 有几个发行版打包了 NTS embed SAPI：
@@ -72,16 +72,17 @@ make php PHP_SRC=/path/to/php-src
 
 此目标构建带共享 embed 库的 ZTS PHP，并将其安装到 `$HOME/.local/share/php-zts` 下。它在前缀的 `etc/php/conf.d` 目录中启用 `sodium`。设置 `PHP_PREFIX` 可安装到其他位置。
 
-对于发布版扩展集，请在 PHP 源码目录中直接配置 PHP：
+要在 `php-src` 目录中直接构建核心扩展集：
 
 ```bash
+export PHP_PREFIX="$HOME/.local/share/php-zts"
 ./buildconf --force
-./configure --prefix="$HOME/.local/share/php-zts" $(tr '\n' ' ' < /path/to/rapira/.github/php-configure-flags.txt)
+./configure --prefix="$PHP_PREFIX" $(tr '\n' ' ' < /path/to/rapira/.github/php-configure-flags.txt)
 make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
 ```
 
-PHP 8.4 和 PHP 8.5 上的发布构建还会将 `igbinary` 编译进 `libphp`。[构建脚本](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh)固定了其源码版本和校验和。Rapira 不随附 `redis`。
+这些命令不会构建 `igbinary`。要在 PHP 8.4 和 PHP 8.5 上获得完整的发布版扩展集，请使用[构建脚本](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh)。它会下载固定版本的 `igbinary` 归档文件、验证其 SHA-256 校验和，并传入 `--enable-igbinary`。Rapira 不随附 `redis`。
 
 ### 不带版本号的 `libphp.so` 名称
 
@@ -102,13 +103,16 @@ export LD_LIBRARY_PATH="$HOME/.local/phplib:/usr/lib"
 
 ## 构建 Rapira
 
-安装 PHP 之后，使用 Cargo 构建 Rapira：
+安装 PHP 之后，将 `PHP_CONFIG` 设为已安装 PHP 的 `php-config`。源码构建请使用 `${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/php-config`，发行版软件包请使用 `php-config`（或 `php-config8.4`）。然后使用 Cargo 构建 Rapira：
 
 ```bash
 git clone https://github.com/rapira-rs/rapira.git
 cd rapira
-export PHP_CONFIG="$HOME/.local/share/php-zts/bin/php-config"
-export LD_LIBRARY_PATH="$("$PHP_CONFIG" --prefix)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" # Linux
+export PHP_CONFIG="${PHP_CONFIG:-${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/php-config}"
+PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
+PHP_LIB_DIR="$PHP_PREFIX_DIR/lib"
+[ -d "$PHP_PREFIX_DIR/lib64" ] && PHP_LIB_DIR="$PHP_PREFIX_DIR/lib64:$PHP_LIB_DIR"
+export LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" # Linux
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg tokio_unstable"
 cargo build --release
 ```
@@ -135,8 +139,11 @@ mode = "worker"
 ```
 
 ```bash
-LD_LIBRARY_PATH="$HOME/.local/share/php-zts/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml         # Linux
-DYLD_LIBRARY_PATH="$HOME/.local/share/php-zts/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml   # macOS
+PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
+PHP_LIB_DIR="$PHP_PREFIX_DIR/lib"
+[ -d "$PHP_PREFIX_DIR/lib64" ] && PHP_LIB_DIR="$PHP_PREFIX_DIR/lib64:$PHP_LIB_DIR"
+LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml         # Linux
+DYLD_LIBRARY_PATH="$PHP_LIB_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml   # macOS
 ```
 
 ::: tip PHP 8.4 上的 OPcache

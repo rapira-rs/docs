@@ -42,7 +42,7 @@ Rapira nie używa ani nie zmienia istniejącego systemowego PHP, puli php-fpm an
 `libphp` w artefakcie jest częścią kompilacji i nie jest wymienna. Plik binarny `rapira` jest zlinkowany z jedną konkretną biblioteką. ABI PHP zmienia się między wersjami pomocniczymi. Dlatego jedna kompilacja Rapiry obsługuje jedną wersję pomocniczą PHP. Nazwa pliku określa tę wersję. Nie musisz instalować PHP ani konfigurować `php-config`.
 :::
 
-::: question Jak przejść z 8.4 na 8.5?
+::: question Jak przełączyć wersję pomocniczą PHP?
 Zainstaluj pakiet dla drugiej wersji PHP. Menedżer pakietów zastąpi zainstalowany pakiet Rapiry. Oba pakiety używają tych samych ścieżek. Deklarują `provides`, `conflicts` i `replaces`, a w RPM `obsoletes`. Instalacje z archiwów używają osobnych katalogów i mogą istnieć jednocześnie. Uruchamiaj każdą wersję z jej własnej ścieżki.
 :::
 
@@ -254,6 +254,8 @@ Uruchom kontener z głównym systemem plików tylko do odczytu oraz zapisywalnym
 ```bash
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
+
+Jeśli aplikacja zapisuje w czasie działania pliki, takie jak logi, sesje lub cache, zamontuj te ścieżki z prawem zapisu albo użyj zewnętrznego magazynu i logowania na `stderr`. Gdy uruchamiasz bez `--read-only`, nadaj UID `65532` własność zapisywalnych katalogów za pomocą `COPY --from=builder --chown=65532:65532`.
 
 Tryb Dispatcher domyślnie zapisuje tymczasowo przesyłane pliki multipart w `/tmp`, więc `/tmp` musi być zapisywalny, chyba że `http.uploads.dir` wskazuje inny zapisywalny punkt montowania. Ponieważ `/bin/sh` nie istnieje, funkcje PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` oraz `proc_open()` w formie tekstowej kończą się błędem `ENOENT`; przy bezpośrednim uruchamianiu pliku wykonywalnego użyj `proc_open()` w formie tablicy.
 

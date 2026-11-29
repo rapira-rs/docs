@@ -200,7 +200,7 @@ APP_DEBUG = "0"
 
 Rapira valida la tabla en el arranque antes de que inicien los workers. Un nombre vacío, un nombre que contiene `=` o NUL, o un valor que contiene NUL detiene el arranque, y el error indica el nombre de la clave.
 
-Las variables del pool se aplican solo a su propio pool: `[http.pool.env]` no es visible para los workers gRPC, y `[grpc.pool.env]` no es visible para los workers HTTP. Una variable del pool sustituye a una variable de entorno del arranque con el mismo nombre, mientras que otras variables del arranque siguen siendo visibles para `getenv()` y para `$_SERVER` y `$_ENV` de arranque (cuando `variables_order` contiene `E`).
+Las variables del pool se aplican solo a su propio pool: `[http.pool.env]` no es visible para los workers gRPC, y `[grpc.pool.env]` no es visible para los workers HTTP. Una variable del pool sustituye a una variable de entorno del arranque con el mismo nombre. Otras variables del arranque siguen siendo visibles para `getenv()`, `$_SERVER` de arranque y `$_ENV` de arranque cuando `variables_order` contiene `E`.
 
 En los modos Classic y Worker, el `$_SERVER` de cada petición contiene las variables de `[http.pool.env]` y ninguna otra variable de entorno del proceso. Una variable de petición con el mismo nombre prevalece: por ejemplo, con `SERVER_SOFTWARE = "x"`, una petición obtiene `$_SERVER['SERVER_SOFTWARE'] === 'Rapira'`, mientras que `getenv('SERVER_SOFTWARE')` devuelve `'x'`. En el modo Dispatcher, `$_SERVER` conserva sus valores de arranque (incluido `[http.pool.env]`).
 

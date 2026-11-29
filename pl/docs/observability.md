@@ -60,10 +60,10 @@ Każda inna metoda lub ścieżka dostaje `404` z pustą treścią. Ścieżka wy�
 `/readyz` sprawdza każdą pulę PHP: najpierw `http`, potem `grpc`. Pula jest gotowa, gdy co najmniej jeden z jej workerów jest bezczynny lub obsługuje jednostkę pracy. Workery, które się uruchamiają lub kończą pracę przed zatrzymaniem, nie są liczone. `/readyz` zwraca `503` w tych przypadkach:
 
 - Workery puli się uruchamiają i jeszcze nie czekają na jednostkę pracy. W trybach Worker i Dispatcher skrypt wejściowy musi najpierw zakończyć rozruch.
-- Rozruch skryptu wejściowego się nie udaje. Worker ponawia próby z narastającym opóźnieniem, a pula staje się gotowa po udanym rozruchu. Żądanie nie jest potrzebne.
+- Rozruch skryptu wejściowego się nie udaje i żaden worker w puli nie jest bezczynny ani zajęty. Każdy worker po nieudanym rozruchu ponawia próby z narastającym opóźnieniem, a pula staje się gotowa po udanym rozruchu. Żądanie nie jest potrzebne.
 - Każdy worker puli kończy pracę przed zatrzymaniem.
 
-Przeładowanie utrzymuje `/readyz` na `200`, ponieważ wątki workerów nadal działają. Przeładowanie opisuje sekcja [Sygnały](/pl/docs/process-model#signals).
+Przeładowanie utrzymuje `/readyz` na `200`, gdy nowa aplikacja zakończy rozruch. Jeśli rozruch nowej aplikacji się nie uda i żaden worker w puli nie jest gotowy, `/readyz` zwraca `503` do czasu udanego rozruchu. Przeładowanie opisuje sekcja [Sygnały](/pl/docs/process-model#signals).
 
 W niektórych przypadkach nie ma żadnej odpowiedzi. Na początku zatrzymywania nasłuch observability przestaje przyjmować połączenia. Jeśli worker osiągnie `max_boot_failures`, zanim jego pula obsłuży jednostkę pracy, serwer kończy działanie z kodem `70`. Zobacz [Kody wyjścia](/pl/docs/cli#exit-codes).
 

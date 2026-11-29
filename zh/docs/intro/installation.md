@@ -42,7 +42,7 @@ Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。
 产物中的 `libphp` 是构建的一部分，不能替换。`rapira` 二进制文件链接到一个特定的库。PHP ABI 在次版本之间会变化。因此，一个 Rapira 构建只支持一个 PHP 次版本。文件名标明此版本。你不需要安装 PHP，也不需要配置 `php-config`。
 :::
 
-::: question 如何从 8.4 切换到 8.5？
+::: question 如何切换 PHP 次版本？
 安装另一个 PHP 版本的软件包。包管理器会替换已安装的 Rapira 软件包。两个软件包使用相同的路径。它们声明 `provides`、`conflicts` 和 `replaces`，RPM 中为 `obsoletes`。压缩包安装使用不同的目录，可以同时存在。从各自的路径启动每个版本。
 :::
 
@@ -254,6 +254,8 @@ COPY --from=builder /app /app
 ```bash
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
+
+如果应用需要写入日志、session 或缓存等运行时文件，请将这些路径挂载为可写，或改用外部存储和 `stderr` 日志。如果不使用 `--read-only` 运行，请使用 `COPY --from=builder --chown=65532:65532` 将可写目录的所有权授予 UID `65532`。
 
 Dispatcher 模式默认在 `/tmp` 下暂存 multipart 上传文件，因此 `/tmp` 必须可写，除非 `http.uploads.dir` 指向另一个可写挂载目录。由于没有 `/bin/sh`，PHP 的 `exec()`、`shell_exec()`、`system()`、`passthru()`、`popen()` 以及字符串形式的 `proc_open()` 会因 `ENOENT` 而失败；直接启动可执行文件时，请使用数组形式的 `proc_open()`。
 

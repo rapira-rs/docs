@@ -23,7 +23,7 @@ Rapira 不提供 php-fpm 的 `fastcgi_finish_request()` 函数。使用 `rapira_
 
 ## 模式选择
 
-在 `rapira.toml` 的 `[http.pool]` 表里写 `mode = "classic"` 来选择 Classic 模式。只有 HTTP 进程池支持 Classic 模式。完整键列表请参阅[配置](/zh/docs/configuration)。
+在 `rapira.toml` 的 `[http.pool]` 表里写 `mode = "classic"` 来选择 Classic 模式。只有 HTTP 线程池支持 Classic 模式。完整键列表请参阅[配置](/zh/docs/configuration)。
 
 Classic 模式的入口脚本就是普通 PHP：
 

@@ -125,11 +125,11 @@ Rapira 原样发送其他 PHP 字段，例如重复的 `Set-Cookie`、`Vary` 和
 | `413` | 请求体大于 `http.max_body_size_mb`，或 multipart 请求体超过 `[http.uploads]` 的某个上限。 |
 | `500` | worker 池已停止。在 Dispatcher 模式下，Rapira 无法将上传的文件写入 `[http.uploads].dir`。 |
 | `502` | PHP worker 在发送响应头前结束。 |
-| `503` | 进程池队列持续满 30 秒。 |
+| `503` | 线程池队列持续满 30 秒。 |
 
 Rapira 发送以下状态码时不带这两个字段：
 
-- 启动失败退避期间进程池中没有就绪的 worker 时发送 `503`。
+- 启动失败退避期间线程池中没有就绪的 worker 时发送 `503`。
 - PHP 设置低于 `200` 的最终状态码（例如 `101`）时发送 `502`。
 - Dispatcher 脚本在 Rapira 发送响应头前释放 exchange 时发送 `500`。
 

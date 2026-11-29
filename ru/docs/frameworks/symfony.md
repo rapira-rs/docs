@@ -103,7 +103,7 @@ while (\Rapira\handle_request($handler)) {
 
 Rapira сохраняет `$_ENV` до повторного запуска скрипта воркера. Она не пересоздаёт эту суперглобальную переменную для каждого запроса. Значения, которые `bootEnv()` загружает до цикла, доступны в последующих запросах. Это поведение также действует с `variables_order = "GPCS"` и `auto_globals_jit = On`.
 
-До первого запроса `$_SERVER` содержит окружение запуска и пула. Dotenv не заменяет переменную, которая уже есть в `$_SERVER` или `$_ENV`. Поэтому переменная окружения имеет приоритет над той же переменной в `.env`, в том числе с `variables_order = "GPCS"`.
+Когда `variables_order` включает `S`, до первого запроса `$_SERVER` содержит окружение запуска и пула. `$_ENV` содержит его, когда `variables_order` включает `E`. Dotenv не заменяет переменную, которая уже есть в `$_SERVER` или `$_ENV`. Поэтому переменная окружения имеет приоритет над `.env`, когда `variables_order` включает `S` или `E`, в том числе при `variables_order = "GPCS"`.
 
 Например, добавьте `usePutenv()`, если код приложения должен читать значения Dotenv через `getenv()`:
 
@@ -188,7 +188,7 @@ APP_ENV = "prod"
 
 После развёртывания отправьте `SIGUSR2` серверу, чтобы перезагрузить приложения. Эта перезагрузка очищает OPcache, поэтому она загружает новый код и при `opcache.validate_timestamps = 0`, если не задан `opcache.file_cache`. Перезапустите Rapira после изменения файла, который загружает `opcache.preload`. См. [Запуск в продакшене](/ru/docs/deployment).
 
-При запуске Symfony в [контейнере Distroless](/ru/docs/intro/installation#distroless) в режиме только для чтения предварительно прогрейте `var/cache/prod` на этапе сборки и смонтируйте `/tmp` для записи. Symfony 8.1 задаёт `APP_SHARE_DIR=var/share` для пулов кеша `FilesystemAdapter`, поэтому также смонтируйте `/app/var/share` для записи (`--tmpfs /app/var/share:rw,mode=1777`) или настройте внешний кеш, например Redis, оставляя `/app/var/cache/prod` только для чтения.
+При запуске Symfony в [контейнере Distroless](/ru/docs/intro/installation#distroless) в режиме только для чтения предварительно прогрейте `var/cache/prod` на этапе сборки и смонтируйте `/tmp` для записи. Без `APP_SHARE_DIR` Symfony записывает пулы `FilesystemAdapter` в каталог кеша. Задайте `APP_SHARE_DIR=var/share` перед `cache:warmup` и во время выполнения, затем смонтируйте `/app/var/share` для записи (`--tmpfs /app/var/share:rw,mode=1777`). Либо настройте внешний кеш, например Redis, оставляя `/app/var/cache/prod` только для чтения.
 
 ## Сброс состояния между запросами
 

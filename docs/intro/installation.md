@@ -255,6 +255,8 @@ Run the container with a read-only root filesystem and a writable `/tmp` mount:
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
 
+If the application writes runtime files such as logs, sessions, or caches, mount those paths writable or use external storage and `stderr` logging. When you run without `--read-only`, give UID `65532` ownership of writable directories with `COPY --from=builder --chown=65532:65532`.
+
 Dispatcher mode spools multipart uploads under `/tmp` by default, so `/tmp` must be writable unless `http.uploads.dir` points to another writable mount. Because `/bin/sh` is absent, PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()`, and string-form `proc_open()` fail with `ENOENT`; use array-form `proc_open()` when spawning an executable directly.
 
 ### Updates on PHP releases

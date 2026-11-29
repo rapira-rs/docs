@@ -75,7 +75,7 @@ Rapira odtwarza wszystko w lewej kolumnie przy każdym żądaniu. Zwykły kod PH
 | Funkcje shutdown zarejestrowane **wewnątrz** handlera | Wartości `$_ENV` wczytane przed pętlą |
 | Zegar `max_execution_time`, uruchamiany ponownie dla każdego żądania | |
 
-Rapira uruchamia nowy zegar `max_execution_time` dla każdego żądania i zatrzymuje go podczas oczekiwania na pracę lub miejsce w strumieniu odpowiedzi. Domyślnie [`http.pool.execution_clock`](/pl/docs/configuration#http-pool) ma wartość `"wall"` (czas rzeczywisty). Na Linuksie z timerami per wątek ustaw `http.pool.execution_clock = "cpu"`, aby liczyć wyłącznie czas procesora wątku workera.
+Rapira uruchamia nowy zegar `max_execution_time` dla każdego żądania i zatrzymuje go podczas oczekiwania na pracę lub miejsce w strumieniu odpowiedzi. Domyślnie [`http.pool.execution_clock`](/pl/docs/configuration#http-pool) ma wartość `"wall"` (czas rzeczywisty). Na Linuksie z timerami per wątek ustaw `http.pool.execution_clock = "cpu"`, aby liczyć wyłącznie czas procesora wątku workera. Przy wielu workerach i bez timerów per wątek Rapira ustawia `max_execution_time=0` oraz `max_input_time=-1`, podczas gdy `request_terminate_timeout_secs` nadal obowiązuje.
 
 Trzy opisane niżej zachowania dotyczą rezydentnego workera.
 
@@ -157,7 +157,7 @@ Rapira uruchamia PHP raz w głównym wątku przed startem workerów. OPcache wsp
 
 W PHP 8.4 OPcache jest osobnym plikiem `opcache.so`, który wymaga wiersza `zend_extension` w `php.ini`. PHP 8.5 i PHP 8.6 zawierają OPcache w `libphp`. Więcej informacji zawiera sekcja [php.ini](/pl/docs/intro/installation#php-ini).
 
-W środowisku produkcyjnym `opcache.validate_timestamps = 0` wyłącza sprawdzanie plików dla każdego żądania. To ustawienie wyłącza automatyczne unieważnianie pamięci podręcznej. Przeładowanie opróżnia OPcache, więc przeładowanie po wdrożeniu wczytuje nowy kod, chyba że ustawiono `opcache.file_cache`. Pliki, które wczytuje `opcache.preload`, wymagają pełnego ponownego uruchomienia. Sekwencję opisuje [wdrożenie produkcyjne](/pl/docs/deployment).
+W środowisku produkcyjnym `opcache.validate_timestamps = 0` wyłącza sprawdzanie plików dla każdego żądania. To ustawienie wyłącza automatyczne unieważnianie pamięci podręcznej. Przeładowanie opróżnia OPcache, więc przeładowanie po wdrożeniu wczytuje nowy kod, chyba że ustawiono `opcache.file_cache` lub `opcache.restrict_api`. Pliki, które wczytuje `opcache.preload`, wymagają pełnego ponownego uruchomienia. Sekwencję opisuje [wdrożenie produkcyjne](/pl/docs/deployment).
 
 Podczas programowania trwała aplikacja nie czyta ponownie kodu inicjalizacji. To zachowanie nie zależy od OPcache. Po zmianie skryptu workera lub zainicjalizowanych usług naciśnij Ctrl-C. Następnie ponownie uruchom `rapira serve rapira.toml`.
 

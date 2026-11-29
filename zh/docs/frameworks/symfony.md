@@ -26,7 +26,7 @@ Symfony 支持常驻 worker。应用初始化内核，向其传递 `Request`，�
 
 session 使用原生 PHP session 函数。使用 session 的请求调用 `session_start()`，响应包含 session cookie。下一个请求读取已存储的 session。测试确认不同客户端得到不同的 session。
 
-每个 worker 线程有一个内核。worker 之间不共享应用对象。有关 worker 数量和进程池管理，请参阅[进程模型](/zh/docs/process-model)。
+每个 worker 线程有一个内核。worker 之间不共享应用对象。有关 worker 数量和线程池管理，请参阅[进程模型](/zh/docs/process-model)。
 
 ## 前置条件
 
@@ -103,7 +103,7 @@ while (\Rapira\handle_request($handler)) {
 
 Rapira 会保留 `$_ENV`，直到 worker 脚本重启。它不会为每个请求重建此超全局变量。`bootEnv()` 在循环前加载的值仍可用于后续请求。此行为也适用于 `variables_order = "GPCS"` 和 `auto_globals_jit = On`。
 
-在第一个请求之前，`$_SERVER` 包含启动环境和进程池环境。Dotenv 不会替换 `$_SERVER` 或 `$_ENV` 中已有的变量。因此，环境变量优先于 `.env` 中的同名变量，在 `variables_order = "GPCS"` 下也是如此。
+当 `variables_order` 包含 `S` 时，`$_SERVER` 在第一个请求之前包含启动环境和线程池环境。当 `variables_order` 包含 `E` 时，`$_ENV` 包含该环境。Dotenv 不会替换 `$_SERVER` 或 `$_ENV` 中已有的变量。因此，当 `variables_order` 包含 `S` 或 `E`（包括 `variables_order = "GPCS"`）时，环境变量优先于 `.env`。
 
 例如，如果应用代码必须使用 `getenv()` 读取 Dotenv 值，请添加 `usePutenv()`：
 
@@ -188,7 +188,7 @@ APP_ENV = "prod"
 
 部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
 
-在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Symfony 时，请在 builder 阶段预热 `var/cache/prod`，并将 `/tmp` 挂载为可写。Symfony 8.1 为 `FilesystemAdapter` 缓存池设置了 `APP_SHARE_DIR=var/share`，因此还需将 `/app/var/share` 挂载为可写（`--tmpfs /app/var/share:rw,mode=1777`），或配置 Redis 等外部缓存，同时保持 `/app/var/cache/prod` 只读。
+在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Symfony 时，请在 builder 阶段预热 `var/cache/prod`，并将 `/tmp` 挂载为可写。未设置 `APP_SHARE_DIR` 时，Symfony 会将 `FilesystemAdapter` 缓存池写入缓存目录。请在 `cache:warmup` 之前以及运行时设置 `APP_SHARE_DIR=var/share`，然后将 `/app/var/share` 挂载为可写（`--tmpfs /app/var/share:rw,mode=1777`）。或者，配置 Redis 等外部缓存，同时保持 `/app/var/cache/prod` 只读。
 
 ## 请求之间的状态重置
 

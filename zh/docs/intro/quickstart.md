@@ -99,9 +99,9 @@ rapira serve rapira.toml
 curl '127.0.0.1:8000/?name=world'
 ```
 
-多次运行 `curl` 命令。同一个 worker 处理另一个请求时，该 worker 的计数器会增加。Rapira 默认根据可用 CPU 设置 worker 数量。每个 worker 线程从进程池队列拉取等待的请求，并保留自己的计数器。
+多次运行 `curl` 命令。同一个 worker 处理另一个请求时，该 worker 的计数器会增加。Rapira 默认根据可用 CPU 设置 worker 数量。每个 worker 线程从线程池队列拉取等待的请求，并保留自己的计数器。
 
-在 `[http.pool]` 中设置 `workers = 1` 以创建一个 worker。进程池管理请参阅[进程模型](/zh/docs/process-model)。
+在 `[http.pool]` 中设置 `workers = 1` 以创建一个 worker。线程池管理请参阅[进程模型](/zh/docs/process-model)。
 
 在 `while` 循环前创建的对象会在内存中保留到 worker 脚本重新启动。这些对象包括 Composer 自动加载器、容器、连接、路由和模板。Rapira 只初始化一次此状态，而不是为每个请求初始化。每次迭代中只有请求状态是新的。
 

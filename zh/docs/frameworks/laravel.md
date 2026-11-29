@@ -188,7 +188,7 @@ max_requests = 500
 
 在 Worker 和 Dispatcher 模式下，应用代码保留在内存中。部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
 
-在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Laravel 时，请在运行 `php artisan config:cache` 之前设置 `LOG_CHANNEL=stderr` 以及非 SQLite 的 session 和 cache 驱动，并运行 `php artisan view:cache`。将 `/tmp` 挂载为可写，并将 `/app/storage/framework/views`（或 `/app/storage`）挂载为可写，因为 Laravel 内置的 `/up` 健康检查会使用 `tempnam()` 编译一个未缓存的 vendor Blade 视图。
+在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Laravel 时，请在运行 `php artisan config:cache` 之前设置 `LOG_CHANNEL=stderr`，并运行 `php artisan view:cache`。请配置外部 session、cache 和 queue 驱动（或为基于数据库的驱动配置可写的外部数据库），使 Laravel 不会写入 SQLite。将 `/tmp` 挂载为可写，并将 `/app/storage/framework/views` 挂载为可写，因为 Laravel 的 `/up` 健康检查会使用 `tempnam()` 编译一个未缓存的 vendor Blade 视图。如果使用基于文件的 session 或 cache 驱动，请改为将 `/app/storage` 挂载为可写。
 
 ## 开发
 

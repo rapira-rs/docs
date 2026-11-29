@@ -200,7 +200,7 @@ APP_DEBUG = "0"
 
 Rapira validates the table at startup before workers start. An empty name, a name that contains `=` or NUL, or a value that contains NUL stops startup, and the error names the key.
 
-Pool variables apply only to their own pool: `[http.pool.env]` is not visible to gRPC workers, and `[grpc.pool.env]` is not visible to HTTP workers. A pool variable overrides a startup environment variable with the same name, while other startup variables remain visible to `getenv()` and to boot `$_SERVER` and `$_ENV` (when `variables_order` contains `E`).
+Pool variables apply only to their own pool: `[http.pool.env]` is not visible to gRPC workers, and `[grpc.pool.env]` is not visible to HTTP workers. A pool variable overrides a startup environment variable with the same name. Other startup variables remain visible to `getenv()`, boot `$_SERVER`, and boot `$_ENV` when `variables_order` contains `E`.
 
 In Classic and Worker modes, each request `$_SERVER` contains `[http.pool.env]` variables and no other process environment variables. A request variable with the same name wins: for example, with `SERVER_SOFTWARE = "x"`, a request gets `$_SERVER['SERVER_SOFTWARE'] === 'Rapira'`, while `getenv('SERVER_SOFTWARE')` returns `'x'`. In Dispatcher mode, `$_SERVER` keeps its startup values (including `[http.pool.env]`).
 

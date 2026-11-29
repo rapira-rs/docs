@@ -24,17 +24,17 @@ Inicjalizacja przebiega w tej kolejności:
 
 ```mermaid
 flowchart TB
-  S["server process<br/>main thread · signals · MINIT"]
-  IO["HTTP I/O shards (1..=16) / gRPC I/O runtime"]
-  Q(["pool queue"])
-  W1["PHP worker thread"]
-  W2["PHP worker thread"]
-  W3["PHP worker thread"]
+  S["proces serwera<br/>wątek główny · sygnały · MINIT"]
+  IO["shardy I/O HTTP (1..=16) / środowisko I/O gRPC"]
+  Q(["kolejka puli"])
+  W1["wątek workera PHP"]
+  W2["wątek workera PHP"]
+  W3["wątek workera PHP"]
   S --> IO
   IO --> Q
-  Q -. pull .-> W1
-  Q -. pull .-> W2
-  Q -. pull .-> W3
+  Q -. pobieranie .-> W1
+  Q -. pobieranie .-> W2
+  Q -. pobieranie .-> W3
 ```
 
 Wtyczka HTTP uruchamia dedykowane jednowątkowe shardy I/O, po jednym na CPU w zakresie `1..=16`. Wtyczka gRPC używa wielowątkowego środowiska I/O z jednym wątkiem na CPU. Serwery obsługujące tylko HTTP używają jednowątkowego środowiska sterującego. Każdy wątek workera PHP pobiera jednostki pracy z kolejki swojej puli.

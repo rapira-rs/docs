@@ -59,7 +59,7 @@ while (\Rapira\handle_request($handler)) {
 
 在 handler 内部，Rapira 将 `SCRIPT_NAME` 设置为 `/worker.php`，因为 `worker.php` 是入口脚本。`DOCUMENT_ROOT` 包含脚本目录。`REQUEST_URI` 包含客户端路径。Symfony 和 Yii3 使用这些值正确路由请求和生成 URL。生成的 URL 不包含 `worker.php`。集成其他框架前，请检查它是否使用 `SCRIPT_NAME` 而不是 `REQUEST_URI` 生成 URL。
 
-在第一个请求之前，`$_SERVER` 包含启动环境和进程池环境。此时，`SCRIPT_NAME` 包含脚本的绝对路径，`DOCUMENT_ROOT` 为空。请求的 `$_SERVER` 包含 [`[http.pool.env]`](/zh/docs/configuration#http-pool-env) 条目（被同名的请求变量覆盖），不包含操作系统进程环境。请在循环前读取进程环境变量，或者在 handler 中使用 `getenv()`。不要在循环前根据 `$_SERVER` 计算 URL 前缀。请参阅[第一个请求之前的 `$_SERVER`](/zh/docs/execution-modes#第一个请求之前的-server)。
+在第一个请求之前，`$_SERVER` 包含启动环境和线程池环境。此时，`SCRIPT_NAME` 包含脚本的绝对路径，`DOCUMENT_ROOT` 为空。请求的 `$_SERVER` 包含 [`[http.pool.env]`](/zh/docs/configuration#http-pool-env) 条目（被同名的请求变量覆盖），不包含操作系统进程环境。请在循环前读取进程环境变量，或者在 handler 中使用 `getenv()`。不要在循环前根据 `$_SERVER` 计算 URL 前缀。请参阅[第一个请求之前的 `$_SERVER`](/zh/docs/execution-modes#第一个请求之前的-server)。
 
 ## 单请求状态与常驻状态
 
@@ -75,7 +75,7 @@ Rapira 为每个请求重建左列中的所有内容。普通 PHP 代码可以�
 | 在 handler **内部**注册的 shutdown 函数 | 循环前加载的 `$_ENV` 值 |
 | 为每个请求重新启动的 `max_execution_time` 计时器 | |
 
-Rapira 为每个请求启动新的 `max_execution_time` 计时器，并在等待工作或响应流空间时暂停它。默认情况下，[`http.pool.execution_clock`](/zh/docs/configuration#http-pool) 为 `"wall"`（经过时间）。在支持按线程计时器的 Linux 上，设置 `http.pool.execution_clock = "cpu"` 可只计算 worker 线程的 CPU 时间。
+Rapira 为每个请求启动新的 `max_execution_time` 计时器，并在等待工作或响应流空间时暂停它。默认情况下，[`http.pool.execution_clock`](/zh/docs/configuration#http-pool) 为 `"wall"`（经过时间）。在支持按线程计时器的 Linux 上，设置 `http.pool.execution_clock = "cpu"` 可只计算 worker 线程的 CPU 时间。在有多个 worker 且没有按线程计时器的情况下，Rapira 设置 `max_execution_time=0` 和 `max_input_time=-1`，而 `request_terminate_timeout_secs` 仍然适用。
 
 下面三种行为适用于常驻 worker。
 
@@ -157,7 +157,7 @@ Rapira 在 worker 启动之前在主线程上启动一次 PHP。在所有模式�
 
 在 PHP 8.4 上，OPcache 是单独的 `opcache.so` 文件，需要在 `php.ini` 中添加 `zend_extension` 行。PHP 8.5 和 PHP 8.6 将 OPcache 包含在 `libphp` 中。请参阅 [php.ini](/zh/docs/intro/installation#php-ini)。
 
-在生产环境中，`opcache.validate_timestamps = 0` 会删除每个请求的文件检查。此设置会阻止自动缓存失效。重载会清空 OPcache，因此除非设置了 `opcache.file_cache`，否则部署后的重载会加载新代码。`opcache.preload` 加载的文件需要完整重启。有关步骤，请参阅[生产环境部署](/zh/docs/deployment)。
+在生产环境中，`opcache.validate_timestamps = 0` 会删除每个请求的文件检查。此设置会阻止自动缓存失效。重载会清空 OPcache，因此除非设置了 `opcache.file_cache` 或 `opcache.restrict_api`，否则部署后的重载会加载新代码。`opcache.preload` 加载的文件需要完整重启。有关步骤，请参阅[生产环境部署](/zh/docs/deployment)。
 
 在开发期间，常驻应用不会再次读取初始化代码。此行为与 OPcache 无关。更改 worker 脚本或已初始化服务后，按 Ctrl-C。然后再次运行 `rapira serve rapira.toml`。
 

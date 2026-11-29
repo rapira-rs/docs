@@ -103,7 +103,7 @@ Después de `$kernel->reboot(null)`, obtén el contenedor nuevo con `$kernel->ge
 
 Rapira conserva `$_ENV` hasta que el worker vuelve a ejecutar el script. No reconstruye esta superglobal para cada petición. Los valores que `bootEnv()` carga antes del bucle permanecen disponibles durante las peticiones posteriores. Este comportamiento también se aplica con `variables_order = "GPCS"` y `auto_globals_jit = On`.
 
-Antes de la primera petición, `$_SERVER` contiene el entorno de arranque y del pool. Dotenv no sustituye una variable que ya existe en `$_SERVER` o en `$_ENV`. Por tanto, una variable de entorno tiene prioridad sobre la misma variable de `.env`, también con `variables_order = "GPCS"`.
+Cuando `variables_order` incluye `S`, `$_SERVER` contiene el entorno de arranque y del pool antes de la primera petición. `$_ENV` lo contiene cuando `variables_order` incluye `E`. Dotenv no sustituye una variable que ya existe en `$_SERVER` o en `$_ENV`. Por tanto, una variable de entorno tiene prioridad sobre `.env` cuando `variables_order` incluye `S` o `E`, incluido `variables_order = "GPCS"`.
 
 Por ejemplo, añade `usePutenv()` si el código de la aplicación debe leer valores de Dotenv con `getenv()`:
 
@@ -188,7 +188,7 @@ APP_ENV = "prod"
 
 Después de un despliegue, envía `SIGUSR2` al servidor para recargar las aplicaciones. Esta recarga vacía OPcache, así que carga el código nuevo también cuando `opcache.validate_timestamps = 0`, salvo que `opcache.file_cache` esté configurado. Reinicia Rapira después de cambiar un archivo que carga `opcache.preload`. Consulta [En producción](/es/docs/deployment).
 
-Cuando ejecutes Symfony en un [contenedor Distroless](/es/docs/intro/installation#distroless) de solo lectura, precalienta `var/cache/prod` en la etapa de compilación y monta `/tmp` con permiso de escritura. Symfony 8.1 establece `APP_SHARE_DIR=var/share` para los pools de caché de `FilesystemAdapter`, así que monta también `/app/var/share` con permiso de escritura (`--tmpfs /app/var/share:rw,mode=1777`) o configura una caché externa como Redis manteniendo `/app/var/cache/prod` de solo lectura.
+Cuando ejecutes Symfony en un [contenedor Distroless](/es/docs/intro/installation#distroless) de solo lectura, precalienta `var/cache/prod` en la etapa de compilación y monta `/tmp` con permiso de escritura. Sin `APP_SHARE_DIR`, Symfony escribe los pools de `FilesystemAdapter` en el directorio de caché. Establece `APP_SHARE_DIR=var/share` antes de `cache:warmup` y en tiempo de ejecución, y monta `/app/var/share` con permiso de escritura (`--tmpfs /app/var/share:rw,mode=1777`). Como alternativa, configura una caché externa como Redis manteniendo `/app/var/cache/prod` de solo lectura.
 
 ## Reinicio del estado entre peticiones
 
