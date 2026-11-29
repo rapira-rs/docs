@@ -188,6 +188,8 @@ max_requests = 500
 
 В режимах Worker и Dispatcher код приложения остаётся в памяти. После развёртывания отправьте `SIGUSR2` серверу, чтобы перезагрузить приложения. Эта перезагрузка очищает OPcache, поэтому она загружает новый код и при `opcache.validate_timestamps = 0`, если не задан `opcache.file_cache`. Перезапустите Rapira после изменения файла, который загружает `opcache.preload`. См. [Запуск в продакшене](/ru/docs/deployment).
 
+При запуске Laravel в [контейнере Distroless](/ru/docs/intro/installation#distroless) в режиме только для чтения задайте `LOG_CHANNEL=stderr` и драйверы сессий и кеша, не использующие SQLite, до запуска `php artisan config:cache`, а также выполните `php artisan view:cache`. Смонтируйте `/tmp` для записи, а также смонтируйте `/app/storage/framework/views` (или `/app/storage`) для записи, потому что встроенная проверка состояния `/up` в Laravel компилирует некешированный Blade-шаблон из `vendor` с помощью `tempnam()`.
+
 ## Разработка
 
 В режимах Worker и Dispatcher каждый воркер инициализирует приложение один раз. Перезапускайте Rapira после каждого изменения кода, чтобы загрузить новый код PHP.

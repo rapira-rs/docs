@@ -188,6 +188,8 @@ APP_ENV = "prod"
 
 部署后，向服务器发送 `SIGUSR2` 以重载应用。这次重载会清空 OPcache，因此除非设置了 `opcache.file_cache`，否则在 `opcache.validate_timestamps = 0` 时它也会加载新代码。更改 `opcache.preload` 加载的文件后，请重启 Rapira。请参阅[生产环境部署](/zh/docs/deployment)。
 
+在只读的 [Distroless 容器](/zh/docs/intro/installation#distroless)中运行 Symfony 时，请在 builder 阶段预热 `var/cache/prod`，并将 `/tmp` 挂载为可写。Symfony 8.1 为 `FilesystemAdapter` 缓存池设置了 `APP_SHARE_DIR=var/share`，因此还需将 `/app/var/share` 挂载为可写（`--tmpfs /app/var/share:rw,mode=1777`），或配置 Redis 等外部缓存，同时保持 `/app/var/cache/prod` 只读。
+
 ## 请求之间的状态重置
 
 `services_resetter` 对每个带 `kernel.reset` 标签的服务调用 `reset()`。安装的 bundle 决定哪些服务带此标签。例如带缓冲的日志 handler 和调试数据收集器。这些服务会自行注册标签。

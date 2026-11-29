@@ -216,8 +216,12 @@ Każdy tag określa swoją wersję pomocniczą PHP. Te tagi obsługują amd64 i 
 | `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | Najnowsze stabilne wydanie z wersją `X.Y`. |
 | `php8.4`, `php8.5`, `php8.6` | Najnowsze stabilne wydanie. |
 | `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | Najnowszy build nocny. |
+| `X.Y.Z-php8.4-distroless`, `X.Y.Z-php8.5-distroless`, `X.Y.Z-php8.6-distroless` | Jedno wydanie na Distroless Debian 13 (`nonroot`). |
+| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | Najnowsze stabilne wydanie Distroless z wersją `X.Y`. |
+| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | Najnowsze stabilne wydanie Distroless. |
+| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | Najnowszy build nocny Distroless. |
 
-Rejestr zawiera też tagi dla konkretnej architektury, na przykład `X.Y.Z-php8.5-amd64` i `X.Y.Z-php8.5-arm64`.
+Rejestr zawiera też tagi dla konkretnej architektury, na przykład `X.Y.Z-php8.5-amd64`, `X.Y.Z-php8.5-arm64`, `X.Y.Z-php8.5-distroless-amd64` i `X.Y.Z-php8.5-distroless-arm64`.
 
 Tag `latest` nie istnieje. Każda kompilacja Rapiry używa nagłówków jednej wersji pomocniczej PHP. Rapira nie uruchamia się z `libphp.so` z innej wersji pomocniczej PHP. Dlatego każdy tag nazywa wersję pomocniczą PHP, którą zawiera.
 
@@ -227,11 +231,35 @@ Każdy udany przebieg CI na `main` buduje obrazy z tego commita. Build dostaje n
 
 ### Obrazy bazowe
 
-Rapira buduje swoje obrazy na [oficjalnych obrazach PHP](https://hub.docker.com/_/php) na Debianie Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` i `php:8.6-cli-trixie`. Oficjalny obraz PHP 8.6 CLI zawiera ZTS oraz bibliotekę embed.
+Rapira buduje swoje standardowe obrazy na [oficjalnych obrazach PHP](https://hub.docker.com/_/php) na Debianie Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` i `php:8.6-cli-trixie`. Oficjalny obraz PHP 8.6 CLI zawiera ZTS oraz bibliotekę embed.
+
+### Obrazy Distroless {#distroless}
+
+Tagi `-distroless` używają `gcr.io/distroless/cc-debian13:nonroot` jako etapu końcowego. Każdy obraz zawiera `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, te same dołączone rozszerzenia PHP co obraz standardowy, `/usr/local/etc/php/conf.d`, certyfikaty CA (`/etc/ssl/certs/ca-certificates.crt`) oraz dane stref czasowych. Kontener działa jako UID `65532` (`nonroot`) z `WORKDIR /app` i uruchamia `rapira serve /app/rapira.toml`.
+
+Obrazy Distroless nie zawierają `/bin/sh`, `apt`, polecenia `php` CLI ani `docker-php-ext-install`. Przygotuj zależności, pakiety Composera i cache frameworka w wieloetapowym pliku Dockerfile, a następnie skopiuj aplikację do obrazu Distroless:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /app
+COPY . /app
+# Uruchom tutaj Composera i utwórz cache frameworka.
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /app /app
+```
+
+Uruchom kontener z głównym systemem plików tylko do odczytu oraz zapisywalnym punktem montowania `/tmp`:
+
+```bash
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+Tryb Dispatcher domyślnie zapisuje tymczasowo przesyłane pliki multipart w `/tmp`, więc `/tmp` musi być zapisywalny, chyba że `http.uploads.dir` wskazuje inny zapisywalny punkt montowania. Ponieważ `/bin/sh` nie istnieje, funkcje PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` oraz `proc_open()` w formie tekstowej kończą się błędem `ENOENT`; przy bezpośrednim uruchamianiu pliku wykonywalnego użyj `proc_open()` w formie tablicy.
 
 ### Aktualizacje po wydaniach PHP
 
-Workflow GitHub Actions co 15 minut sprawdza skrót każdego bazowego obrazu PHP. Gdy oficjalny obraz PHP się zmieni, workflow buduje ponownie najnowsze wydanie Rapiry na tym obrazie i przenosi jego tagi. Dzięki temu obrazy dostają wydania poprawkowe PHP i poprawki pakietów Debiana bez nowego wydania Rapiry.
+Workflow GitHub Actions co 15 minut sprawdza skrót każdego oficjalnego obrazu PHP oraz `gcr.io/distroless/cc-debian13:nonroot`. Gdy obraz bazowy się zmieni, workflow buduje ponownie najnowsze wydanie Rapiry na tym obrazie i przenosi jego tagi. Dzięki temu obrazy dostają wydania poprawkowe PHP i poprawki pakietów Debiana bez nowego wydania Rapiry.
 
 ## Kompilacja libphp
 

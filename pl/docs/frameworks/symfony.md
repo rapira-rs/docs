@@ -188,6 +188,8 @@ APP_ENV = "prod"
 
 Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache`. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
 
+Gdy uruchamiasz Symfony w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, utwórz zawczasu `var/cache/prod` na etapie budowania i zamontuj `/tmp` z prawem zapisu. Symfony 8.1 ustawia `APP_SHARE_DIR=var/share` dla pul cache `FilesystemAdapter`, więc zamontuj także `/app/var/share` z prawem zapisu (`--tmpfs /app/var/share:rw,mode=1777`) albo skonfiguruj zewnętrzny cache, taki jak Redis, pozostawiając `/app/var/cache/prod` tylko do odczytu.
+
 ## Zerowanie stanu między żądaniami
 
 `services_resetter` wywołuje `reset()` dla każdego serwisu z tagiem `kernel.reset`. Zainstalowane bundle określają, które serwisy mają ten tag. Przykłady to buforowane handlery logów i kolektory danych debugowych. Te serwisy same rejestrują tag.

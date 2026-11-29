@@ -9,7 +9,7 @@ Una instalación de producción debe mantener Rapira disponible después de los 
 
 Rapira no define una estructura de despliegue. Tampoco requiere una ruta de configuración o un supervisor de procesos específicos. Esta página establece la convención que usa el resto de la documentación. Instala primero el binario según [Instalación](/es/docs/intro/installation).
 
-Rapira también está disponible como imagen `ghcr.io/rapira-rs/rapira`. La imagen contiene PHP, y tú añades tu aplicación a ella. Inicia el contenedor con `--init` para que un proceso init elimine los procesos hijos finalizados. Un contenedor usa la política de reinicio de su runtime en lugar de la unidad de systemd. Los demás ajustes de configuración no cambian. Consulta [Docker](/es/docs/intro/installation#docker) para obtener más información.
+Rapira también está disponible como imagen `ghcr.io/rapira-rs/rapira`. La imagen contiene PHP, y tú añades tu aplicación a ella. Las imágenes Distroless más pequeñas sin usuario root (`php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless`) omiten el shell y el gestor de paquetes, y se ejecutan correctamente con `--read-only --tmpfs /tmp:rw,mode=1777`. Inicia el contenedor con `--init` para que un proceso init elimine los procesos hijos finalizados. Un contenedor usa la política de reinicio de su runtime en lugar de la unidad de systemd. Los demás ajustes de configuración no cambian. Consulta [Docker](/es/docs/intro/installation#docker) e [Imágenes Distroless](/es/docs/intro/installation#distroless) para obtener más información.
 
 ## Una unidad de systemd
 

@@ -216,8 +216,12 @@ COPY . /app
 | `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | Самый новый стабильный релиз с версией `X.Y`. |
 | `php8.4`, `php8.5`, `php8.6` | Самый новый стабильный релиз. |
 | `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | Самая новая ночная сборка. |
+| `X.Y.Z-php8.4-distroless`, `X.Y.Z-php8.5-distroless`, `X.Y.Z-php8.6-distroless` | Один релиз на Distroless Debian 13 (`nonroot`). |
+| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | Самый новый стабильный релиз Distroless с версией `X.Y`. |
+| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | Самый новый стабильный релиз Distroless. |
+| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | Самая новая ночная сборка Distroless. |
 
-Реестр также содержит теги для отдельных архитектур, например `X.Y.Z-php8.5-amd64` и `X.Y.Z-php8.5-arm64`.
+Реестр также содержит теги для отдельных архитектур, например `X.Y.Z-php8.5-amd64`, `X.Y.Z-php8.5-arm64`, `X.Y.Z-php8.5-distroless-amd64` и `X.Y.Z-php8.5-distroless-arm64`.
 
 Тега `latest` нет. Каждая сборка Rapira использует заголовки одной минорной версии PHP. Rapira не запускается с `libphp.so` от другой минорной версии PHP. Поэтому каждый тег называет минорную версию PHP, которую он содержит.
 
@@ -227,11 +231,35 @@ COPY . /app
 
 ### Базовые образы
 
-Rapira собирает свои образы на основе [официальных образов PHP](https://hub.docker.com/_/php) на Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` и `php:8.6-cli-trixie`. Официальный образ PHP 8.6 CLI включает ZTS и библиотеку embed.
+Rapira собирает свои стандартные образы на основе [официальных образов PHP](https://hub.docker.com/_/php) на Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` и `php:8.6-cli-trixie`. Официальный образ PHP 8.6 CLI включает ZTS и библиотеку embed.
+
+### Образы Distroless {#distroless}
+
+Теги `-distroless` используют `gcr.io/distroless/cc-debian13:nonroot` в качестве финального этапа. Каждый образ содержит `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, тот же набор расширений PHP, что и в стандартном образе, `/usr/local/etc/php/conf.d`, сертификаты CA (`/etc/ssl/certs/ca-certificates.crt`) и данные часовых поясов. Контейнер работает от имени UID `65532` (`nonroot`) с `WORKDIR /app` и запускает `rapira serve /app/rapira.toml`.
+
+Образы Distroless не содержат `/bin/sh`, `apt`, команду `php` CLI и `docker-php-ext-install`. Соберите зависимости, пакеты Composer и кеши фреймворка в многоэтапном Dockerfile, а затем скопируйте приложение в образ Distroless:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /app
+COPY . /app
+# Запустите здесь Composer и прогрев кеша фреймворка.
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /app /app
+```
+
+Запускайте контейнер с корневой файловой системой только для чтения и смонтированным для записи `/tmp`:
+
+```bash
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+По умолчанию режим Dispatcher сохраняет временные файлы multipart-загрузок в `/tmp`, поэтому каталог `/tmp` должен быть доступен для записи, если `http.uploads.dir` не указывает на другую точку монтирования, доступную для записи. Поскольку `/bin/sh` отсутствует, функции PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` и вызов `proc_open()` со строкой завершаются с ошибкой `ENOENT`; для прямого запуска исполняемого файла передавайте в `proc_open()` массив.
 
 ### Обновления при релизах PHP
 
-Workflow в GitHub Actions проверяет дайджест каждого базового образа PHP каждые 15 минут. Когда официальный образ PHP изменяется, workflow заново собирает самый новый релиз Rapira на этом образе и сдвигает его теги. Так образы получают патч-релизы PHP и исправления пакетов Debian без нового релиза Rapira.
+Workflow в GitHub Actions проверяет дайджест каждого официального образа PHP и `gcr.io/distroless/cc-debian13:nonroot` каждые 15 минут. Когда базовый образ изменяется, workflow заново собирает самый новый релиз Rapira на этом образе и сдвигает его теги. Так образы получают патч-релизы PHP и исправления пакетов Debian без нового релиза Rapira.
 
 ## Сборка libphp
 

@@ -216,8 +216,12 @@ Cada etiqueta identifica su versión menor de PHP. Estas etiquetas admiten amd64
 | `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | El release estable más reciente con esa versión `X.Y`. |
 | `php8.4`, `php8.5`, `php8.6` | El release estable más reciente. |
 | `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | La compilación nightly más reciente. |
+| `X.Y.Z-php8.4-distroless`, `X.Y.Z-php8.5-distroless`, `X.Y.Z-php8.6-distroless` | Un release sobre Distroless Debian 13 (`nonroot`). |
+| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | El release estable de Distroless más reciente con esa versión `X.Y`. |
+| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | El release estable de Distroless más reciente. |
+| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | La compilación nightly de Distroless más reciente. |
 
-El registro también contiene etiquetas para una sola arquitectura, como `X.Y.Z-php8.5-amd64` y `X.Y.Z-php8.5-arm64`.
+El registro también contiene etiquetas para una sola arquitectura, como `X.Y.Z-php8.5-amd64`, `X.Y.Z-php8.5-arm64`, `X.Y.Z-php8.5-distroless-amd64` y `X.Y.Z-php8.5-distroless-arm64`.
 
 No hay etiqueta `latest`. Cada compilación de Rapira usa las cabeceras de una sola versión menor de PHP. Rapira no arranca con una `libphp.so` de otra versión menor de PHP. Por eso, cada etiqueta indica la versión menor de PHP que contiene.
 
@@ -227,11 +231,35 @@ Cada ejecución correcta de CI en `main` construye imágenes a partir de ese com
 
 ### Imágenes base
 
-Rapira construye sus imágenes a partir de las [imágenes oficiales de PHP](https://hub.docker.com/_/php) sobre Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` y `php:8.6-cli-trixie`. La imagen CLI oficial de PHP 8.6 incluye ZTS y la biblioteca embed.
+Rapira construye sus imágenes estándar a partir de las [imágenes oficiales de PHP](https://hub.docker.com/_/php) sobre Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` y `php:8.6-cli-trixie`. La imagen CLI oficial de PHP 8.6 incluye ZTS y la biblioteca embed.
+
+### Imágenes Distroless {#distroless}
+
+Las etiquetas `-distroless` usan `gcr.io/distroless/cc-debian13:nonroot` como etapa final. Cada imagen contiene `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, las mismas extensiones de PHP incluidas en la imagen estándar, `/usr/local/etc/php/conf.d`, los certificados de CA (`/etc/ssl/certs/ca-certificates.crt`) y los datos de zona horaria. El contenedor se ejecuta con el UID `65532` (`nonroot`), con `WORKDIR /app`, e inicia `rapira serve /app/rapira.toml`.
+
+Las imágenes Distroless omiten `/bin/sh`, `apt`, el comando `php` de CLI y `docker-php-ext-install`. Compila las dependencias, instala los paquetes de Composer y genera las cachés del framework en un Dockerfile multietapa; después, copia la aplicación en la imagen Distroless:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /app
+COPY . /app
+# Ejecuta aquí Composer y genera la caché del framework.
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /app /app
+```
+
+Ejecuta el contenedor con un sistema de archivos raíz de solo lectura y un montaje de `/tmp` con permiso de escritura:
+
+```bash
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+De forma predeterminada, el modo Dispatcher almacena temporalmente las subidas multiparte en `/tmp`, por lo que `/tmp` debe tener permiso de escritura salvo que `http.uploads.dir` apunte a otro montaje con permiso de escritura. Como `/bin/sh` no está presente, las funciones de PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` y la forma con cadena de `proc_open()` fallan con `ENOENT`; usa la forma con array de `proc_open()` cuando inicies un ejecutable directamente.
 
 ### Actualizaciones con los releases de PHP
 
-Un workflow de GitHub Actions comprueba el digest de cada imagen base de PHP cada 15 minutos. Cuando una imagen oficial de PHP cambia, el workflow construye de nuevo el release más reciente de Rapira sobre esa imagen y mueve sus etiquetas. Así, las imágenes obtienen las versiones de parche de PHP y las correcciones de los paquetes de Debian sin necesidad de un nuevo release de Rapira.
+Un workflow de GitHub Actions comprueba el digest de cada imagen oficial de PHP y de `gcr.io/distroless/cc-debian13:nonroot` cada 15 minutos. Cuando una imagen base cambia, el workflow construye de nuevo el release más reciente de Rapira sobre esa imagen y mueve sus etiquetas. Así, las imágenes obtienen las versiones de parche de PHP y las correcciones de los paquetes de Debian sin necesidad de un nuevo release de Rapira.
 
 ## La compilación de libphp
 

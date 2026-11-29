@@ -216,8 +216,12 @@ PHP 8.6 镜像没有 `pecl` 和 `pear` 命令，这与官方 PHP 8.6 镜像相�
 | `X.Y-php8.4`、`X.Y-php8.5`、`X.Y-php8.6` | 该 `X.Y` 版本的最新稳定发布。 |
 | `php8.4`、`php8.5`、`php8.6` | 最新的稳定发布。 |
 | `nightly-php8.4`、`nightly-php8.5`、`nightly-php8.6` | 最新的 nightly 构建。 |
+| `X.Y.Z-php8.4-distroless`、`X.Y.Z-php8.5-distroless`、`X.Y.Z-php8.6-distroless` | 基于 Distroless Debian 13（`nonroot`）的一个发布。 |
+| `X.Y-php8.4-distroless`、`X.Y-php8.5-distroless`、`X.Y-php8.6-distroless` | 该 `X.Y` 版本的最新稳定 Distroless 发布。 |
+| `php8.4-distroless`、`php8.5-distroless`、`php8.6-distroless` | 最新的稳定 Distroless 发布。 |
+| `nightly-php8.4-distroless`、`nightly-php8.5-distroless`、`nightly-php8.6-distroless` | 最新的 nightly Distroless 构建。 |
 
-registry 还包含特定架构的标签，例如 `X.Y.Z-php8.5-amd64` 和 `X.Y.Z-php8.5-arm64`。
+registry 还包含特定架构的标签，例如 `X.Y.Z-php8.5-amd64`、`X.Y.Z-php8.5-arm64`、`X.Y.Z-php8.5-distroless-amd64` 和 `X.Y.Z-php8.5-distroless-arm64`。
 
 没有 `latest` 标签。每个 Rapira 构建使用一个 PHP 次版本的头文件。Rapira 不会使用其他 PHP 次版本的 `libphp.so` 启动。因此，每个标签都标明其包含的 PHP 次版本。
 
@@ -227,11 +231,35 @@ registry 还包含特定架构的标签，例如 `X.Y.Z-php8.5-amd64` 和 `X.Y.Z
 
 ### 基础镜像
 
-Rapira 基于 Debian Trixie 上的[官方 PHP 镜像](https://hub.docker.com/_/php)构建镜像：`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`。官方 PHP 8.6 CLI 镜像包含 ZTS 和 embed 库。
+Rapira 基于 Debian Trixie 上的[官方 PHP 镜像](https://hub.docker.com/_/php)构建标准镜像：`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`。官方 PHP 8.6 CLI 镜像包含 ZTS 和 embed 库。
+
+### Distroless 镜像 {#distroless}
+
+`-distroless` 标签使用 `gcr.io/distroless/cc-debian13:nonroot` 作为最终阶段。每个镜像都包含 `/usr/local/bin/rapira`、`/usr/local/lib/libphp.so`、与标准镜像相同的随附 PHP 扩展、`/usr/local/etc/php/conf.d`、CA 证书（`/etc/ssl/certs/ca-certificates.crt`）以及时区数据。容器以 UID `65532`（`nonroot`）运行，工作目录为 `WORKDIR /app`，并启动 `rapira serve /app/rapira.toml`。
+
+Distroless 镜像不包含 `/bin/sh`、`apt`、`php` CLI 命令和 `docker-php-ext-install`。请在多阶段 Dockerfile 中构建依赖项、Composer 包和框架缓存，然后将应用复制到 Distroless 镜像中：
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /app
+COPY . /app
+# 在此处运行 Composer 和框架缓存预热。
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /app /app
+```
+
+使用只读根文件系统和可写的 `/tmp` 挂载运行容器：
+
+```bash
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+Dispatcher 模式默认在 `/tmp` 下暂存 multipart 上传文件，因此 `/tmp` 必须可写，除非 `http.uploads.dir` 指向另一个可写挂载目录。由于没有 `/bin/sh`，PHP 的 `exec()`、`shell_exec()`、`system()`、`passthru()`、`popen()` 以及字符串形式的 `proc_open()` 会因 `ENOENT` 而失败；直接启动可执行文件时，请使用数组形式的 `proc_open()`。
 
 ### PHP 发布后的更新
 
-一个 GitHub Actions workflow 每 15 分钟检查一次各个基础 PHP 镜像的摘要。当官方 PHP 镜像发生变化时，workflow 会在该镜像上重新构建最新的 Rapira 发布，并移动其标签。因此，镜像无需新的 Rapira 发布即可获得 PHP 补丁发布和 Debian 软件包修复。
+一个 GitHub Actions workflow 每 15 分钟检查一次各个官方 PHP 镜像和 `gcr.io/distroless/cc-debian13:nonroot` 的摘要。当基础镜像发生变化时，workflow 会在该镜像上重新构建最新的 Rapira 发布，并移动其标签。因此，镜像无需新的 Rapira 发布即可获得 PHP 补丁发布和 Debian 软件包修复。
 
 ## libphp 构建
 

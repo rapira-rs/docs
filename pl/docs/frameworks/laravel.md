@@ -188,6 +188,8 @@ max_requests = 500
 
 W trybach Worker i Dispatcher kod aplikacji pozostaje w pamięci. Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache`. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
 
+Gdy uruchamiasz Laravela w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, ustaw `LOG_CHANNEL=stderr` oraz sterowniki sesji i cache'u inne niż SQLite przed uruchomieniem `php artisan config:cache`, a także uruchom `php artisan view:cache`. Zamontuj z prawem zapisu `/tmp` oraz `/app/storage/framework/views` (lub `/app/storage`), ponieważ wbudowana kontrola stanu `/up` Laravela kompiluje niezapisany w cache'u widok Blade z pakietu vendor za pomocą `tempnam()`.
+
 ## Programowanie
 
 W trybach Worker i Dispatcher każdy worker inicjalizuje aplikację raz. Po każdej zmianie kodu uruchom Rapirę ponownie, aby wczytać nowy kod PHP.

@@ -188,6 +188,8 @@ APP_ENV = "prod"
 
 Después de un despliegue, envía `SIGUSR2` al servidor para recargar las aplicaciones. Esta recarga vacía OPcache, así que carga el código nuevo también cuando `opcache.validate_timestamps = 0`, salvo que `opcache.file_cache` esté configurado. Reinicia Rapira después de cambiar un archivo que carga `opcache.preload`. Consulta [En producción](/es/docs/deployment).
 
+Cuando ejecutes Symfony en un [contenedor Distroless](/es/docs/intro/installation#distroless) de solo lectura, precalienta `var/cache/prod` en la etapa de compilación y monta `/tmp` con permiso de escritura. Symfony 8.1 establece `APP_SHARE_DIR=var/share` para los pools de caché de `FilesystemAdapter`, así que monta también `/app/var/share` con permiso de escritura (`--tmpfs /app/var/share:rw,mode=1777`) o configura una caché externa como Redis manteniendo `/app/var/cache/prod` de solo lectura.
+
 ## Reinicio del estado entre peticiones
 
 `services_resetter` llama a `reset()` en cada servicio con la etiqueta `kernel.reset`. Los bundles instalados determinan estos servicios. Algunos ejemplos son los handlers de registro con búfer y los recolectores de depuración. Esos servicios registran la etiqueta ellos mismos.

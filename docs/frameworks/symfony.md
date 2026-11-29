@@ -188,6 +188,8 @@ APP_ENV = "prod"
 
 After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` is set. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
 
+When you run Symfony in a read-only [Distroless container](/docs/intro/installation#distroless), pre-warm `var/cache/prod` in the builder stage and mount `/tmp` writable. Symfony 8.1 sets `APP_SHARE_DIR=var/share` for `FilesystemAdapter` cache pools, so also mount `/app/var/share` writable (`--tmpfs /app/var/share:rw,mode=1777`) or configure an external cache such as Redis while keeping `/app/var/cache/prod` read-only.
+
 ## What resets between requests
 
 `services_resetter` calls `reset()` on each service with the `kernel.reset` tag. Installed bundles determine which services have the tag. Examples include buffered log handlers and debug data collectors. Those services register the tag themselves.

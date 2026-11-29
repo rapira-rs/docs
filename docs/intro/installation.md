@@ -216,8 +216,12 @@ Each tag identifies its PHP minor version. These tags support amd64 and arm64:
 | `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | The newest stable release with that `X.Y` version. |
 | `php8.4`, `php8.5`, `php8.6` | The newest stable release. |
 | `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | The newest nightly build. |
+| `X.Y.Z-php8.4-distroless`, `X.Y.Z-php8.5-distroless`, `X.Y.Z-php8.6-distroless` | One release on Distroless Debian 13 (`nonroot`). |
+| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | The newest stable Distroless release with that `X.Y` version. |
+| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | The newest stable Distroless release. |
+| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | The newest nightly Distroless build. |
 
-The registry also contains architecture-specific tags such as `X.Y.Z-php8.5-amd64` and `X.Y.Z-php8.5-arm64`.
+The registry also contains architecture-specific tags such as `X.Y.Z-php8.5-amd64`, `X.Y.Z-php8.5-arm64`, `X.Y.Z-php8.5-distroless-amd64`, and `X.Y.Z-php8.5-distroless-arm64`.
 
 There is no `latest` tag. Each Rapira build uses the headers of one PHP minor version. Rapira does not start with a `libphp.so` from another PHP minor version. Thus, every tag names the PHP minor version that it contains.
 
@@ -227,11 +231,35 @@ Each successful CI run on `main` builds images from that commit. The build gets 
 
 ### Base images
 
-Rapira builds its images on the [official PHP images](https://hub.docker.com/_/php) on Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie`, and `php:8.6-cli-trixie`. The official PHP 8.6 CLI image includes ZTS and the embed library.
+Rapira builds its standard images on the [official PHP images](https://hub.docker.com/_/php) on Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie`, and `php:8.6-cli-trixie`. The official PHP 8.6 CLI image includes ZTS and the embed library.
+
+### Distroless images {#distroless}
+
+The `-distroless` tags use `gcr.io/distroless/cc-debian13:nonroot` as their final stage. Each image contains `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, the same bundled PHP extensions as the standard image, `/usr/local/etc/php/conf.d`, CA certificates (`/etc/ssl/certs/ca-certificates.crt`), and time zone data. The container runs as UID `65532` (`nonroot`) with `WORKDIR /app` and starts `rapira serve /app/rapira.toml`.
+
+Distroless images omit `/bin/sh`, `apt`, the `php` CLI command, and `docker-php-ext-install`. Build dependencies, Composer packages, and framework caches in a multi-stage Dockerfile, then copy the application into the Distroless image:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /app
+COPY . /app
+# Run Composer and framework cache warmup here.
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /app /app
+```
+
+Run the container with a read-only root filesystem and a writable `/tmp` mount:
+
+```bash
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+Dispatcher mode spools multipart uploads under `/tmp` by default, so `/tmp` must be writable unless `http.uploads.dir` points to another writable mount. Because `/bin/sh` is absent, PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()`, and string-form `proc_open()` fail with `ENOENT`; use array-form `proc_open()` when spawning an executable directly.
 
 ### Updates on PHP releases
 
-A GitHub Actions workflow checks the digest of each base PHP image every 15 minutes. When an official PHP image changes, the workflow builds the newest Rapira release again on that image and moves its tags. Thus, the images get PHP patch releases and Debian package fixes without a new Rapira release.
+A GitHub Actions workflow checks the digest of each official PHP image and `gcr.io/distroless/cc-debian13:nonroot` every 15 minutes. When a base image changes, the workflow builds the newest Rapira release again on that image and moves its tags. Thus, the images get PHP patch releases and Debian package fixes without a new Rapira release.
 
 ## The libphp build
 

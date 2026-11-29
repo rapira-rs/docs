@@ -188,6 +188,8 @@ max_requests = 500
 
 In Worker and Dispatcher modes, the application code stays in memory. After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` is set. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
 
+When you run Laravel in a read-only [Distroless container](/docs/intro/installation#distroless), set `LOG_CHANNEL=stderr` and non-SQLite session and cache drivers before `php artisan config:cache`, and also run `php artisan view:cache`. Mount `/tmp` writable, and mount `/app/storage/framework/views` (or `/app/storage`) writable because Laravel's built-in `/up` health check compiles an uncached vendor Blade view with `tempnam()`.
+
 ## Development
 
 In Worker and Dispatcher modes, each worker initializes the application once. Restart Rapira after each code change to load the new PHP code.
