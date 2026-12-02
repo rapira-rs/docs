@@ -1,0 +1,6 @@
+<h{{ .Level }} id="{{ .Anchor }}">
+  {{- .Text -}}
+  {{- if ge .Level 2 }}
+  <a class="heading-anchor" href="#{{ .Anchor }}" aria-label="{{ .PlainText }}">#</a>
+  {{- end }}
+</h{{ .Level }}>

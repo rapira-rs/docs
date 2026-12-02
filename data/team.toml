@@ -1,0 +1,38 @@
+[[members]]
+name = "Valery Piashchynski"
+title = "Server and plugins, Rust"
+avatar = "https://github.com/rustatian.png"
+sponsor = "https://github.com/sponsors/rapira-rs"
+actionText = "Sponsor on GitHub"
+
+  [[members.links]]
+  icon = "github"
+  label = "GitHub"
+  url = "https://github.com/rustatian"
+
+  [[members.links]]
+  icon = "x"
+  label = "X"
+  url = "https://x.com/rustatian"
+
+[[members]]
+name = "Aleksei Gagarin"
+title = "Contracts and SDK, PHP"
+avatar = "https://github.com/roxblnfk.png"
+sponsor = "https://boosty.to/roxblnfk"
+actionText = "Sponsor on Boosty"
+
+  [[members.links]]
+  icon = "github"
+  label = "GitHub"
+  url = "https://github.com/roxblnfk"
+
+  [[members.links]]
+  icon = "x"
+  label = "X"
+  url = "https://x.com/roxblnfk"
+
+  [[members.links]]
+  icon = "mastodon"
+  label = "Mastodon"
+  url = "https://phpc.social/@roxblnfk"

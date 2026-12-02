@@ -1,21 +1,12 @@
-# Dependencies
-node_modules
+# Hugo build output and generated resources
+public/
+resources/_gen/
+.hugo_build.lock
+data/releases.json
 
-# VitePress build output
-.vitepress/dist
-.vitepress/cache
+# Local working files, binaries, and profiling captures
+.superpowers/
 
-# Misc
+# OS files
 .DS_Store
 *.local
-
-# Generated blog thumbnails (rebuilt by `npm run thumbnails`)
-*.thumb.jpg
-
-# Vite SSR temp files
-*.timestamp-*
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*

@@ -1,0 +1,4 @@
+{{- $label := .Get "label" | default (.Get 0) -}}
+<div class="code-group-panel" role="tabpanel" data-tab-label="{{ $label }}">
+  {{ .Inner | .Page.RenderString }}
+</div>

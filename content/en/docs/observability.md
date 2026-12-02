@@ -1,0 +1,128 @@
+---
+title: Metrics and health checks
+description: "The [observability] listener: the /livez, /readyz, and /metrics endpoints, Kubernetes probes, a Prometheus scrape, and the metric reference."
+---
+
+The `[observability]` section starts a listener on a separate thread (`rapira-obs`) inside the server process to serve health probes and Prometheus metrics. This thread does not run PHP and reads pool counters directly from in-process state. See [Process model](/docs/process-model) for the server architecture.
+
+Without an `[observability]` section, Rapira does not start this listener. The Windows build does not support the section and rejects it as an unknown field.
+
+## Enabling the endpoints
+
+Add the `[observability]` section and at least one of its sub-tables. The configuration must also contain `[http]` or `[grpc]`. This minimal `rapira.toml` enables all endpoints:
+
+```toml
+[http]
+listen = "127.0.0.1:8000"
+
+[http.pool]
+entrypoint = "index.php"
+
+[observability]
+listen = "127.0.0.1:9180"
+
+[observability.metrics]   # GET /metrics
+
+[observability.probes]    # GET /livez and GET /readyz
+```
+
+`[observability.metrics]` and `[observability.probes]` accept no keys. Use a `listen` address that the `http` and `grpc` listeners do not use. See [the `[observability]` section](/docs/configuration#observability) for all keys.
+
+Start the server, then send a request to each endpoint:
+
+```bash
+curl -i http://127.0.0.1:9180/livez
+curl -i http://127.0.0.1:9180/readyz
+curl http://127.0.0.1:9180/metrics
+```
+
+The listener writes log records with the `observability` target. See [Logging](/docs/logging) for target levels.
+
+## Endpoints
+
+The listener serves HTTP/1.1 without TLS. It answers only these requests:
+
+| Request | Enabled by | Status | Body |
+| --- | --- | --- | --- |
+| `GET /livez` | `[observability.probes]` | Always `200` | `ok` |
+| `GET /readyz` | `[observability.probes]` | `200` or `503` | `ok`, or one line `pool <name>: no ready worker` for each pool that is not ready |
+| `GET /metrics` | `[observability.metrics]` | `200` | The Prometheus text format |
+
+Every other method or path gets `404` with an empty body. A path of a disabled sub-table also gets `404`. Each body line ends with a newline. The probes use the `text/plain; charset=utf-8` content type. `/metrics` uses `text/plain; version=0.0.4; charset=utf-8`.
+
+## Liveness and readiness
+
+`/livez` does no checks. It returns `200` when the server answers. During shutdown, the observability listener stops with the server.
+
+`/readyz` checks each PHP pool: `http`, then `grpc`. A pool is ready when at least one of its workers is idle or busy with a unit. Workers that start or drain do not count. `/readyz` returns `503` in these cases:
+
+- The workers of a pool start and do not yet wait for a unit. In Worker and Dispatcher modes, the entry script must boot first.
+- The entry script fails to boot and no worker in the pool is idle or busy. Each failed worker retries with backoff, and the pool becomes ready after a boot succeeds. No request is necessary.
+- Every worker of a pool is draining.
+
+A reload keeps `/readyz` at `200` when the new app boots. If the new app fails to boot and no worker in the pool is ready, `/readyz` returns `503` until a boot succeeds. See [Signals](/docs/process-model#signals) for the reload.
+
+Some cases give no answer at all. At the start of a stop, the observability listener stops accepting connections. If a worker reaches `max_boot_failures` before its pool serves a unit, the server exits with code `70`. See [Exit codes](/docs/cli#exit-codes).
+
+### Kubernetes probes
+
+The kubelet sends probes to the pod IP address, so a loopback address does not work. Bind the listener to all interfaces of the pod. Do not add the port to a Service.
+
+```toml
+[observability]
+listen = ":9180"
+
+[observability.probes]
+```
+
+```yaml
+containers:
+  - name: app
+    image: registry.example.com/app:latest
+    livenessProbe:
+      httpGet:
+        path: /livez
+        port: 9180
+      periodSeconds: 10
+    readinessProbe:
+      httpGet:
+        path: /readyz
+        port: 9180
+      periodSeconds: 5
+```
+
+## Prometheus metrics
+
+A Prometheus server on the same host can scrape the loopback address. Prometheus uses `/metrics` as the default `metrics_path`.
+
+```yaml
+scrape_configs:
+  - job_name: rapira
+    static_configs:
+      - targets: ["127.0.0.1:9180"]
+```
+
+The output contains these metrics. The `pool` label is `http` or `grpc`. A unit of work is one HTTP exchange or one gRPC call.
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `rapira_workers` | gauge | `pool`, `state` | Workers in each state. The `state` values are `starting`, `idle`, `active`, and `draining`. |
+| `rapira_workers_configured` | gauge | `pool` | The `workers` value of the pool. |
+| `rapira_requests_total` | counter | `pool` | Units of work that a worker handled or the host refused. |
+| `rapira_requests_failed_total` | counter | `pool` | Units of work that the host could not complete, for example a lost call or a unit rejected after queue saturation. |
+| `rapira_requests_failed_on_full_queue_total` | counter | `pool` | Units of work that found the pool queue full and never entered it. Rapira rejects such a unit when the queue stays full for 30 seconds. |
+| `rapira_requests_queued` | gauge | `pool` | Units of work that wait for a worker in the pool. |
+| `rapira_script_restarts_total` | counter | `pool` | App recycles on worker threads, for example after `max_requests`, a reload, or a fatal error. |
+| `rapira_build_info` | gauge | `version`, `php_version` | The Rapira version and the version of the linked PHP. The value is always `1`. |
+
+The request counters describe PHP work, not all listener traffic. They exclude auth rejections, invalid JSON requests, health checks, and reflection, which the protocol layer handles before PHP dispatch. The host counts a completed gRPC `fail()` response as handled without a host failure. A later JSON response conversion failure does not increase the failure counter. Thus, `rapira_requests_failed_total` is not a count of non-OK gRPC statuses.
+
+The counters go back to zero only when the server restarts. Scrapes and probes read in-process counters and do not read `/proc` files.
+
+## Security
+
+The endpoints have no authentication and no TLS. `/metrics` shows the Rapira and PHP versions and pool metrics. Bind the listener to a loopback address or to a private network address. A `:port` address binds all IPv4 interfaces.
+
+A `unix:` listener creates its socket with mode `0666`. Use the permissions of the socket directory to control access.
+
+See [Running in production](/docs/deployment) for the production setup.
