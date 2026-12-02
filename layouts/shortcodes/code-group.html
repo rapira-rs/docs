@@ -1,0 +1,7 @@
+{{- $id := printf "cg-%d" .Ordinal -}}
+<div class="code-group" data-code-group id="{{ $id }}">
+  <div class="code-group-tabs" role="tablist"></div>
+  <div class="code-group-panels">
+    {{ .Inner }}
+  </div>
+</div>

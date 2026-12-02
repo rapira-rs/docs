@@ -1,0 +1,77 @@
+{{- $masterTitle := .Get "master_title" | default "master process · single thread" -}}
+{{- $masterSub := .Get "master_sub" | default "binds · initializes PHP · supervises" -}}
+{{- $socket := .Get "socket" | default "listen socket" -}}
+{{- $workerTitle := .Get "worker_title" | default "worker" -}}
+{{- $workerSub := .Get "worker_sub" | default "PHP + async runtime" -}}
+{{- $bind := .Get "bind" | default "bind" -}}
+{{- $fork := .Get "fork" | default "fork" -}}
+{{- $accept := .Get "accept" | default "accept" -}}
+<figure class="diagram-frame">
+  <svg class="rapira-diagram" viewBox="0 0 720 330" role="img" aria-label="{{ $masterTitle }}">
+    <defs>
+      <marker id="diag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M1 1.5L8.5 5L1 8.5Z" fill="var(--accent)"/>
+      </marker>
+      <marker id="diag-arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M1 1.5L8.5 5L1 8.5Z" fill="var(--text-muted)"/>
+      </marker>
+    </defs>
+
+    <!-- Master process -->
+    <rect x="190" y="16" width="340" height="62" rx="2" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="360" y="42" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $masterTitle }}</text>
+    <text x="360" y="63" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $masterSub }}</text>
+
+    <!-- Fork paths from master to all 3 workers (routed cleanly outside socket) -->
+    <path d="M190 47 L96 47 L96 240" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
+    <path d="M530 47 L624 47 L624 240" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
+    <path d="M250 78 L250 198 L334 198 L334 240" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
+
+    <!-- Bind path from master to listen socket -->
+    <line x1="360" y1="78" x2="360" y2="128" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
+
+    <!-- Listen socket -->
+    <rect x="275" y="132" width="170" height="36" rx="18" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="360" y="155" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="500">{{ $socket }}</text>
+
+    <!-- Accept paths from listen socket to all 3 workers -->
+    <path d="M300 168 L156 240" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
+    <line x1="360" y1="168" x2="360" y2="240" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
+    <path d="M420 168 L564 240" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
+
+    <!-- Edge labels with clean background halos so strokes never cut through text -->
+    <rect x="341" y="94" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="360" y="107" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $bind }}</text>
+
+    <rect x="77" y="139" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="96" y="152" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $fork }}</text>
+
+    <rect x="231" y="139" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="250" y="152" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $fork }}</text>
+
+    <rect x="605" y="139" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="624" y="152" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $fork }}</text>
+
+    <rect x="197" y="200" width="52" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="223" y="213" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $accept }}</text>
+
+    <rect x="368" y="200" width="52" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="394" y="213" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $accept }}</text>
+
+    <rect x="470" y="200" width="52" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="496" y="213" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $accept }}</text>
+
+    <!-- Workers -->
+    <rect x="28" y="246" width="184" height="64" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="120" y="273" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $workerTitle }}</text>
+    <text x="120" y="294" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $workerSub }}</text>
+
+    <rect x="268" y="246" width="184" height="64" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="360" y="273" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $workerTitle }}</text>
+    <text x="360" y="294" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $workerSub }}</text>
+
+    <rect x="508" y="246" width="184" height="64" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="600" y="273" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $workerTitle }}</text>
+    <text x="600" y="294" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $workerSub }}</text>
+  </svg>
+</figure>

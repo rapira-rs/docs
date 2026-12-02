@@ -1,0 +1,66 @@
+{{ define "main" }}
+{{- $lang := .Site.Language.Lang -}}
+{{- $dl := index hugo.Data.download $lang -}}
+{{- $releases := hugo.Data.releases | default (dict "builds" (slice) "nightly" (slice)) -}}
+{{- $dockerfile := `FROM php:8.5-cli-trixie
+COPY --from=ghcr.io/rapira-rs/rapira:php8.5 / /
+RUN apt-get update \
+    && xargs -r apt-get install -y --no-install-recommends < /usr/local/share/rapira/debian-packages.txt \
+    && rm -rf /var/lib/apt/lists/*
+COPY . /app
+CMD ["rapira", "serve", "/app/rapira.toml"]` -}}
+
+<div class="page-wrap download-page" data-pagefind-body>
+  <header class="page-head">
+    <h1>{{ .Title }}</h1>
+  </header>
+
+  <section class="download-panel" id="binaries">
+    <h2>{{ $dl.binaries_heading }}</h2>
+    <p class="panel-intro">{{ $dl.binaries_intro | .RenderString }}</p>
+
+    <div id="download-builds" class="db-root" data-pagefind-ignore></div>
+
+    <template id="tpl-windows-note">
+      <div class="callout callout-warning">
+        <span class="callout-icon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2L14.5 13.5H1.5L8 2Z" stroke-linejoin="miter"/><path d="M8 6.2v3.3M8 11.4v.4" stroke-linecap="square"/></svg>
+        </span>
+        <div class="callout-body"><p>{{ $dl.windows_note }}</p></div>
+      </div>
+    </template>
+
+    <template id="tpl-dev-note">
+      <div class="callout callout-warning">
+        <span class="callout-icon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2L14.5 13.5H1.5L8 2Z" stroke-linejoin="miter"/><path d="M8 6.2v3.3M8 11.4v.4" stroke-linecap="square"/></svg>
+        </span>
+        <div class="callout-body"><p>{{ $dl.dev_note }}</p></div>
+      </div>
+    </template>
+
+    <script type="application/json" id="rapira-releases-data">{{ $releases | jsonify | safeJS }}</script>
+    <script type="application/json" id="rapira-download-labels">{{ $dl.labels | jsonify | safeJS }}</script>
+  </section>
+
+  <section class="download-panel" id="docker">
+    <h2>{{ $dl.docker_heading }}</h2>
+    <p class="panel-intro">{{ $dl.docker_intro | .RenderString }}</p>
+    <div class="code-block">
+      <div class="code-head">
+        <span class="code-lang">dockerfile</span>
+        <button type="button" class="code-copy" data-copy-code data-label="{{ i18n "copy_code" }}" data-copied="{{ i18n "copied" }}">{{ i18n "copy_code" }}</button>
+      </div>
+      {{ transform.Highlight $dockerfile "dockerfile" "" }}
+    </div>
+    <p class="panel-note">{{ $dl.docker_tags | .RenderString }}</p>
+  </section>
+
+  <p class="download-footer">{{ $dl.footer | .RenderString }}</p>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+  {{ $dlJS := resources.Get "js/download.js" | minify | fingerprint }}
+  <script src="{{ $dlJS.RelPermalink }}" integrity="{{ $dlJS.Data.Integrity }}" defer></script>
+{{ end }}

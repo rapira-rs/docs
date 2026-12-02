@@ -1,0 +1,29 @@
+{{- $dest := .Destination -}}
+{{- $isExternal := or (strings.HasPrefix $dest "http://") (strings.HasPrefix $dest "https://") -}}
+{{- $isSpecial := or $isExternal (strings.HasPrefix $dest "mailto:") (strings.HasPrefix $dest "tel:") (strings.HasPrefix $dest "#") -}}
+{{- $href := $dest -}}
+{{- if not $isSpecial -}}
+  {{- $parts := split $dest "#" -}}
+  {{- $pathPart := index $parts 0 -}}
+  {{- $frag := "" -}}
+  {{- if gt (len $parts) 1 }}{{- $frag = printf "#%s" (index $parts 1) -}}{{- end -}}
+  {{- $isStatic := or (strings.HasSuffix $pathPart ".xml") (strings.HasSuffix $pathPart ".ps1") (strings.HasSuffix $pathPart ".svg") (strings.HasSuffix $pathPart ".png") (strings.HasSuffix $pathPart ".jpg") -}}
+  {{- if not $isStatic -}}
+    {{- $clean := strings.TrimSuffix "/" $pathPart -}}
+    {{- $langPrefix := printf "/%s" $.Page.Site.Language.Lang -}}
+    {{- $lookup := $clean -}}
+    {{- if and (ne $.Page.Site.Language.Lang "en") (strings.HasPrefix $clean (printf "%s/" $langPrefix)) -}}
+      {{- $lookup = strings.TrimPrefix $langPrefix $clean -}}
+    {{- end -}}
+    {{- $target := $.Page.GetPage $lookup -}}
+    {{- if not $target -}}
+      {{- $target = site.GetPage $lookup -}}
+    {{- end -}}
+    {{- if $target -}}
+      {{- $href = printf "%s%s" $target.RelPermalink $frag -}}
+    {{- else if ne $pathPart "" -}}
+      {{- errorf "broken internal link %q in %s" $dest $.Page.File.Path -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+<a href="{{ $href | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if $isExternal }} target="_blank" rel="noopener"{{ end }}>{{ .Text | safeHTML }}</a>{{- "" -}}

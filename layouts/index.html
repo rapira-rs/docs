@@ -1,0 +1,129 @@
+{{ define "main" }}
+{{- $lang := .Site.Language.Lang -}}
+{{- $home := index hugo.Data.home $lang -}}
+{{- $docsPage := site.GetPage "/docs/intro" -}}
+{{- $dlPage := site.GetPage "/download" -}}
+
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-wordmark-wrap">
+      {{ partial "wordmark.html" (dict "class" "hero-wordmark") }}
+    </div>
+    <h1 class="hero-tagline">{{ $home.tagline }}</h1>
+    <p class="hero-pitch">{{ $home.pitch }}</p>
+    <div class="hero-actions">
+      {{- with $docsPage }}
+      <a class="btn-primary" href="{{ .RelPermalink }}">{{ i18n "hero_start" }}</a>
+      {{- end }}
+      {{- with $dlPage }}
+      <a class="hero-link" href="{{ .RelPermalink }}">{{ i18n "hero_download" }}</a>
+      {{- end }}
+      <a class="hero-link" href="{{ site.Params.repoURL }}" target="_blank" rel="noopener">
+        <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+        </svg>
+        <span>{{ i18n "hero_github" }}</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="home-band home-features">
+  <div class="container">
+    <div class="feature-grid">
+      {{- range $home.features }}
+      {{- if .link }}
+      <a class="feature-cell is-link" href="{{ .link }}">
+        <h2 class="feature-title">{{ .title }}<span class="feature-arrow" aria-hidden="true"> →</span></h2>
+        <p class="feature-details">{{ .details | $.RenderString }}</p>
+      </a>
+      {{- else }}
+      <div class="feature-cell">
+        <h2 class="feature-title">{{ .title }}</h2>
+        <p class="feature-details">{{ .details | $.RenderString }}</p>
+      </div>
+      {{- end }}
+      {{- end }}
+    </div>
+  </div>
+</section>
+
+{{- with $home.http_section }}
+<section class="home-band home-section">
+  <div class="container">
+    <h2 class="section-title">{{ .title }}</h2>
+    <div class="section-prose">
+      {{- range .paragraphs }}
+      <p>{{ . | $.RenderString }}</p>
+      {{- end }}
+      <a class="section-link" href="{{ .link }}">{{ .link_text }} →</a>
+    </div>
+    <ul class="capability-list" aria-label="{{ .title }}">
+      {{- range .tags }}
+      <li class="capability-item{{ if not .ready }} is-pending{{ end }}">
+        <span class="capability-dot" aria-hidden="true"></span>
+        <span>{{ .label }}</span>
+      </li>
+      {{- end }}
+    </ul>
+  </div>
+</section>
+{{- end }}
+
+{{- with $home.interop_section }}
+<section class="home-band home-section">
+  <div class="container">
+    <h2 class="section-title">{{ .title }}</h2>
+    <div class="section-split">
+      <div class="section-prose">
+        {{- range .paragraphs }}
+        <p>{{ . | $.RenderString }}</p>
+        {{- end }}
+        <a class="section-link" href="{{ .link }}">{{ .link_text }} →</a>
+      </div>
+      <div class="interop-tabs" data-tabs>
+        <div class="interop-tablist" role="tablist">
+          {{- range $i, $tab := .tabs }}
+          <button type="button" class="interop-tab" role="tab" id="tab-{{ $tab.id }}" aria-controls="panel-{{ $tab.id }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}" data-tab-index="{{ $i }}">{{ $tab.name }}</button>
+          {{- end }}
+        </div>
+        <div class="interop-panels">
+          {{- range $i, $tab := .tabs }}
+          <div class="interop-panel{{ if eq $i 0 }} is-active{{ end }}" role="tabpanel" id="panel-{{ $tab.id }}" aria-labelledby="tab-{{ $tab.id }}" data-tab-panel="{{ $i }}">
+            <p class="interop-body">{{ $tab.body }}</p>
+            {{- with $tab.users }}
+            <ul class="interop-users">
+              {{- range . }}
+              <li>{{ . }}</li>
+              {{- end }}
+            </ul>
+            {{- end }}
+          </div>
+          {{- end }}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{{- end }}
+
+{{- with $home.sponsors }}
+<section class="home-band home-sponsors">
+  <div class="container sponsors-inner">
+    <h2 class="sponsors-heading">{{ .title }}</h2>
+    <div class="sponsors-row">
+      <a class="sponsor-mark" href="https://buhta.com" target="_blank" rel="noopener" aria-label="Buhta">
+        <svg viewBox="0 0 109 28" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Buhta">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M31.1912 17.9547L25.4861 7.80327H20.5234L29.0245 22.2672L26.1439 27.9997H30.593L40.6623 7.80327H35.8444L31.1912 17.9547ZM63.3777 7.80327H58.3283L54.0583 14.3527L49.817 7.80327H44.6235L51.3752 17.728L44.3352 28H49.3842L53.9432 21.075L58.4728 28H63.6663L56.6259 17.6705L63.3777 7.80327ZM68.3359 11.9001H74.4813V27.9997H78.9243V11.9001H85.0703V7.80327H68.3359V11.9001ZM9.35502 23.9861H4.44673V19.0199H9.32626C11.4341 19.0199 12.4445 19.8574 12.4445 21.4167C12.4445 23.1777 11.4341 23.9861 9.35502 23.9861ZM9.78781 15.3247H4.44673V11.8021H15.7805V7.78889H0.000342399V27.9993H9.35502C14.0322 27.9993 16.8909 25.7186 16.8909 21.59C16.8909 17.8075 14.3503 15.3247 9.78781 15.3247ZM0 4.01326H15.7808V0H0V4.01326ZM95.5412 19.5458L98.2246 12.9968L100.908 19.5458H95.5412ZM100.331 7.65878H96.2339L87.5781 27.9997H92.1077L93.9546 23.4701H102.495L104.341 27.9997H108.986L100.331 7.65878Z" fill="currentColor"/>
+        </svg>
+      </a>
+    </div>
+    <div class="sponsors-cta">
+      <a href="{{ .become_url }}">{{ .become_label }}</a>
+      <span class="sep" aria-hidden="true">/</span>
+      <a href="{{ site.Params.repoURL }}" target="_blank" rel="noopener">{{ .star_label }}</a>
+    </div>
+  </div>
+</section>
+{{- end }}
+{{ end }}

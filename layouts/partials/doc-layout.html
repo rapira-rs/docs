@@ -1,0 +1,33 @@
+<div class="docs-mobile-bar">
+  <button type="button" class="docs-mobile-btn" id="sidebar-open" aria-expanded="false" aria-controls="docs-sidebar">
+    <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <path d="M3 5h14M3 10h10M3 15h14" stroke-linecap="square"/>
+    </svg>
+    <span>{{ i18n "nav_menu" }}</span>
+  </button>
+  {{- if and .TableOfContents (in .TableOfContents "<li") }}
+  <details class="docs-mobile-toc">
+    <summary>{{ i18n "outline_title" }}</summary>
+    <div class="docs-mobile-toc-body">{{ .TableOfContents }}</div>
+  </details>
+  {{- end }}
+</div>
+
+<div class="docs-shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+  <aside class="docs-sidebar" id="docs-sidebar" aria-label="Documentation">
+    {{ partial "sidebar.html" . }}
+  </aside>
+
+  <article class="docs-article" data-pagefind-body>
+    <div class="prose">
+      <h1>{{ .Title }}</h1>
+      {{ .Content }}
+    </div>
+    {{ partial "doc-footer.html" . }}
+  </article>
+
+  <aside class="docs-toc" aria-label="{{ i18n "outline_title" }}">
+    {{ partial "toc.html" . }}
+  </aside>
+</div>
