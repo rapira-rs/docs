@@ -24,7 +24,7 @@ Budowanie wymaga następujących narzędzi:
 
 Rapira linkuje interpreter PHP ze swoim procesem i nie używa gniazda. Zbuduj bezpieczne wątkowo (ZTS) PHP 8.4, 8.5 lub 8.6 z opcjami `--enable-zts --enable-embed=shared --disable-zend-signals`. Tworzy to plik `libphp.so`, a na macOS `libphp.dylib`.
 
-Wiele workerów z włączonym OPcache wymaga [poprawki blokowania wątków w PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira sprawdza wersję PHP 8.4.29, 8.5.14 lub 8.6.1 albo nowszą w każdej wersji pomocniczej.
+Wiele workerów z włączonym OPcache wymaga [poprawki blokowania wątków w PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira sprawdza wersję PHP 8.4.29, 8.5.14 lub 8.6.1 albo nowszą w każdej wersji pomocniczej. W starszych wydaniach poprawkowych (takich jak PHP 8.6.0) uruchomienie kończy się błędem z kodem wyjścia `1`, gdy OPcache jest włączony, a łączna liczba workerów we wszystkich pulach przekracza `1`. Ponieważ PHP 8.5 i PHP 8.6 domyślnie włączają OPcache, zbuduj poprawione wydanie, ustaw łączną liczbę workerów na `1` albo ustaw `opcache.enable = 0` w `php.ini`.
 
 > [!NOTE]
 > **Tryb awaryjny z PHP NTS**

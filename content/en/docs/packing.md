@@ -122,6 +122,9 @@ In VFS mode, Rapira configures OPcache automatically before OPcache initializes:
 - Sets `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, and `opcache.file_update_protection = 0` globally.
 - Mixes the bundle manifest SHA-256 digest into `zend_system_id`, so `opcache.file_cache` entries never collide across different packed bundle versions.
 
+> [!NOTE]
+> Running more than one worker across all pools with OPcache enabled requires PHP 8.4.29, 8.5.14, or 8.6.1 or later. PHP 8.5 and PHP 8.6 enable OPcache by default. On an older patch release (such as PHP 8.6.0), startup fails unless you set total workers to `1` or set `opcache.enable = 0` in `--php-ini` or via `PHPRC`.
+
 Because the `/app` VFS is immutable in memory, a reload (`SIGUSR2` or `SIGHUP`) recycles apps and resets OPcache memory but keeps the same bundle. Replace and restart the packed executable to deploy new application code.
 
 ## Extract to disk with `--extract-dir` {#extract-dir}

@@ -122,6 +122,9 @@ VFS 挂钩覆盖普通文件流（`fopen`、`file_get_contents`、`parse_ini_fil
 - 全局设置 `opcache.validate_timestamps = 0`、`opcache.validate_permission = 0` 和 `opcache.file_update_protection = 0`。
 - 将应用包清单的 SHA-256 摘要混入 `zend_system_id`，使不同打包版本之间的 `opcache.file_cache` 条目不会发生冲突。
 
+> [!NOTE]
+> 在启用 OPcache 时，所有线程池中运行超过 1 个 worker 需要 PHP 8.4.29、8.5.14、8.6.1 或更高版本。PHP 8.5 和 PHP 8.6 默认启用 OPcache。在较旧的补丁发布（例如 PHP 8.6.0）上，除非将 worker 总数设为 `1`，或在 `--php-ini` 中或通过 `PHPRC` 设置 `opcache.enable = 0`，否则启动会失败。
+
 由于 `/app` VFS 在内存中是不可变的，重载（`SIGUSR2` 或 `SIGHUP`）会回收应用并重置 OPcache 内存，但保留同一个应用包。要部署新的应用代码，请替换并重启打包的可执行文件。
 
 ## 使用 `--extract-dir` 提取到磁盘 {#extract-dir}

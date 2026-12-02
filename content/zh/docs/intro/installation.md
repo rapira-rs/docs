@@ -46,7 +46,7 @@ PHP 必须使用 `--enable-embed=shared` 才能生成 `libphp.so`。很少有发
 
 每个下载文件名都包含 `php8.4`、`php8.5` 或 `php8.6`。此文本表示其 `libphp` 的 PHP 次版本。请选择 8.5 或 8.6，除非应用的某个依赖项需要 8.4。
 
-启用 OPcache 的多 worker 运行需要 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。Rapira 会检查各个次版本中是否为 PHP 8.4.29、8.5.14、8.6.1 或更高版本。
+启用 OPcache 的多 worker 运行需要 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。Rapira 会检查各个次版本中是否为 PHP 8.4.29、8.5.14、8.6.1 或更高版本。在较旧的补丁发布（例如 PHP 8.6.0）上，只要启用了 OPcache 且所有线程池的 worker 总数超过 `1`，启动就会失败并以退出码 `1` 退出。由于 PHP 8.5 和 PHP 8.6 默认启用 OPcache，请升级到包含修复的补丁发布、将 worker 总数设为 `1`，或在 `php.ini` 中设置 `opcache.enable = 0`。
 
 Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。Composer、`bin/console` 和 `artisan` 继续使用系统的 PHP CLI。
 

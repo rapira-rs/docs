@@ -24,7 +24,7 @@ La compilación requiere estas herramientas:
 
 Rapira enlaza el intérprete de PHP en su proceso y no usa un socket. Compila PHP thread-safe (ZTS) 8.4, 8.5 u 8.6 con `--enable-zts --enable-embed=shared --disable-zend-signals`. Esta opción crea `libphp.so`, o `libphp.dylib` en macOS.
 
-Múltiples workers con OPcache activado requieren la [corrección de bloqueo de hilos de PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira comprueba la versión de PHP 8.4.29, 8.5.14 o 8.6.1 o posterior en cada versión menor.
+Múltiples workers con OPcache activado requieren la [corrección de bloqueo de hilos de PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira comprueba la versión de PHP 8.4.29, 8.5.14 o 8.6.1 o posterior en cada versión menor. En versiones de parche anteriores (como PHP 8.6.0), el arranque falla con el código de salida `1` cuando OPcache está activado y el total de workers entre todos los pools supera `1`. Como PHP 8.5 y PHP 8.6 activan OPcache por defecto, compila una versión de parche corregida, define el total de workers en `1` o define `opcache.enable = 0` en `php.ini`.
 
 > [!NOTE]
 > **Alternativa con PHP NTS**

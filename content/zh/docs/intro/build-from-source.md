@@ -24,7 +24,7 @@ Rapira 可以在 Linux 和 macOS 上从源码编译。源码构建可以支持�
 
 Rapira 将 PHP 解释器链接到自己的进程中，不使用 socket。使用 `--enable-zts --enable-embed=shared --disable-zend-signals` 构建线程安全（ZTS）的 PHP 8.4、8.5 或 8.6。这会创建 `libphp.so`，在 macOS 上创建 `libphp.dylib`。
 
-启用 OPcache 的多 worker 运行需要 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。Rapira 会检查各个次版本中是否为 PHP 8.4.29、8.5.14、8.6.1 或更高版本。
+启用 OPcache 的多 worker 运行需要 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。Rapira 会检查各个次版本中是否为 PHP 8.4.29、8.5.14、8.6.1 或更高版本。在较旧的补丁发布（例如 PHP 8.6.0）上，只要启用了 OPcache 且所有线程池的 worker 总数超过 `1`，启动就会失败并以退出码 `1` 退出。由于 PHP 8.5 和 PHP 8.6 默认启用 OPcache，请构建包含修复的补丁发布、将 worker 总数设为 `1`，或在 `php.ini` 中设置 `opcache.enable = 0`。
 
 > [!NOTE]
 > **NTS PHP 回退**

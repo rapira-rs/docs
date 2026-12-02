@@ -24,7 +24,7 @@ The build requires these tools:
 
 Rapira links the PHP interpreter into its process and does not use a socket. Build thread-safe (ZTS) PHP 8.4, 8.5, or 8.6 with `--enable-zts --enable-embed=shared --disable-zend-signals`. This creates `libphp.so`, or `libphp.dylib` on macOS.
 
-Multiple workers with OPcache enabled require the [PHP thread-locking fix](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira checks for PHP 8.4.29, 8.5.14, or 8.6.1 or later in each minor version.
+Multiple workers with OPcache enabled require the [PHP thread-locking fix](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira checks for PHP 8.4.29, 8.5.14, or 8.6.1 or later in each minor version. On older patch releases (such as PHP 8.6.0), startup fails with exit code `1` whenever OPcache is enabled and total workers across all pools exceed `1`. Because PHP 8.5 and PHP 8.6 enable OPcache by default, build a fixed patch release, set total workers to `1`, or set `opcache.enable = 0` in `php.ini`.
 
 > [!NOTE]
 > **NTS PHP fallback**

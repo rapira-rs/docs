@@ -179,7 +179,7 @@ worker 线程运行 PHP。此表定义它们运行什么、运行多少个线程
 | --- | --- | --- | --- |
 | `entrypoint` | 字符串 | 无，必填 | 每个 worker 运行的 PHP 脚本。相对路径以配置文件目录为基准。路径必须指向可读的普通文件。 |
 | `mode` | `"classic"` \| `"worker"` \| `"dispatcher"` | `"dispatcher"` | worker 运行入口脚本的方式。`classic` 每次启动一个新的 PHP 请求。`worker` 保留脚本并重新填充超全局变量。`dispatcher` 保留脚本并给它一个 dispatcher 对象。请参阅[执行模式](/zh/docs/execution-modes)。 |
-| `workers` | 整数 | 可用并行度，无法确定时为 `1` | worker 线程数量。最小值为 `1`。在 NTS PHP 构建上，Rapira 会将该数量限制为 `1` 并发出警告。 |
+| `workers` | 整数 | 可用并行度，无法确定时为 `1` | worker 线程数量。最小值为 `1`。在 NTS PHP 构建上，Rapira 会将该数量限制为 `1` 并发出警告。在启用 OPcache 时，所有线程池的 worker 总数超过 1 个需要 PHP 8.4.29+、8.5.14+ 或 8.6.1+；在较旧的补丁发布上，请将 worker 总数设为 `1`，或在 `php.ini` 中设置 `opcache.enable = 0`。 |
 | `max_requests` | 整数 | `0` | Worker 和 Dispatcher 模式下一个应用实例的工作单元数限制。达到限制后，worker 在同一线程上回收其应用。Rapira 会稍微改变此限制，避免多个应用同时回收。Classic 模式忽略此键。`0` 禁用此限制。 |
 | `max_boot_failures` | 整数 | `5` | Worker 或 Dispatcher 模式下连续启动失败的次数限制，达到后（如果线程池尚未处理任何工作单元）Rapira 以退出码 `70` 退出。一次成功的启动会重置计数。Classic 模式忽略此键。`0` 允许无限次重试。请参阅[进程模型](/zh/docs/process-model#pool-management)。 |
 | `request_terminate_timeout_secs` | 整数 | `0` | 单个工作单元的墙钟时间看门狗上限，从 `0` 到 `86400`。达到限制时，看门狗中断 PHP 并唤醒阻塞的响应写入。再过五秒后，Rapira 记录一次仍阻塞的 worker；如果线程池中的所有 worker 仍处于阻塞状态，则以 `124` 退出。`0` 禁用此检查。 |

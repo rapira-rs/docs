@@ -46,7 +46,7 @@ Durante la inicialización, el proceso `rapira` carga `libphp` en su espacio de 
 
 El nombre de cada descarga contiene `php8.4`, `php8.5` o `php8.6`. Este texto identifica la versión menor de PHP de su `libphp`. Elige 8.5 o 8.6 salvo que una dependencia de la aplicación requiera 8.4.
 
-Múltiples workers con OPcache activado requieren la [corrección de bloqueo de hilos de PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira comprueba la versión de PHP 8.4.29, 8.5.14 o 8.6.1 o posterior en cada versión menor.
+Múltiples workers con OPcache activado requieren la [corrección de bloqueo de hilos de PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira comprueba la versión de PHP 8.4.29, 8.5.14 o 8.6.1 o posterior en cada versión menor. En versiones de parche anteriores (como PHP 8.6.0), el arranque falla con el código de salida `1` cuando OPcache está activado y el total de workers entre todos los pools supera `1`. Como PHP 8.5 y PHP 8.6 activan OPcache por defecto, actualiza a una versión de parche corregida, define el total de workers en `1` o define `opcache.enable = 0` en `php.ini`.
 
 Rapira no usa ni cambia un PHP del sistema, un pool de php-fpm ni un PHP de Homebrew que ya existan. Composer, `bin/console` y `artisan` siguen usando el PHP CLI del sistema.
 
