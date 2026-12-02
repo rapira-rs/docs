@@ -33,7 +33,7 @@ Pozostałe klucze pliku konfiguracyjnego opisuje [Konfiguracja](/pl/docs/configu
 
 ## Walidacja przy inicjalizacji
 
-Serwer sprawdza katalog główny, zanim przyjmie żądania. Katalog główny musi istnieć i być katalogiem. Konto serwera musi mieć dla niego prawo przeszukiwania. Nieudana kontrola zatrzymuje inicjalizację i wskazuje ścieżkę.
+Serwer sprawdza katalog główny, zanim przyjmie żądania. Katalog główny musi istnieć i być katalogiem. Konto serwera musi mieć dla niego prawo przeszukiwania. Dla katalogu głównego `/app` wewnątrz aktywnego VFS w pamięci Rapira weryfikuje katalog VFS bezpośrednio. Nieudana kontrola zatrzymuje inicjalizację i wskazuje ścieżkę.
 
 Oba fragmenty konfiguracji muszą występować razem. Wpis `"static"` w middleware wymaga tabeli `[http.static]`, a tabela wymaga wpisu. Rapira odrzuca też powtórzone i nieznane nazwy middleware.
 
@@ -107,6 +107,8 @@ Pełny cache nadal serwuje swoje wpisy. Najpierw usuwa wygasłe wpisy. Jeśli na
 Restart Rapiry czyści cache. Przeładowanie zachowuje cache, ponieważ proces serwera pozostaje.
 
 Katalog główny musi używać lokalnego nośnika. Middleware wykonuje `stat` i `open` w wątku sharda I/O, który obsługuje połączenie. Wolny system plików opóźnia inne połączenia w tym shardzie.
+
+Gdy `http.static.root` wskazuje ścieżkę pod `/app` w spakowanym pliku binarnym działającym z VFS w pamięci, middleware omija dyskową pamięć podręczną plików i serwuje niezmienne bajty VFS bezpośrednio z pamięci. Czas ważności 1 sekundy, limit 256 KiB na plik, łączny limit 16 MiB oraz zasada lokalnego nośnika dotyczą tylko katalogów głównych na dysku hosta. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">

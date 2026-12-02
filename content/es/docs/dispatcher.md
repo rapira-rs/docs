@@ -174,6 +174,8 @@ El host abre el archivo. PHP `open_basedir` no restringe esta operación. La ra�
 
 Rapira compara la ruta con la raíz y después abre el archivo en un segundo paso. Un usuario local que puede escribir en la raíz o en un directorio dentro de ella puede colocar un enlace simbólico en la ruta entre los dos pasos. La respuesta puede contener entonces un archivo fuera de la raíz que el worker puede leer. Asegúrate de que solo usuarios de confianza puedan escribir en la raíz de sendfile y en sus subdirectorios.
 
+En un binario empaquetado que se ejecuta con el VFS `/app` en memoria, `sendFile()` resuelve las raíces `/app` y las rutas relativas respecto al directorio de trabajo del VFS, y transmite los bytes directamente desde la memoria del VFS sin abrir en disco ni sufrir condiciones de carrera con enlaces simbólicos. Las raíces del VFS y del host permanecen aisladas: una raíz `/app` rechaza archivos del host, y una raíz del host rechaza archivos de `/app`. Consulta [Empaquetar una aplicación](/es/docs/packing#vfs).
+
 La llamada lanza `Rapira\Http\Exception\FileNotSendableException` y no escribe datos en estas condiciones:
 
 - La ruta está fuera de la raíz.

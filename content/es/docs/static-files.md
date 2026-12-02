@@ -33,7 +33,7 @@ Consulta [Configuración](/es/docs/configuration) para las demás claves del arc
 
 ## Validación en la inicialización
 
-El servidor comprueba la raíz antes de aceptar peticiones. La raíz debe existir y ser un directorio. La cuenta del servidor debe tener permiso de búsqueda en ella. Una comprobación fallida impide la inicialización e indica la ruta.
+El servidor comprueba la raíz antes de aceptar peticiones. La raíz debe existir y ser un directorio. La cuenta del servidor debe tener permiso de búsqueda en ella. Para una raíz `/app` dentro de un VFS en memoria activo, Rapira valida directamente el directorio del VFS. Una comprobación fallida impide la inicialización e indica la ruta.
 
 Las dos partes de la configuración deben aparecer juntas. Una entrada de middleware `"static"` requiere la tabla `[http.static]`, y la tabla requiere la entrada. Rapira también rechaza nombres de middleware repetidos y desconocidos.
 
@@ -107,6 +107,8 @@ Una caché llena sigue sirviendo sus entradas. Elimina primero las entradas cadu
 Reiniciar Rapira vacía la caché. Una recarga conserva la caché, porque el proceso del servidor se mantiene.
 
 La raíz debe usar almacenamiento local. El middleware ejecuta `stat` y `open` en el hilo del fragmento de E/S que atiende la conexión. Un sistema de archivos lento retrasa las demás conexiones de ese fragmento.
+
+Cuando `http.static.root` apunta bajo `/app` en un binario empaquetado que se ejecuta con el VFS en memoria, el middleware omite la caché de archivos en disco y sirve directamente desde memoria los bytes inmutables del VFS. El TTL de 1 segundo, el límite de 256 KiB por archivo, el límite total de 16 MiB y la regla de almacenamiento local se aplican solo a las raíces en el disco del host. Consulta [Empaquetar una aplicación](/es/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">

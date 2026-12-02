@@ -68,7 +68,7 @@ sudo systemctl enable --now rapira
 
 ## 配置路径
 
-本指南使用 `/etc/rapira/rapira.toml` 保存 Rapira 设置。它将 `php.ini` 保存在同一目录，并设置 `PHPRC=/etc/rapira`。Rapira 二进制文件不包含这些路径。`CONFIG` 参数接受任何文件路径。PHP 使用 `PHPRC` 查找配置。系统需要其他路径时，请更改这些路径。
+本指南使用 `/etc/rapira/rapira.toml` 保存 Rapira 设置。它将 `php.ini` 保存在同一目录，并设置 `PHPRC=/etc/rapira`。未打包的 `rapira` 二进制文件不包含这些路径；`CONFIG` 参数接受任何文件路径，PHP 使用 `PHPRC` 查找配置。如需将 `rapira.toml`、可选的 `php.ini` 和应用目录嵌入到可执行文件中，请参阅[打包应用](/zh/docs/packing)。系统需要其他路径时，请更改这些路径。
 
 Rapira 可以在没有 `php.ini` 的情况下运行。默认值将 PHP 诊断信息写入日志，而不是 HTTP 响应。创建 `/etc/rapira/php.ini` 以配置 OPcache、内存限制或时区。诊断设置见[日志](/zh/docs/logging)。
 
@@ -127,7 +127,7 @@ Rapira 在正常关闭和宿主直接退出（`70`、`101`、`124`、`130`）时
 > [!WARNING]
 > **重载不会做的事**
 >
-> 重载会回收应用，但不会重启服务器进程。Rapira 保留二进制文件以及 `rapira.toml` 和 `php.ini` 中的设置。它还保留 gRPC 描述符集和 `[grpc.auth]` 令牌文件。重载不会从 URL 重新下载描述符集。更改其中任一文件后，请重启 Rapira。更改 `opcache.preload` 加载的文件后，也请重启 Rapira。PHP 只在服务器启动时加载这些文件一次。
+> 重载会回收应用，但不会重启服务器进程。Rapira 保留二进制文件以及 `rapira.toml` 和 `php.ini` 中的设置。它还保留 gRPC 描述符集和 `[grpc.auth]` 令牌文件。重载不会从 URL 重新下载描述符集。在从内存 `/app` VFS 运行的打包二进制文件中，嵌入的 `/app` 应用包也是不可变的。更改其中任一文件或替换打包的二进制文件后，请重启 Rapira。更改 `opcache.preload` 加载的文件后，也请重启 Rapira。PHP 只在服务器启动时加载这些文件一次。
 >
 > 设置了 `opcache.restrict_api` 时，重载不会清空 OPcache。使用此设置且 `opcache.validate_timestamps = 0` 时，请在每次部署后重启 Rapira。
 >

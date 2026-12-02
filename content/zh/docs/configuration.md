@@ -3,7 +3,7 @@ title: 配置
 description: "rapira.toml 的所有键、类型、默认值和验证规则。"
 ---
 
-Rapira 需要一个配置文件。`rapira serve` 命令以它的路径作为唯一参数。任何文件名都可以，本文档使用 `rapira.toml`：
+Rapira 需要一个配置文件。`rapira serve` 命令以它的路径作为唯一参数。不带参数运行打包的可执行文件时，它会自动加载嵌入的 `rapira.toml`；请参阅[打包应用](/zh/docs/packing)。任何文件名都可以，本文档使用 `rapira.toml`：
 
 ```bash
 rapira serve /etc/rapira/rapira.toml
@@ -293,6 +293,8 @@ Rapira 还会验证值。它拒绝不支持的值，不会使用默认值替换�
 ## 相对路径 {#relative-paths}
 
 文件系统路径包括两个线程池的入口脚本、`grpc.descriptor_set`、`grpc.auth.tokens_file`、`server.pidfile`、`http.static.root`、`http.sendfile.root`、`http.uploads.dir` 以及相对的 `unix:` 监听路径。每个相对路径都以配置文件目录为基准。例如，在 `/etc/rapira/rapira.toml` 中设置 `entrypoint = "app/worker.php"`。Rapira 随后使用 `/etc/rapira/app/worker.php`。以 `http://` 或 `https://` 开头的 `grpc.descriptor_set` 值是 URL，而不是路径。
+
+在从内存 `/app` VFS 运行的打包二进制文件中，线程池入口脚本、`http.static.root`、`http.sendfile.root`、文件路径形式的 `grpc.descriptor_set` 以及 `grpc.auth.tokens_file` 的相对路径都会在 `/app` 下解析。`http.uploads.dir`、`server.pidfile` 和 `unix:` 监听套接字始终使用主机文件系统，且必须指向可写的主机路径。请参阅[打包应用](/zh/docs/packing#vfs)。
 
 > [!TIP]
 > 将 `rapira.toml` 配置文件保存在应用内。相对于配置文件写出其中的路径。你可以移动应用目录。这些路径不需要改变。

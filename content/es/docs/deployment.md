@@ -68,7 +68,7 @@ Dos aplicaciones en un host requieren archivos de configuración, unidades y dir
 
 ## Rutas de configuración
 
-Esta guía usa `/etc/rapira/rapira.toml` para los ajustes de Rapira. Guarda `php.ini` en el mismo directorio y define `PHPRC=/etc/rapira`. Rapira no contiene estas rutas en el binario. El argumento `CONFIG` acepta cualquier ruta. PHP usa `PHPRC` para buscar su configuración. Usa otras rutas cuando el sistema las requiera.
+Esta guía usa `/etc/rapira/rapira.toml` para los ajustes de Rapira. Guarda `php.ini` en el mismo directorio y define `PHPRC=/etc/rapira`. Un binario `rapira` sin empaquetar no contiene estas rutas; el argumento `CONFIG` acepta cualquier ruta, y PHP usa `PHPRC` para buscar su configuración. Para incrustar `rapira.toml`, un `php.ini` opcional y el directorio de la aplicación dentro del ejecutable, consulta [Empaquetar una aplicación](/es/docs/packing). Usa otras rutas cuando el sistema las requiera.
 
 Rapira puede funcionar sin `php.ini`. Sus valores predeterminados envían los diagnósticos de PHP al registro y no a las respuestas HTTP. Crea `/etc/rapira/php.ini` para configurar OPcache, un límite de memoria o una zona horaria. Consulta [Registros](/es/docs/logging) para ver los ajustes de diagnóstico.
 
@@ -127,7 +127,7 @@ Una recarga vacía OPcache, así que también carga el código PHP nuevo cuando 
 > [!WARNING]
 > **Lo que una recarga no hace**
 >
-> Una recarga recicla las aplicaciones, pero no reinicia el proceso del servidor. Rapira conserva el binario y los ajustes de `rapira.toml` y `php.ini`. También conserva el descriptor set de gRPC y el archivo de tokens de `[grpc.auth]`. Una recarga no vuelve a descargar un descriptor set desde su URL. Reinicia Rapira después de cambiar uno de estos archivos. Reinícialo también después de cambiar un archivo que carga `opcache.preload`. PHP carga estos archivos una vez cuando arranca el servidor.
+> Una recarga recicla las aplicaciones, pero no reinicia el proceso del servidor. Rapira conserva el binario y los ajustes de `rapira.toml` y `php.ini`. También conserva el descriptor set de gRPC y el archivo de tokens de `[grpc.auth]`. Una recarga no vuelve a descargar un descriptor set desde su URL. En un binario empaquetado que se ejecuta desde el VFS `/app` en memoria, el paquete `/app` incrustado también es inmutable. Reinicia Rapira después de cambiar uno de estos archivos o de sustituir un binario empaquetado. Reinícialo también después de cambiar un archivo que carga `opcache.preload`. PHP carga estos archivos una vez cuando arranca el servidor.
 >
 > Cuando `opcache.restrict_api` está definido, una recarga no vacía OPcache. Con este ajuste y `opcache.validate_timestamps = 0`, reinicia Rapira después de cada despliegue.
 >

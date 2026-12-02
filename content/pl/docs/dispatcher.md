@@ -174,6 +174,8 @@ Plik otwiera host. PHP `open_basedir` nie ogranicza tej operacji. Ścieżkę ogr
 
 Rapira porównuje ścieżkę z katalogiem głównym, a następnie otwiera plik w drugim kroku. Lokalny użytkownik, który może zapisywać w katalogu głównym lub w katalogu poniżej niego, może umieścić dowiązanie symboliczne w ścieżce między tymi dwoma krokami. Odpowiedź może wtedy zawierać plik spoza katalogu głównego, który worker może odczytać. Upewnij się, że tylko zaufani użytkownicy mogą zapisywać w katalogu głównym sendfile i jego podkatalogach.
 
+W spakowanym pliku binarnym działającym z VFS `/app` w pamięci metoda `sendFile()` rozwiązuje katalogi główne `/app` i ścieżki względne względem katalogu roboczego VFS oraz przesyła bajty strumieniowo bezpośrednio z pamięci VFS, bez otwierania pliku na dysku i bez wyścigu dowiązań symbolicznych. Katalogi główne VFS i hosta pozostają odizolowane: katalog główny `/app` odrzuca pliki hosta, a katalog główny hosta odrzuca pliki `/app`. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
+
 Wywołanie rzuca `Rapira\Http\Exception\FileNotSendableException` i nie zapisuje danych w tych warunkach:
 
 - Ścieżka jest poza katalogiem głównym.

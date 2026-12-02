@@ -86,7 +86,7 @@ Przeładowanie resetuje OPcache, więc aplikacje wczytują nowy kod także przy 
 Rapira ignoruje sygnały przeładowania podczas zatrzymywania.
 
 > [!NOTE]
-> Przeładowanie ponownie uruchamia aplikacje, ale nie restartuje procesu serwera. Uruchom Rapirę ponownie, aby zastosować zmiany w pliku binarnym, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file` lub w plikach wczytywanych przez `opcache.preload`.
+> Przeładowanie ponownie uruchamia aplikacje, ale nie restartuje procesu serwera. Uruchom Rapirę ponownie, aby zastosować zmiany w pliku binarnym, osadzonej paczce VFS `/app`, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file` lub w plikach wczytywanych przez `opcache.preload`. Zachowanie OPcache w VFS opisuje sekcja [Pakowanie aplikacji](/pl/docs/packing#php-ini-opcache).
 
 OPcache planuje ponowne uruchomienie, gdy kod aplikacji wywołuje `opcache_reset()` lub gdy pamięć podręczna jest pełna. Rapira przeładowuje wtedy każdą pulę i zapisuje ostrzeżenie w logu. W Rapirze domyślna wartość `opcache.force_restart_timeout` to `0`, a wartość w `php.ini` ją zastępuje. Zostaw wartość `0`, aby OPcache nie zabił aktywnych workerów podczas ponownego uruchomienia.
 

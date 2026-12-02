@@ -141,7 +141,7 @@ Worker potrzebuje pamięci na pełną odpowiedź. Gdy treść rośnie, worker mo
 
 Dla dużych plików i długich strumieni użyj jednej z tych możliwości:
 
-- [Tryb Dispatcher](/pl/docs/dispatcher). `Exchange::writeBody()` z `$eos = false` wysyła każdą część, gdy skrypt ją zapisze. `Exchange::sendFile()` wysyła plik z dysku, a worker nie przechowuje pliku w pamięci. Zobacz [Wysyłanie pliku](/pl/docs/dispatcher#wysyłanie-pliku).
+- [Tryb Dispatcher](/pl/docs/dispatcher). `Exchange::writeBody()` z `$eos = false` wysyła każdą część, gdy skrypt ją zapisze. `Exchange::sendFile()` wysyła plik z dysku albo z VFS `/app` w pamięci, a worker nie buforuje odpowiedzi w pamięci PHP. Zobacz [Wysyłanie pliku](/pl/docs/dispatcher#wysyłanie-pliku).
 - Reverse proxy, które wysyła plik. Handler ustawia pole odpowiedzi i nie wysyła treści, na przykład pole [`X-Accel-Redirect`](https://nginx.org/en/docs/http/ngx_http_core_module.html#internal) serwera nginx. Rapira przekazuje to pole do proxy bez zmian. Proxy czyta plik i wysyła go do klienta.
 
 Więcej informacji zawiera [Przesyłanie odpowiedzi](/pl/docs/http#przesyłanie-odpowiedzi).

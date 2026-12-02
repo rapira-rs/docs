@@ -86,7 +86,7 @@ kill -TERM $(cat /run/rapira.pid)   # 在打开的连接排空后停止。
 Rapira 在停止期间忽略重载信号。
 
 > [!NOTE]
-> 重载会回收应用，但不会重启服务器进程。要应用对二进制文件、`rapira.toml`、`php.ini`、`grpc.descriptor_set`、`grpc.auth.tokens_file` 或 `opcache.preload` 加载的文件的更改，请重启 Rapira。
+> 重载会回收应用，但不会重启服务器进程。要应用对二进制文件、嵌入的 `/app` VFS 应用包、`rapira.toml`、`php.ini`、`grpc.descriptor_set`、`grpc.auth.tokens_file` 或 `opcache.preload` 加载的文件的更改，请重启 Rapira。VFS 中的 OPcache 行为请参阅[打包应用](/zh/docs/packing#php-ini-opcache)。
 
 当应用代码调用 `opcache_reset()` 或缓存已满时，OPcache 会安排一次重启。Rapira 随后重载每个线程池并记录一条警告。在 Rapira 下，`opcache.force_restart_timeout` 的默认值为 `0`，`php.ini` 中的值会覆盖它。请保持值为 `0`，以便 OPcache 不会在重启期间终止活动的 worker。
 

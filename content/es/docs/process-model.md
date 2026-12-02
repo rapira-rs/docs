@@ -86,7 +86,7 @@ Una recarga reinicia OPcache, de modo que las aplicaciones cargan el código nue
 Rapira ignora las señales de recarga durante una parada.
 
 > [!NOTE]
-> Una recarga recicla las aplicaciones, pero no reinicia el proceso del servidor. Reinicia Rapira para aplicar cambios en el binario, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file` o en los archivos que carga `opcache.preload`.
+> Una recarga recicla las aplicaciones, pero no reinicia el proceso del servidor. Reinicia Rapira para aplicar cambios en el binario, en un paquete `/app` del VFS incrustado, en `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file` o en los archivos que carga `opcache.preload`. Consulta [Empaquetar una aplicación](/es/docs/packing#php-ini-opcache) para ver el comportamiento de OPcache en el VFS.
 
 OPcache programa un reinicio cuando el código de la aplicación llama a `opcache_reset()` o cuando la caché está llena. Rapira entonces recarga cada pool y registra una advertencia. Con Rapira, el valor predeterminado de `opcache.force_restart_timeout` es `0`, y un valor en `php.ini` lo sustituye. Mantén el valor `0` para que OPcache no mate workers activos durante un reinicio.
 

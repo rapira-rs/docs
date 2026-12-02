@@ -1,17 +1,20 @@
 ---
 title: Command line
-description: The rapira serve command, its configuration file argument, relative paths, stop signals, and exit codes.
+description: The rapira serve and rapira pack commands, --extract-dir, relative paths, stop signals, and exit codes.
 ---
 
-Rapira ships as a single binary with one subcommand:
+Rapira ships as a single binary with two subcommands:
 
 ```bash
 rapira serve <CONFIG>
+rapira pack <APP_DIR> -o <PATH>
 ```
 
 The `serve` command starts PHP, prepares the plugins, and serves requests in the foreground. `CONFIG` is the path to the configuration file and is required. Any file name works, and this documentation uses `rapira.toml`.
 
-Run `rapira` with no arguments to show the help. Run `rapira serve --help` to show the command help. Run `rapira --version` to show the installed version.
+The `pack` command embeds a PHP application directory and its `rapira.toml` into a standalone executable. Running a packed executable with no arguments serves its embedded bundle from the in-memory `/app` VFS, or from disk when you pass `--extract-dir <DIR>` or set `RAPIRA_EXTRACT_DIR`. See [Packing an application](/docs/packing) for all `pack` options and VFS rules.
+
+Run an unpacked `rapira` binary with no arguments to show the help. Run `rapira serve --help` or `rapira pack --help` to show command help. Run `rapira --version` to show the installed version.
 
 The configuration file holds every server setting. A value in the file overrides the built-in default. `RUST_LOG` and `NO_COLOR` change only stderr output. See [Configuration](/docs/configuration) for all keys and for the `listen` address formats.
 
@@ -58,8 +61,8 @@ A second `SIGTERM` or `SIGINT` during drain forces an immediate exit with code `
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The server stopped cleanly. `--help`, `--version`, and `rapira` with no arguments also exit with `0`. |
-| `1` | Startup or runtime failure, such as invalid configuration, unreadable file, bind error, PHP or `SIGRTMAX` setup error, or listener failure. The error is on stderr. |
+| `0` | The server stopped cleanly. `--help`, `--version`, and an unpacked `rapira` with no arguments also exit with `0`. |
+| `1` | Startup or runtime failure, such as invalid configuration, unreadable file, bind error, PHP or `SIGRTMAX` setup error, listener failure, invalid `--extract-dir` usage, or running an in-memory VFS bundle on PHP 8.4 without `--extract-dir`. The error is on stderr. |
 | `2` | The command line is not valid, for example an unknown option or a missing `CONFIG`. |
 | `70` | A resident worker reached `max_boot_failures` before its pool served a unit. |
 | `101` | A PHP worker thread panicked. |

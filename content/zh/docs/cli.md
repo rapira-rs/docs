@@ -1,17 +1,20 @@
 ---
 title: 命令行
-description: "rapira serve 命令、它的配置文件参数、相对路径、停止信号和退出码。"
+description: "rapira serve 和 rapira pack 命令、--extract-dir、相对路径、停止信号和退出码。"
 ---
 
-Rapira 只有一个可执行文件，也只有一个子命令：
+Rapira 是一个单可执行文件，包含两个子命令：
 
 ```bash
 rapira serve <CONFIG>
+rapira pack <APP_DIR> -o <PATH>
 ```
 
 `serve` 命令启动 PHP、准备插件并在前台处理请求。`CONFIG` 是配置文件的路径，它是必填的。任何文件名都可以，本文档使用 `rapira.toml`。
 
-运行不带参数的 `rapira` 以显示帮助。运行 `rapira serve --help` 以显示该命令的帮助。运行 `rapira --version` 以显示已安装的版本。
+`pack` 命令将 PHP 应用目录及其 `rapira.toml` 嵌入为独立的可执行文件。不带参数运行打包的可执行文件时，会从内存中的 `/app` VFS 提供其嵌入的应用包服务；当传入 `--extract-dir <DIR>` 或设置 `RAPIRA_EXTRACT_DIR` 时，则从磁盘运行。所有 `pack` 选项和 VFS 规则请参阅[打包应用](/zh/docs/packing)。
+
+不带参数运行未打包的 `rapira` 二进制文件以显示帮助。运行 `rapira serve --help` 或 `rapira pack --help` 以显示命令帮助。运行 `rapira --version` 以显示已安装的版本。
 
 配置文件保存服务器的所有设置。文件中的值覆盖内置默认值。`RUST_LOG` 和 `NO_COLOR` 只改变 stderr 输出。所有键和 `listen` 的地址格式见[配置](/zh/docs/configuration)。
 
@@ -58,8 +61,8 @@ curl http://127.0.0.1:8000/
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 服务器已正常停止。`--help`、`--version` 和不带参数的 `rapira` 也以 `0` 退出。 |
-| `1` | 启动或运行时故障，例如配置无效、文件不可读、绑定错误、PHP 或 `SIGRTMAX` 设置错误，或监听器故障。错误输出到 stderr。 |
+| `0` | 服务器已正常停止。`--help`、`--version` 和不带参数的未打包 `rapira` 也以 `0` 退出。 |
+| `1` | 启动或运行时故障，例如配置无效、文件不可读、绑定错误、PHP 或 `SIGRTMAX` 设置错误、监听器故障、无效的 `--extract-dir` 用法，或在 PHP 8.4 上不带 `--extract-dir` 运行内存 VFS 应用包。错误输出到 stderr。 |
 | `2` | 命令行无效，例如未知选项或缺少 `CONFIG`。 |
 | `70` | 常驻 worker 在其线程池处理任何工作单元前达到 `max_boot_failures`。 |
 | `101` | 一个 PHP worker 线程发生 panic。 |

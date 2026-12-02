@@ -141,7 +141,7 @@ worker 需要能容纳完整响应的内存。响应体增长期间，worker 最
 
 对于大文件和长时间的流式响应，请使用以下替代方案之一：
 
-- [Dispatcher 模式](/zh/docs/dispatcher)。`$eos = false` 时，`Exchange::writeBody()` 在脚本写入每个部分时发送该部分。`Exchange::sendFile()` 从磁盘发送文件，worker 不会将文件保存在内存中。请参阅[发送文件](/zh/docs/dispatcher#发送文件)。
+- [Dispatcher 模式](/zh/docs/dispatcher)。`$eos = false` 时，`Exchange::writeBody()` 在脚本写入每个部分时发送该部分。`Exchange::sendFile()` 从磁盘或内存中的 `/app` VFS 发送文件，worker 不会在 PHP 内存中缓冲响应。请参阅[发送文件](/zh/docs/dispatcher#发送文件)。
 - 由反向代理发送文件。handler 设置一个响应字段且不发送响应体，例如 nginx 的 [`X-Accel-Redirect`](https://nginx.org/en/docs/http/ngx_http_core_module.html#internal) 字段。Rapira 将此字段原样发送给代理。代理读取文件并将其发送给客户端。
 
 更多内容请参阅[响应传输](/zh/docs/http#响应传输)。

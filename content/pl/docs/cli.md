@@ -1,17 +1,20 @@
 ---
 title: Wiersz poleceń
-description: "Polecenie rapira serve, jego argument z plikiem konfiguracyjnym, ścieżki względne, sygnały zatrzymania i kody wyjścia."
+description: "Polecenia rapira serve i rapira pack, opcja --extract-dir, ścieżki względne, sygnały zatrzymania i kody wyjścia."
 ---
 
-Rapira to jeden plik binarny z jednym podpoleceniem:
+Rapira to jeden plik binarny z dwoma podpoleceniami:
 
 ```bash
 rapira serve <CONFIG>
+rapira pack <APP_DIR> -o <PATH>
 ```
 
 Polecenie `serve` uruchamia PHP, przygotowuje wtyczki i obsługuje żądania na pierwszym planie. `CONFIG` to ścieżka do pliku konfiguracyjnego i jest wymagana. Dowolna nazwa pliku działa, a ta dokumentacja używa `rapira.toml`.
 
-Uruchom `rapira` bez argumentów, aby wyświetlić pomoc. Uruchom `rapira serve --help`, aby wyświetlić pomoc polecenia. Uruchom `rapira --version`, aby wyświetlić zainstalowaną wersję.
+Polecenie `pack` osadza katalog aplikacji PHP wraz z jego plikiem `rapira.toml` w samodzielnym pliku wykonywalnym. Uruchomienie spakowanego pliku wykonywalnego bez argumentów serwuje osadzoną paczkę z VFS `/app` w pamięci albo z dysku, gdy przekażesz `--extract-dir <DIR>` lub ustawisz `RAPIRA_EXTRACT_DIR`. Wszystkie opcje `pack` i reguły VFS opisuje strona [Pakowanie aplikacji](/pl/docs/packing).
+
+Uruchom niespakowany plik binarny `rapira` bez argumentów, aby wyświetlić pomoc. Uruchom `rapira serve --help` lub `rapira pack --help`, aby wyświetlić pomoc polecenia. Uruchom `rapira --version`, aby wyświetlić zainstalowaną wersję.
 
 Plik konfiguracyjny zawiera wszystkie ustawienia serwera. Wartość w pliku zastępuje wbudowaną wartość domyślną. `RUST_LOG` i `NO_COLOR` zmieniają tylko wyjście stderr. Wszystkie klucze i formaty adresu `listen` opisuje [Konfiguracja](/pl/docs/configuration).
 
@@ -58,8 +61,8 @@ Drugi sygnał `SIGTERM` lub `SIGINT` podczas zamykania połączeń wymusza natyc
 
 | Kod | Znaczenie |
 | --- | --- |
-| `0` | Serwer zatrzymał się czysto. `--help`, `--version` i `rapira` bez argumentów także kończą się kodem `0`. |
-| `1` | Błąd uruchomienia lub działania, na przykład nieprawidłowa konfiguracja, nieczytelny plik, błąd powiązania adresu, błąd konfiguracji PHP lub `SIGRTMAX` albo awaria nasłuchu. Błąd jest na stderr. |
+| `0` | Serwer zatrzymał się czysto. `--help`, `--version` i niespakowany plik binarny `rapira` bez argumentów także kończą się kodem `0`. |
+| `1` | Błąd uruchomienia lub działania, na przykład nieprawidłowa konfiguracja, nieczytelny plik, błąd powiązania adresu, błąd konfiguracji PHP lub `SIGRTMAX`, awaria nasłuchu, nieprawidłowe użycie `--extract-dir` albo uruchomienie paczki VFS w pamięci na PHP 8.4 bez `--extract-dir`. Błąd jest na stderr. |
 | `2` | Wiersz poleceń jest nieprawidłowy, na przykład zawiera nieznaną opcję albo brakuje `CONFIG`. |
 | `70` | Rezydentny worker osiągnął `max_boot_failures`, zanim jego pula obsłużyła jednostkę. |
 | `101` | Wątek workera PHP wywołał panikę. |

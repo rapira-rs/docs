@@ -308,6 +308,8 @@ Jeśli aplikacja zapisuje w czasie działania pliki, takie jak logi, sesje lub c
 
 Tryb Dispatcher domyślnie zapisuje tymczasowo przesyłane pliki multipart w `/tmp`, więc `/tmp` musi być zapisywalny, chyba że `http.uploads.dir` wskazuje inny zapisywalny punkt montowania. Ponieważ `/bin/sh` nie istnieje, funkcje PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` oraz `proc_open()` w formie tekstowej kończą się błędem `ENOENT`; przy bezpośrednim uruchamianiu pliku wykonywalnego użyj `proc_open()` w formie tablicy.
 
+Na PHP 8.5 i PHP 8.6 możesz też uruchomić `rapira pack` na etapie budowania i skopiować wyłącznie spakowany plik binarny do obrazu Distroless, bez katalogu `/app` w obrazie końcowym. Zobacz [Pakowanie aplikacji](/pl/docs/packing).
+
 ### Aktualizacje po wydaniach PHP
 
 Workflow GitHub Actions co 15 minut sprawdza skrót każdego oficjalnego obrazu PHP oraz `gcr.io/distroless/cc-debian13:nonroot`. Gdy obraz bazowy się zmieni, workflow buduje ponownie najnowsze wydanie Rapiry na tym obrazie i przenosi jego tagi. Dzięki temu obrazy dostają wydania poprawkowe PHP i poprawki pakietów Debiana bez nowego wydania Rapiry.
@@ -373,6 +375,8 @@ zend_extension=/usr/lib/rapira/opcache.so
 ```
 
 Na PHP 8.5 i PHP 8.6 OPcache jest częścią `libphp`. Ta linia nie jest potrzebna.
+
+Spakowany plik wykonywalny ignoruje pliki `php.ini` hosta i `PHP_INI_SCAN_DIR`, chyba że zmienna `PHPRC` jest ustawiona i niepusta. Przekaż `--php-ini` do `rapira pack`, aby osadzić plik `php.ini` aplikacji. Zobacz [Pakowanie aplikacji](/pl/docs/packing#php-ini-opcache).
 
 <section class="faq-section">
 <details class="faq-item">

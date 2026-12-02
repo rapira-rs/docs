@@ -308,6 +308,8 @@ Si la aplicación escribe archivos en tiempo de ejecución como registros, sesio
 
 De forma predeterminada, el modo Dispatcher almacena temporalmente las subidas multiparte en `/tmp`, por lo que `/tmp` debe tener permiso de escritura salvo que `http.uploads.dir` apunte a otro montaje con permiso de escritura. Como `/bin/sh` no está presente, las funciones de PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` y la forma con cadena de `proc_open()` fallan con `ENOENT`; usa la forma con array de `proc_open()` cuando inicies un ejecutable directamente.
 
+En PHP 8.5 y PHP 8.6, también puedes ejecutar `rapira pack` en la etapa de compilación y copiar solo el binario empaquetado en la imagen Distroless, sin ningún directorio `/app` en la imagen final. Consulta [Empaquetar una aplicación](/es/docs/packing).
+
 ### Actualizaciones con los releases de PHP
 
 Un workflow de GitHub Actions comprueba el digest de cada imagen oficial de PHP y de `gcr.io/distroless/cc-debian13:nonroot` cada 15 minutos. Cuando una imagen base cambia, el workflow construye de nuevo el release más reciente de Rapira sobre esa imagen y mueve sus etiquetas. Así, las imágenes obtienen las versiones de parche de PHP y las correcciones de los paquetes de Debian sin necesidad de un nuevo release de Rapira.
@@ -373,6 +375,8 @@ zend_extension=/usr/lib/rapira/opcache.so
 ```
 
 En PHP 8.5 y PHP 8.6, OPcache forma parte de `libphp`. Esta línea no es necesaria.
+
+Un ejecutable empaquetado ignora los archivos `php.ini` del host y `PHP_INI_SCAN_DIR` salvo que `PHPRC` esté definido y no esté vacío. Pasa `--php-ini` a `rapira pack` para incrustar un `php.ini` de la aplicación. Consulta [Empaquetar una aplicación](/es/docs/packing#php-ini-opcache).
 
 <section class="faq-section">
 <details class="faq-item">

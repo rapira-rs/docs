@@ -174,6 +174,8 @@ The host opens the file. PHP `open_basedir` does not restrict this operation. Th
 
 Rapira compares the path with the root, and then opens the file in a second step. A user who can write to the root or its subdirectories can insert a symbolic link between these steps. The response can then contain a file outside the root that the worker can read. Make sure that only trusted users can write to the sendfile root and its subdirectories.
 
+In a packed binary running with the in-memory `/app` VFS, `sendFile()` resolves `/app` roots and relative paths against the VFS working directory and streams bytes directly from VFS memory without a disk open or symbolic link race. VFS and host roots stay isolated: a `/app` root rejects host files, and a host root rejects `/app` files. See [Packing an application](/docs/packing#vfs).
+
 The call throws `Rapira\Http\Exception\FileNotSendableException` and writes no data in these conditions:
 
 - The path is outside the root.

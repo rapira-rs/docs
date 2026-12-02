@@ -3,7 +3,7 @@ title: Konfiguracja
 description: "Wszystkie klucze rapira.toml, ich typy, wartości domyślne i reguły walidacji."
 ---
 
-Rapira wymaga pliku konfiguracyjnego. Polecenie `rapira serve` przyjmuje jego ścieżkę jako jedyny argument. Dowolna nazwa pliku działa, a ta dokumentacja używa `rapira.toml`:
+Rapira wymaga pliku konfiguracyjnego. Polecenie `rapira serve` przyjmuje jego ścieżkę jako jedyny argument. Spakowany plik wykonywalny wczytuje osadzony `rapira.toml` automatycznie po uruchomieniu bez argumentów; zobacz [Pakowanie aplikacji](/pl/docs/packing). Dowolna nazwa pliku działa, a ta dokumentacja używa `rapira.toml`:
 
 ```bash
 rapira serve /etc/rapira/rapira.toml
@@ -293,6 +293,8 @@ Rapira sprawdza również wartości. Odrzuca nieobsługiwane wartości i nie zas
 ## Ścieżki względne {#relative-paths}
 
 Ścieżki systemu plików obejmują skrypty wejściowe obu pul, `grpc.descriptor_set`, `grpc.auth.tokens_file`, `server.pidfile`, `http.static.root`, `http.sendfile.root`, `http.uploads.dir` oraz względne ścieżki nasłuchu `unix:`. Każda ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Na przykład ustaw `entrypoint = "app/worker.php"` w `/etc/rapira/rapira.toml`. Rapira użyje wtedy `/etc/rapira/app/worker.php`. Wartość `grpc.descriptor_set`, która zaczyna się od `http://` lub `https://`, jest adresem URL, a nie ścieżką.
+
+W spakowanym pliku binarnym działającym z VFS `/app` w pamięci ścieżki względne rozwiązują się pod `/app` dla skryptów wejściowych obu pul, `http.static.root`, `http.sendfile.root`, ścieżek plikowych `grpc.descriptor_set` oraz `grpc.auth.tokens_file`. Klucze `http.uploads.dir`, `server.pidfile` i gniazda nasłuchu `unix:` zawsze używają systemu plików hosta i muszą wskazywać zapisywalne ścieżki na hoście. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
 
 > [!TIP]
 > Przechowuj plik konfiguracyjny `rapira.toml` w aplikacji. Zapisuj jego ścieżki względem pliku konfiguracyjnego. Możesz przenieść katalog aplikacji. Te ścieżki się nie zmieniają.

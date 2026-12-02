@@ -33,7 +33,7 @@ See [Configuration](/docs/configuration) for the other configuration file keys.
 
 ## Initialization validation
 
-The server checks the root before it accepts requests. The root must exist and be a directory. The server account must have search permission for it. A failed check prevents initialization and reports the path.
+The server checks the root before it accepts requests. The root must exist and be a directory. The server account must have search permission for it. For a `/app` root inside an active in-memory VFS, Rapira validates the VFS directory directly. A failed check prevents initialization and reports the path.
 
 The two configuration parts must occur together. A `"static"` middleware entry requires the `[http.static]` table, and the table requires the entry. Rapira also rejects duplicate and unknown middleware names.
 
@@ -107,6 +107,8 @@ A full cache continues to serve its entries. It removes expired entries first. I
 Restarting Rapira clears the cache. A reload keeps the cache, because the server process stays.
 
 The root must use local storage. The middleware runs `stat` and `open` on the I/O shard thread that serves the connection. A slow file system delays other connections on that shard.
+
+When `http.static.root` points under `/app` in a packed binary running with the in-memory VFS, the middleware bypasses the disk file cache and serves immutable VFS bytes directly from memory. The 1-second TTL, 256 KiB per-file cap, 16 MiB total cap, and local-storage rule apply only to host disk roots. See [Packing an application](/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">

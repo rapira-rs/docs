@@ -68,7 +68,7 @@ Two applications on one host require separate configuration files, units, and li
 
 ## Configuration paths
 
-This guide uses `/etc/rapira/rapira.toml` for Rapira settings. It puts `php.ini` in the same directory and sets `PHPRC=/etc/rapira`. Rapira does not contain these paths in the binary. The `CONFIG` argument accepts any file path. PHP uses `PHPRC` to find its configuration. Use different paths when the system configuration requires them.
+This guide uses `/etc/rapira/rapira.toml` for Rapira settings. It puts `php.ini` in the same directory and sets `PHPRC=/etc/rapira`. An unpacked `rapira` binary does not contain these paths; the `CONFIG` argument accepts any file path, and PHP uses `PHPRC` to find its configuration. To embed `rapira.toml`, an optional `php.ini`, and the application directory inside the executable, see [Packing an application](/docs/packing). Use different paths when the system configuration requires them.
 
 Rapira can run without a `php.ini`. Its defaults write PHP diagnostics to the log instead of HTTP responses. Create `/etc/rapira/php.ini` to configure OPcache, a memory limit, or a time zone. See [Logging](/docs/logging) for diagnostic settings.
 
@@ -127,7 +127,7 @@ A reload empties OPcache, so it also loads the new PHP code when `opcache.valida
 > [!WARNING]
 > **What a reload does not do**
 >
-> A reload recycles the apps but does not restart the server process. Rapira keeps the binary and the settings from `rapira.toml` and `php.ini`. It also keeps the gRPC descriptor set and the `[grpc.auth]` tokens file. A reload does not download a descriptor set from its URL again. Restart Rapira after you change one of these files. Also restart it after you change a file that `opcache.preload` loads. PHP loads these files one time when the server starts.
+> A reload recycles the apps but does not restart the server process. Rapira keeps the binary and the settings from `rapira.toml` and `php.ini`. It also keeps the gRPC descriptor set and the `[grpc.auth]` tokens file. A reload does not download a descriptor set from its URL again. In a packed binary running from the in-memory `/app` VFS, the embedded `/app` bundle is also immutable. Restart Rapira after you change one of these files or replace a packed binary. Also restart it after you change a file that `opcache.preload` loads. PHP loads these files one time when the server starts.
 >
 > When `opcache.restrict_api` is set, a reload does not empty OPcache. With this setting and `opcache.validate_timestamps = 0`, restart Rapira after each deployment.
 >

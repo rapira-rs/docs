@@ -3,7 +3,7 @@ title: Configuration
 description: "All rapira.toml keys, types, defaults, and validation rules."
 ---
 
-Rapira requires a configuration file. The `rapira serve` command takes its path as the single argument. Any file name works, and this documentation uses `rapira.toml`:
+Rapira requires a configuration file. The `rapira serve` command takes its path as the single argument. A packed executable loads its embedded `rapira.toml` automatically when run with no arguments; see [Packing an application](/docs/packing). Any file name works, and this documentation uses `rapira.toml`:
 
 ```bash
 rapira serve /etc/rapira/rapira.toml
@@ -293,6 +293,8 @@ Rapira also validates values. It rejects unsupported values and does not replace
 ## Relative paths {#relative-paths}
 
 File system paths include both pool entrypoints, `grpc.descriptor_set`, `grpc.auth.tokens_file`, `server.pidfile`, `http.static.root`, `http.sendfile.root`, `http.uploads.dir`, and relative `unix:` listener paths. Each relative path uses the configuration file directory as its base. For example, set `entrypoint = "app/worker.php"` in `/etc/rapira/rapira.toml`. Rapira then uses `/etc/rapira/app/worker.php`. A `grpc.descriptor_set` value that starts with `http://` or `https://` is a URL, not a path.
+
+In a packed binary running from the in-memory `/app` VFS, relative paths resolve under `/app` for pool entrypoints, `http.static.root`, `http.sendfile.root`, file-path `grpc.descriptor_set`, and `grpc.auth.tokens_file`. `http.uploads.dir`, `server.pidfile`, and `unix:` listen sockets always use the host filesystem and must point to writable host paths. See [Packing an application](/docs/packing#vfs).
 
 > [!TIP]
 > Keep the `rapira.toml` configuration file inside the application. Write its paths relative to the configuration file. You can move the application directory. These paths do not change.

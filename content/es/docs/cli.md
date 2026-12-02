@@ -1,17 +1,20 @@
 ---
 title: Línea de comandos
-description: "El comando rapira serve, su argumento de archivo de configuración, las rutas relativas, las señales de parada y los códigos de salida."
+description: "Los comandos rapira serve y rapira pack, --extract-dir, las rutas relativas, las señales de parada y los códigos de salida."
 ---
 
-Rapira es un único binario con un solo subcomando:
+Rapira es un único binario con dos subcomandos:
 
 ```bash
 rapira serve <CONFIG>
+rapira pack <APP_DIR> -o <PATH>
 ```
 
 El comando `serve` inicia PHP, prepara los plugins y atiende peticiones en primer plano. `CONFIG` es la ruta del archivo de configuración y es obligatorio. Cualquier nombre de archivo es válido, y esta documentación usa `rapira.toml`.
 
-Ejecuta `rapira` sin argumentos para mostrar la ayuda. Ejecuta `rapira serve --help` para mostrar la ayuda del comando. Ejecuta `rapira --version` para mostrar la versión instalada.
+El comando `pack` incrusta un directorio de aplicación PHP y su `rapira.toml` en un ejecutable independiente. Al ejecutar un ejecutable empaquetado sin argumentos, sirve su paquete incrustado desde el VFS `/app` en memoria, o desde el disco si pasas `--extract-dir <DIR>` o defines `RAPIRA_EXTRACT_DIR`. Consulta [Empaquetar una aplicación](/es/docs/packing) para ver todas las opciones de `pack` y las reglas del VFS.
+
+Ejecuta un binario `rapira` sin empaquetar sin argumentos para mostrar la ayuda. Ejecuta `rapira serve --help` o `rapira pack --help` para mostrar la ayuda del comando. Ejecuta `rapira --version` para mostrar la versión instalada.
 
 El archivo de configuración contiene todos los ajustes del servidor. Un valor del archivo sustituye el valor predeterminado. `RUST_LOG` y `NO_COLOR` solo cambian la salida de stderr. Consulta [Configuración](/es/docs/configuration) para ver todas las claves y los formatos de dirección de `listen`.
 
@@ -58,8 +61,8 @@ Un segundo `SIGTERM` o `SIGINT` durante el drenaje fuerza una salida inmediata c
 
 | Código | Significado |
 | --- | --- |
-| `0` | El servidor se detuvo de forma ordenada. `--help`, `--version` y `rapira` sin argumentos también salen con `0`. |
-| `1` | Fallo de arranque o de ejecución, como una configuración no válida, un archivo ilegible, un error de enlace, un error de configuración de PHP o `SIGRTMAX`, o un fallo de escucha. El error está en stderr. |
+| `0` | El servidor se detuvo de forma ordenada. `--help`, `--version` y un `rapira` sin empaquetar sin argumentos también salen con `0`. |
+| `1` | Fallo de arranque o de ejecución, como una configuración no válida, un archivo ilegible, un error de enlace, un error de configuración de PHP o `SIGRTMAX`, un fallo de escucha, un uso no válido de `--extract-dir` o ejecutar un paquete de VFS en memoria en PHP 8.4 sin `--extract-dir`. El error está en stderr. |
 | `2` | La línea de comandos no es válida, por ejemplo una opción desconocida o la falta de `CONFIG`. |
 | `70` | Un worker residente alcanzó `max_boot_failures` antes de que su pool atendiera una unidad. |
 | `101` | Un hilo worker de PHP entró en pánico. |

@@ -308,6 +308,8 @@ docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 
 Dispatcher 模式默认在 `/tmp` 下暂存 multipart 上传文件，因此 `/tmp` 必须可写，除非 `http.uploads.dir` 指向另一个可写挂载目录。由于没有 `/bin/sh`，PHP 的 `exec()`、`shell_exec()`、`system()`、`passthru()`、`popen()` 以及字符串形式的 `proc_open()` 会因 `ENOENT` 而失败；直接启动可执行文件时，请使用数组形式的 `proc_open()`。
 
+在 PHP 8.5 和 PHP 8.6 上，你也可以在构建阶段运行 `rapira pack`，并仅将打包后的二进制文件复制到 Distroless 镜像中，使最终镜像中无需 `/app` 目录。请参阅[打包应用](/zh/docs/packing)。
+
 ### PHP 发布后的更新
 
 一个 GitHub Actions workflow 每 15 分钟检查一次各个官方 PHP 镜像和 `gcr.io/distroless/cc-debian13:nonroot` 的摘要。当基础镜像发生变化时，workflow 会在该镜像上重新构建最新的 Rapira 发布，并移动其标签。因此，镜像无需新的 Rapira 发布即可获得 PHP 补丁发布和 Debian 软件包修复。
@@ -373,6 +375,8 @@ zend_extension=/usr/lib/rapira/opcache.so
 ```
 
 在 PHP 8.5 和 PHP 8.6 上，OPcache 是 `libphp` 的一部分。不需要此行。
+
+除非 `PHPRC` 已设置且非空，否则打包的可执行文件会忽略主机 `php.ini` 文件和 `PHP_INI_SCAN_DIR`。请向 `rapira pack` 传入 `--php-ini` 以嵌入应用的 `php.ini`。请参阅[打包应用](/zh/docs/packing#php-ini-opcache)。
 
 <section class="faq-section">
 <details class="faq-item">

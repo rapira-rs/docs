@@ -308,6 +308,8 @@ docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 
 По умолчанию режим Dispatcher сохраняет временные файлы multipart-загрузок в `/tmp`, поэтому каталог `/tmp` должен быть доступен для записи, если `http.uploads.dir` не указывает на другую точку монтирования, доступную для записи. Поскольку `/bin/sh` отсутствует, функции PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` и вызов `proc_open()` со строкой завершаются с ошибкой `ENOENT`; для прямого запуска исполняемого файла передавайте в `proc_open()` массив.
 
+На PHP 8.5 и PHP 8.6 вы также можете запустить `rapira pack` на этапе сборки и скопировать только упакованный бинарник в образ Distroless, без каталога `/app` в итоговом образе. См. [Упаковка приложения](/ru/docs/packing).
+
 ### Обновления при релизах PHP
 
 Workflow в GitHub Actions проверяет дайджест каждого официального образа PHP и `gcr.io/distroless/cc-debian13:nonroot` каждые 15 минут. Когда базовый образ изменяется, workflow заново собирает самый новый релиз Rapira на этом образе и сдвигает его теги. Так образы получают патч-релизы PHP и исправления пакетов Debian без нового релиза Rapira.
@@ -373,6 +375,8 @@ zend_extension=/usr/lib/rapira/opcache.so
 ```
 
 На PHP 8.5 и PHP 8.6 OPcache входит в `libphp`. Эта строка не нужна.
+
+Упакованный исполняемый файл игнорирует файлы `php.ini` на хосте и `PHP_INI_SCAN_DIR`, если не задано непустое значение `PHPRC`. Передайте `--php-ini` в `rapira pack`, чтобы встроить `php.ini` приложения. См. [Упаковка приложения](/ru/docs/packing#php-ini-opcache).
 
 <section class="faq-section">
 <details class="faq-item">

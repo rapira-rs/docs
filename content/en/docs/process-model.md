@@ -86,7 +86,7 @@ A reload resets OPcache so apps load new code also when `opcache.validate_timest
 Rapira ignores reload signals during a stop.
 
 > [!NOTE]
-> A reload recycles the apps but does not restart the server process. Restart Rapira to apply changes to the binary, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file`, or files loaded by `opcache.preload`.
+> A reload recycles the apps but does not restart the server process. Restart Rapira to apply changes to the binary, an embedded `/app` VFS bundle, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file`, or files loaded by `opcache.preload`. See [Packing an application](/docs/packing#php-ini-opcache) for VFS OPcache behavior.
 
 OPcache schedules a restart when app code calls `opcache_reset()` or when the cache is full. Rapira then reloads every pool and logs a warning. Under Rapira, the default `opcache.force_restart_timeout` is `0`, and a value in `php.ini` overrides it. Keep the value `0` so OPcache does not kill active workers during a restart.
 

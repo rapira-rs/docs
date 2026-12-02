@@ -68,7 +68,7 @@ Dwie aplikacje na jednym hoście wymagają osobnych plików konfiguracyjnych, je
 
 ## Ścieżki konfiguracji
 
-Ten przewodnik używa `/etc/rapira/rapira.toml` dla ustawień Rapiry. Przechowuje `php.ini` w tym samym katalogu i ustawia `PHPRC=/etc/rapira`. Rapira nie zawiera tych ścieżek w pliku binarnym. Argument `CONFIG` przyjmuje dowolną ścieżkę. PHP używa `PHPRC` do wyszukiwania konfiguracji. Użyj innych ścieżek, jeśli wymaga ich system.
+Ten przewodnik używa `/etc/rapira/rapira.toml` dla ustawień Rapiry. Przechowuje `php.ini` w tym samym katalogu i ustawia `PHPRC=/etc/rapira`. Niespakowany plik binarny `rapira` nie zawiera tych ścieżek; argument `CONFIG` przyjmuje dowolną ścieżkę, a PHP używa `PHPRC` do wyszukiwania konfiguracji. Aby osadzić `rapira.toml`, opcjonalny `php.ini` oraz katalog aplikacji wewnątrz pliku wykonywalnego, zobacz [Pakowanie aplikacji](/pl/docs/packing). Użyj innych ścieżek, jeśli wymaga ich system.
 
 Rapira może działać bez `php.ini`. Ustawienia domyślne zapisują diagnostykę PHP w logu, a nie w odpowiedziach HTTP. Utwórz `/etc/rapira/php.ini`, aby skonfigurować OPcache, limit pamięci lub strefę czasową. Więcej informacji zawierają [Logi](/pl/docs/logging).
 
@@ -127,7 +127,7 @@ Przeładowanie opróżnia OPcache, więc wczytuje nowy kod PHP także przy `opca
 > [!WARNING]
 > **Czego przeładowanie nie zmienia**
 >
-> Przeładowanie ponownie uruchamia aplikacje, ale nie restartuje procesu serwera. Rapira zachowuje plik binarny oraz ustawienia z `rapira.toml` i `php.ini`. Zachowuje też zbiór deskryptorów gRPC i plik tokenów `[grpc.auth]`. Przeładowanie nie pobiera ponownie zbioru deskryptorów z jego adresu URL. Uruchom Rapirę ponownie po zmianie jednego z tych plików. Uruchom ją ponownie także po zmianie pliku, który wczytuje `opcache.preload`. PHP wczytuje te pliki jeden raz, przy starcie serwera.
+> Przeładowanie ponownie uruchamia aplikacje, ale nie restartuje procesu serwera. Rapira zachowuje plik binarny oraz ustawienia z `rapira.toml` i `php.ini`. Zachowuje też zbiór deskryptorów gRPC i plik tokenów `[grpc.auth]`. Przeładowanie nie pobiera ponownie zbioru deskryptorów z jego adresu URL. W spakowanym pliku binarnym działającym z VFS `/app` w pamięci osadzona paczka `/app` jest również niezmienna. Uruchom Rapirę ponownie po zmianie jednego z tych plików albo po podmianie spakowanego pliku binarnego. Uruchom ją ponownie także po zmianie pliku, który wczytuje `opcache.preload`. PHP wczytuje te pliki jeden raz, przy starcie serwera.
 >
 > Gdy ustawiono `opcache.restrict_api`, przeładowanie nie opróżnia OPcache. Przy tym ustawieniu i `opcache.validate_timestamps = 0` uruchom Rapirę ponownie po każdym wdrożeniu.
 >

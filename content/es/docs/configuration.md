@@ -3,7 +3,7 @@ title: Configuración
 description: "Todas las claves de rapira.toml, sus tipos, valores predeterminados y reglas de validación."
 ---
 
-Rapira requiere un archivo de configuración. El comando `rapira serve` toma su ruta como único argumento. Cualquier nombre de archivo es válido, y esta documentación usa `rapira.toml`:
+Rapira requiere un archivo de configuración. El comando `rapira serve` toma su ruta como único argumento. Un ejecutable empaquetado carga su `rapira.toml` incrustado automáticamente al ejecutarse sin argumentos; consulta [Empaquetar una aplicación](/es/docs/packing). Cualquier nombre de archivo es válido, y esta documentación usa `rapira.toml`:
 
 ```bash
 rapira serve /etc/rapira/rapira.toml
@@ -293,6 +293,8 @@ Rapira también valida los valores. Rechaza los valores no admitidos en lugar de
 ## Rutas relativas {#relative-paths}
 
 Las rutas del sistema de archivos incluyen los scripts de entrada de ambos pools, `grpc.descriptor_set`, `grpc.auth.tokens_file`, `server.pidfile`, `http.static.root`, `http.sendfile.root`, `http.uploads.dir` y las rutas de escucha `unix:` relativas. Cada ruta relativa usa como base el directorio del archivo de configuración. Por ejemplo, define `entrypoint = "app/worker.php"` en `/etc/rapira/rapira.toml`. Rapira usa entonces `/etc/rapira/app/worker.php`. Un valor de `grpc.descriptor_set` que empieza por `http://` o `https://` es una URL, no una ruta.
+
+En un binario empaquetado que se ejecuta desde el VFS `/app` en memoria, las rutas relativas se resuelven bajo `/app` para los scripts de entrada de los pools, `http.static.root`, `http.sendfile.root`, `grpc.descriptor_set` cuando es una ruta de archivo y `grpc.auth.tokens_file`. `http.uploads.dir`, `server.pidfile` y los sockets de escucha `unix:` usan siempre el sistema de archivos del host y deben apuntar a rutas del host con permiso de escritura. Consulta [Empaquetar una aplicación](/es/docs/packing#vfs).
 
 > [!TIP]
 > Guarda el archivo de configuración `rapira.toml` dentro de la aplicación. Escribe sus rutas respecto al archivo de configuración. Puedes mover el directorio de la aplicación. Estas rutas no cambian.

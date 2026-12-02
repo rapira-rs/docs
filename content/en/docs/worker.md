@@ -141,7 +141,7 @@ The worker needs memory for the complete response. While the body grows, the wor
 
 For large files and long streams, use one of these alternatives:
 
-- [Dispatcher mode](/docs/dispatcher). `Exchange::writeBody()` with `$eos = false` sends each part when the script writes it. `Exchange::sendFile()` sends a file from disk, and the worker does not keep the file in memory. See [Send a file](/docs/dispatcher#send-a-file).
+- [Dispatcher mode](/docs/dispatcher). `Exchange::writeBody()` with `$eos = false` sends each part when the script writes it. `Exchange::sendFile()` sends a file from disk or from the in-memory `/app` VFS, and the worker does not buffer the response in PHP memory. See [Send a file](/docs/dispatcher#send-a-file).
 - A reverse proxy that sends the file. The handler sets a response field and sends no body, for example the nginx [`X-Accel-Redirect`](https://nginx.org/en/docs/http/ngx_http_core_module.html#internal) field. Rapira sends this field to the proxy without changes. The proxy reads the file and sends it to the client.
 
 See [Response transmission](/docs/http#response-transmission) for more information.

@@ -72,6 +72,10 @@ key = "sidebar_group_running"
   key = "sidebar_observability"
 
   [[groups.items]]
+  page = "/docs/packing"
+  key = "sidebar_packing"
+
+  [[groups.items]]
   page = "/docs/deployment"
   key = "sidebar_deployment"
 

@@ -308,6 +308,8 @@ If the application writes runtime files such as logs, sessions, or caches, mount
 
 Dispatcher mode spools multipart uploads under `/tmp` by default, so `/tmp` must be writable unless `http.uploads.dir` points to another writable mount. Because `/bin/sh` is absent, PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()`, and string-form `proc_open()` fail with `ENOENT`; use array-form `proc_open()` when spawning an executable directly.
 
+On PHP 8.5 and PHP 8.6, you can also run `rapira pack` in the builder stage and copy only the packed binary into the Distroless image, with no `/app` directory in the final image. See [Packing an application](/docs/packing).
+
 ### Updates on PHP releases
 
 A GitHub Actions workflow checks the digest of each official PHP image and `gcr.io/distroless/cc-debian13:nonroot` every 15 minutes. When a base image changes, the workflow builds the newest Rapira release again on that image and moves its tags. Thus, the images get PHP patch releases and Debian package fixes without a new Rapira release.
@@ -373,6 +375,8 @@ zend_extension=/usr/lib/rapira/opcache.so
 ```
 
 On PHP 8.5 and PHP 8.6, OPcache is part of `libphp`. This line is not necessary.
+
+A packed executable ignores host `php.ini` files and `PHP_INI_SCAN_DIR` unless `PHPRC` is set and non-empty. Pass `--php-ini` to `rapira pack` to embed an application `php.ini`. See [Packing an application](/docs/packing#php-ini-opcache).
 
 <section class="faq-section">
 <details class="faq-item">

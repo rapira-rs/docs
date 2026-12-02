@@ -174,6 +174,8 @@ Rapira 将每个文件部分写入 `http.uploads.dir` 中 `rapira-spool-<pid>` �
 
 Rapira 先将路径与根目录比较，然后在第二步中打开文件。能够写入根目录或其下任一目录的本地用户，可以在这两步之间将符号链接放入路径。此时响应可能包含根目录之外、worker 可以读取的文件。请确保只有受信任的用户可以写入 sendfile 根目录及其子目录。
 
+在使用内存 `/app` VFS 运行的打包二进制文件中，`sendFile()` 会相对于 VFS 工作目录解析 `/app` 根目录和相对路径，并直接从 VFS 内存流式传输字节，无需磁盘打开操作或担心符号链接竞态。VFS 根目录与主机根目录保持隔离：`/app` 根目录会拒绝主机文件，主机根目录也会拒绝 `/app` 文件。请参阅[打包应用](/zh/docs/packing#vfs)。
+
 在以下情况下，该调用抛出 `Rapira\Http\Exception\FileNotSendableException`，并且不写入数据：
 
 - 路径在根目录之外。

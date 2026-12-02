@@ -56,6 +56,7 @@ sidebar_static_files = "Pliki statyczne"
 sidebar_process_model = "Model procesów"
 sidebar_logging = "Logi"
 sidebar_observability = "Metryki i kontrole stanu"
+sidebar_packing = "Pakowanie aplikacji"
 sidebar_deployment = "Wdrożenie produkcyjne"
 
 sidebar_group_frameworks = "Integracja z frameworkami"
