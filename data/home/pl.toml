@@ -1,24 +1,6 @@
 tagline = "Serwer aplikacji PHP napisany w Ruście."
 pitch = "Opiekunowie RoadRunnera projektują i rozwijają Rapirę."
 
-[[features]]
-title = "Bezpośrednie wywołania między Rustem a PHP"
-details = "Między Rustem a PHP nie ma żadnej warstwy: nie ma FastCGI, gniazd, Goridge, CGO ani żadnej serializacji."
-
-[[features]]
-title = "Zgodność z php-fpm"
-details = "Tryb Classic uruchamia istniejący skrypt wejściowy, na przykład `public/index.php`, z nowym stanem dla każdego żądania. Rapira może zastąpić php-fpm."
-
-[[features]]
-title = "Tryby pracy"
-details = "Classic → Worker → Dispatcher. Których trybów może używać twoja aplikacja?"
-link = "/pl/docs/execution-modes/"
-
-[[features]]
-title = "Serwer gRPC"
-details = "Wtyczka gRPC obsługuje wywołania unarne przez gRPC, gRPC-Web i Connect. PHP obsługuje te wywołania w trybie Dispatcher."
-link = "/pl/docs/grpc/"
-
 [http_section]
 title = "Wbudowany serwer HTTP oparty na hyper"
 link = "/pl/docs/http/"

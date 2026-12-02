@@ -1,24 +1,6 @@
 tagline = "用 Rust 编写的 PHP 应用服务器。"
 pitch = "RoadRunner 的维护者设计并实现 Rapira。"
 
-[[features]]
-title = "Rust 与 PHP 直接调用"
-details = "Rust 与 PHP 之间没有中间层：没有 FastCGI，没有 socket，没有 Goridge，没有 CGO，也没有任何序列化。"
-
-[[features]]
-title = "兼容 php-fpm"
-details = "Classic 模式运行现有的前端控制器（例如 `public/index.php`），每次请求都使用新的状态。Rapira 可以替换 php-fpm。"
-
-[[features]]
-title = "执行模式"
-details = "Classic → Worker → Dispatcher。你的应用可以使用哪些模式？"
-link = "/zh/docs/execution-modes/"
-
-[[features]]
-title = "gRPC 服务器"
-details = "gRPC 插件通过 gRPC、gRPC-Web 和 Connect 提供一元调用。PHP 在 Dispatcher 模式下处理这些调用。"
-link = "/zh/docs/grpc/"
-
 [http_section]
 title = "使用 hyper 的内置 HTTP 服务器"
 link = "/zh/docs/http/"

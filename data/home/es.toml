@@ -1,24 +1,6 @@
 tagline = "Un servidor de aplicaciones PHP escrito en Rust."
 pitch = "Los mantenedores de RoadRunner diseñan e implementan Rapira."
 
-[[features]]
-title = "Llamadas directas entre Rust y PHP"
-details = "No hay ninguna capa entre Rust y PHP: ni FastCGI, ni sockets, ni Goridge, ni CGO, ni serialización de ningún tipo."
-
-[[features]]
-title = "Compatible con php-fpm"
-details = "El modo Classic ejecuta un script de entrada existente, como `public/index.php`, con un estado nuevo para cada petición. Rapira puede reemplazar a php-fpm."
-
-[[features]]
-title = "Modos de ejecución"
-details = "Classic → Worker → Dispatcher. ¿Qué modos puede usar tu aplicación?"
-link = "/es/docs/execution-modes/"
-
-[[features]]
-title = "Servidor gRPC"
-details = "El plugin gRPC atiende llamadas unarias sobre gRPC, gRPC-Web y Connect. PHP procesa las llamadas en el modo Dispatcher."
-link = "/es/docs/grpc/"
-
 [http_section]
 title = "Un servidor HTTP integrado que usa hyper"
 link = "/es/docs/http/"

@@ -28,26 +28,6 @@
   </div>
 </section>
 
-<section class="home-band home-features">
-  <div class="container">
-    <div class="feature-grid">
-      {{- range $home.features }}
-      {{- if .link }}
-      <a class="feature-cell is-link" href="{{ .link }}">
-        <h2 class="feature-title">{{ .title }}<span class="feature-arrow" aria-hidden="true"> →</span></h2>
-        <p class="feature-details">{{ .details | $.RenderString }}</p>
-      </a>
-      {{- else }}
-      <div class="feature-cell">
-        <h2 class="feature-title">{{ .title }}</h2>
-        <p class="feature-details">{{ .details | $.RenderString }}</p>
-      </div>
-      {{- end }}
-      {{- end }}
-    </div>
-  </div>
-</section>
-
 {{- with $home.http_section }}
 <section class="home-band home-section">
   <div class="container">

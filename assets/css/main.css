@@ -14,8 +14,8 @@
 
   --header-h: 56px;
   --radius: 2px;
-  --max-site: 1280px;
-  --max-page: 820px;
+  --max-site: 1440px;
+  --max-page: 1040px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -593,66 +593,6 @@ svg {
   border-bottom: 1px solid var(--border);
 }
 
-.home-features {
-  background: var(--bg-alt);
-}
-
-.feature-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  background: var(--border);
-  gap: 1px;
-}
-
-.feature-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 28px 30px;
-  background: var(--bg);
-  color: inherit;
-  transition: background-color 150ms var(--ease);
-}
-
-.feature-cell.is-link:hover {
-  background: var(--surface);
-  color: inherit;
-}
-
-.feature-cell.is-link:hover .feature-title {
-  color: var(--accent);
-}
-
-.feature-title {
-  margin: 0;
-  font-size: var(--fs-body);
-  font-weight: 600;
-  color: var(--text);
-  transition: color 150ms var(--ease);
-}
-
-.feature-arrow {
-  color: var(--accent);
-}
-
-.feature-details {
-  margin: 0;
-  font-size: var(--fs-sm);
-  line-height: 1.65;
-  color: var(--text-muted);
-}
-
-.feature-details code {
-  padding: 1px 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--code-bg);
-  color: var(--text);
-  font-size: 0.9em;
-}
-
 .home-section {
   padding: 64px 0;
 }
@@ -667,7 +607,7 @@ svg {
 }
 
 .section-prose {
-  max-width: 64ch;
+  max-width: 78ch;
 }
 
 .section-prose p {
@@ -927,7 +867,7 @@ svg {
   max-width: var(--max-site);
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr) 216px;
+  grid-template-columns: 248px minmax(0, 1fr) 224px;
   align-items: start;
 }
 
@@ -996,7 +936,7 @@ svg {
 
 .docs-article {
   min-width: 0;
-  padding: 36px 44px 64px;
+  padding: 36px 36px 64px;
 }
 
 .docs-toc {
@@ -1108,7 +1048,7 @@ svg {
 /* ===== PROSE & MARKDOWN CONTENT ===== */
 
 .prose {
-  max-width: 72ch;
+  max-width: 100%;
 }
 
 .prose h1 {
@@ -1567,8 +1507,8 @@ svg {
 
 .post-card {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 28px;
   padding: 22px 0;
   border-bottom: 1px solid var(--border);
   align-items: start;
@@ -2203,12 +2143,6 @@ svg {
   }
   .hero-wordmark-wrap {
     max-width: 82%;
-  }
-  .feature-grid {
-    grid-template-columns: 1fr;
-  }
-  .feature-cell {
-    padding: 22px 20px;
   }
   .home-section {
     padding: 44px 0;

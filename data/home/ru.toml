@@ -1,24 +1,6 @@
 tagline = "Сервер приложений для PHP, написанный на Rust."
 pitch = "Rapira проектируют и разрабатывают мейнтейнеры RoadRunner."
 
-[[features]]
-title = "Прямые вызовы между Rust и PHP"
-details = "Между Rust и PHP нет прослойки: ни FastCGI, ни сокетов, ни Goridge, ни CGO, ни какой-либо сериализации."
-
-[[features]]
-title = "Совместимость с php-fpm"
-details = "Режим Classic запускает существующий входной скрипт, например `public/index.php`, с новым состоянием для каждого запроса. Rapira может заменить php-fpm."
-
-[[features]]
-title = "Режимы работы"
-details = "Classic → Worker → Dispatcher. Какие режимы может использовать ваше приложение?"
-link = "/ru/docs/execution-modes/"
-
-[[features]]
-title = "Сервер gRPC"
-details = "Плагин gRPC обслуживает унарные вызовы через gRPC, gRPC-Web и Connect. PHP обрабатывает вызовы в режиме Dispatcher."
-link = "/ru/docs/grpc/"
-
 [http_section]
 title = "Встроенный HTTP-сервер на основе hyper"
 link = "/ru/docs/http/"
