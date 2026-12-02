@@ -28,13 +28,14 @@ async function generateThumbnails() {
       const content = readFileSync(filePath, 'utf-8')
       const { data: frontmatter } = matter(content)
 
-      if (frontmatter.image) {
+      for (const image of [frontmatter.image, frontmatter.imageDark]) {
+        if (!image) continue
         // The public/ folder contains the images.
-        const imagePath = path.join(docsRoot, 'public', frontmatter.image)
+        const imagePath = path.join(docsRoot, 'public', image)
         if (existsSync(imagePath)) {
           if (!images.includes(imagePath)) images.push(imagePath)
         } else {
-          console.warn(`⚠ Image not found: ${frontmatter.image} (looked in public/)`)
+          console.warn(`⚠ Image not found: ${image} (looked in public/)`)
         }
       }
     }

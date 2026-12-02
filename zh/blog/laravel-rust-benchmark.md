@@ -4,6 +4,7 @@ date: 2026-12-02
 description: "我们在 Rapira VFS、Swoole 和 FrankenPHP 上对 Laravel Rust（含 Caddy 与不含 Caddy）、Symfony 和 Laravel PHP 运行了 Chirper 基准测试。"
 author: Rapira Team
 image: /blog/laravel-rust-benchmark/preview.jpg
+imageDark: /blog/laravel-rust-benchmark/preview-dark.jpg
 ---
 
 # Laravel Rust 对比 PHP：瓶颈真的是 PHP 吗？

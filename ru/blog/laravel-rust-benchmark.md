@@ -4,6 +4,7 @@ date: 2026-12-02
 description: "Мы запустили бенчмарк Chirper для Laravel Rust (с Caddy и без Caddy), Symfony и Laravel PHP на Rapira VFS, Swoole и FrankenPHP."
 author: Rapira Team
 image: /blog/laravel-rust-benchmark/preview.jpg
+imageDark: /blog/laravel-rust-benchmark/preview-dark.jpg
 ---
 
 # Laravel Rust против PHP: является ли PHP узким местом?

@@ -7,7 +7,9 @@ export interface Post {
   date: string
   description: string
   image?: string
+  imageDark?: string
   thumb?: string
+  thumbDark?: string
   author?: string
 }
 
@@ -33,7 +35,9 @@ export default createContentLoader(getBlogGlobPatterns(), {
         date: formatDate(page.frontmatter.date),
         description: page.frontmatter.description,
         image: page.frontmatter.image,
+        imageDark: page.frontmatter.imageDark,
         thumb: getThumbUrl(page.frontmatter.image),
+        thumbDark: getThumbUrl(page.frontmatter.imageDark),
         author: page.frontmatter.author,
       }))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())

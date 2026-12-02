@@ -1145,3 +1145,17 @@ body {
 .mermaid svg {
   font-family: var(--vp-font-family-base) !important;
 }
+
+/* ===== BLOG THEME IMAGES ===== */
+
+.rapira-blog-image-dark {
+  display: none;
+}
+
+.dark .rapira-blog-image-light {
+  display: none;
+}
+
+.dark .rapira-blog-image-dark {
+  display: block;
+}

@@ -56,7 +56,7 @@ Use VitePress frontmatter to configure pages:
 - `layout` accepts `doc`, `home`, or `page`.
 - `faqLevel` controls FAQ placement.
 - Home pages use `tagline` and `pitch`.
-- Blog posts use `date`, `author`, and `image`.
+- Blog posts use `date`, `author`, `image`, and optional `imageDark`.
 
 Pages support standard Markdown and these features:
 
@@ -109,7 +109,7 @@ image: /blog/<page-name>/preview.jpg
 ---
 ```
 
-`title`, `date`, and `description` are required. `author` defaults to `Rapira Team`. `image` is optional.
+`title`, `date`, and `description` are required. `author` defaults to `Rapira Team`. `image` and `imageDark` are optional.
 
 Store images in `public/blog/<page-name>/`. Reference them as `/blog/<page-name>/<file>`. Use a PNG or JPG preview, preferably 1200×630. The thumbnail generator creates `preview.thumb.jpg`. Git ignores generated thumbnails.
 

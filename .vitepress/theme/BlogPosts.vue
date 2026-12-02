@@ -28,7 +28,15 @@ function onImageError(event: Event, fallback: string | undefined) {
           :src="post.thumb || post.image"
           :alt="post.title"
           class="post-image"
+          :class="{ 'rapira-blog-image-light': post.imageDark }"
           @error="onImageError($event, post.image)"
+        />
+        <img
+          v-if="post.imageDark"
+          :src="post.thumbDark || post.imageDark"
+          :alt="post.title"
+          class="post-image rapira-blog-image-dark"
+          @error="onImageError($event, post.imageDark)"
         />
       </a>
       <div class="post-content">

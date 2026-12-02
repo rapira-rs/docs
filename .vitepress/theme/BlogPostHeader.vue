@@ -28,6 +28,13 @@ function formatDate(date: string | Date): string {
         :src="frontmatter.image"
         :alt="frontmatter.title"
         class="post-hero-image"
+        :class="{ 'rapira-blog-image-light': frontmatter.imageDark }"
+      />
+      <img
+        v-if="frontmatter.imageDark"
+        :src="frontmatter.imageDark"
+        :alt="frontmatter.title"
+        class="post-hero-image rapira-blog-image-dark"
       />
     </div>
     <div class="post-meta" v-if="frontmatter.date || frontmatter.author">

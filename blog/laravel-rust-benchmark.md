@@ -4,6 +4,7 @@ date: 2026-12-02
 description: "We ran the Chirper benchmark across Laravel Rust (with and without Caddy), Symfony, and Laravel PHP on Rapira VFS, Swoole, and FrankenPHP."
 author: Rapira Team
 image: /blog/laravel-rust-benchmark/preview.jpg
+imageDark: /blog/laravel-rust-benchmark/preview-dark.jpg
 ---
 
 # Laravel Rust vs PHP: is PHP the bottleneck?
