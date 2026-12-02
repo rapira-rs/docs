@@ -1142,8 +1142,11 @@ svg {
   background: var(--code-bg);
   color: var(--text);
   font-size: 0.86em;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.prose table :not(pre) > code {
+  white-space: nowrap;
 }
 
 .prose blockquote {
@@ -2166,6 +2169,13 @@ svg {
   }
   .doc-pager {
     grid-template-columns: 1fr;
+  }
+  .prose :not(pre) > code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .prose table :not(pre) > code {
+    white-space: normal;
   }
 }
 
