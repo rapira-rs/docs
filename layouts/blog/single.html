@@ -1,0 +1,34 @@
+{{ define "main" }}
+{{- $blogIndex := site.GetPage "/blog" -}}
+<article class="page-wrap blog-post" data-pagefind-body>
+  <header class="blog-post-head">
+    {{- with $blogIndex }}
+    <a class="back-link" href="{{ .RelPermalink }}">← {{ i18n "blog_back" }}</a>
+    {{- end }}
+    <h1>{{ .Params.heading | default .Title }}</h1>
+    <div class="post-meta">
+      {{- if not .Date.IsZero }}
+      <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+      {{- end }}
+      {{- with .Params.author }}
+      <span class="sep" aria-hidden="true">·</span>
+      <span>{{ . }}</span>
+      {{- end }}
+    </div>
+    {{- with .Params.image }}
+    <figure class="blog-cover">
+      {{- if $.Params.imageDark }}
+      <img class="theme-img-light" src="{{ . }}" alt="{{ $.Title }}" decoding="async">
+      <img class="theme-img-dark" src="{{ $.Params.imageDark }}" alt="{{ $.Title }}" decoding="async">
+      {{- else }}
+      <img src="{{ . }}" alt="{{ $.Title }}" decoding="async">
+      {{- end }}
+    </figure>
+    {{- end }}
+  </header>
+
+  <div class="prose">
+    {{ .Content }}
+  </div>
+</article>
+{{ end }}

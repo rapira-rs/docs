@@ -1,0 +1,106 @@
+[[groups]]
+key = "sidebar_group_intro"
+
+  [[groups.items]]
+  page = "/docs/intro"
+  key = "sidebar_intro"
+
+  [[groups.items]]
+  page = "/docs/intro/installation"
+  key = "sidebar_installation"
+
+  [[groups.items]]
+  page = "/docs/intro/quickstart"
+  key = "sidebar_quickstart"
+
+  [[groups.items]]
+  page = "/docs/intro/build-from-source"
+  key = "sidebar_build_from_source"
+
+[[groups]]
+key = "sidebar_group_writing"
+
+  [[groups.items]]
+  page = "/docs/execution-modes"
+  key = "sidebar_execution_modes"
+
+  [[groups.items]]
+  page = "/docs/classic"
+  key = "sidebar_classic"
+
+  [[groups.items]]
+  page = "/docs/worker"
+  key = "sidebar_worker"
+
+  [[groups.items]]
+  page = "/docs/dispatcher"
+  key = "sidebar_dispatcher"
+
+  [[groups.items]]
+  page = "/docs/http"
+  key = "sidebar_http"
+
+  [[groups.items]]
+  page = "/docs/grpc"
+  key = "sidebar_grpc"
+
+[[groups]]
+key = "sidebar_group_running"
+
+  [[groups.items]]
+  page = "/docs/cli"
+  key = "sidebar_cli"
+
+  [[groups.items]]
+  page = "/docs/configuration"
+  key = "sidebar_configuration"
+
+  [[groups.items]]
+  page = "/docs/static-files"
+  key = "sidebar_static_files"
+
+  [[groups.items]]
+  page = "/docs/process-model"
+  key = "sidebar_process_model"
+
+  [[groups.items]]
+  page = "/docs/logging"
+  key = "sidebar_logging"
+
+  [[groups.items]]
+  page = "/docs/observability"
+  key = "sidebar_observability"
+
+  [[groups.items]]
+  page = "/docs/deployment"
+  key = "sidebar_deployment"
+
+[[groups]]
+key = "sidebar_group_frameworks"
+
+  [[groups.items]]
+  page = "/docs/frameworks"
+  key = "sidebar_frameworks_overview"
+
+  [[groups.items]]
+  page = "/docs/frameworks/symfony"
+  key = "sidebar_symfony"
+
+  [[groups.items]]
+  page = "/docs/frameworks/laravel"
+  key = "sidebar_laravel"
+
+  [[groups.items]]
+  page = "/docs/frameworks/yii3"
+  key = "sidebar_yii3"
+
+[[groups]]
+key = "sidebar_group_contributing"
+
+  [[groups.items]]
+  page = "/docs/contributing"
+  key = "sidebar_contributing_docs"
+
+  [[groups.items]]
+  external = "https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md"
+  key = "sidebar_contributing_rapira"

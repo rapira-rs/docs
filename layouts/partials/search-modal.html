@@ -1,0 +1,19 @@
+<div class="search-backdrop" id="search-modal" role="dialog" aria-modal="true" aria-label="{{ i18n "search_label" }}" hidden
+  data-lang="{{ .Site.Language.Lang }}"
+  data-empty="{{ i18n "search_no_results" }}"
+  data-loading="{{ i18n "search_loading" }}"
+  data-unavailable="{{ i18n "search_unavailable" }}">
+  <div class="search-dialog">
+    <div class="search-input-row">
+      <svg class="icon search-input-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="9" cy="9" r="5.75"/>
+        <path d="M13.5 13.5L17 17" stroke-linecap="square"/>
+      </svg>
+      <input type="search" id="search-input" class="search-input" placeholder="{{ i18n "search_placeholder" }}" autocomplete="off" spellcheck="false">
+      <button type="button" class="search-close" id="search-close" aria-label="{{ i18n "nav_close" }}">
+        <kbd class="kbd">Esc</kbd>
+      </button>
+    </div>
+    <div class="search-results" id="search-results" role="listbox"></div>
+  </div>
+</div>

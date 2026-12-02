@@ -1,0 +1,30 @@
+{{- $write := .Get "write" | default "Write Markdown" -}}
+{{- $build := .Get "build" | default "Hugo + Pagefind" -}}
+{{- $site := .Get "site" | default "Static site" -}}
+{{- $rss := .Get "rss" | default "RSS feed" -}}
+<figure class="diagram-frame">
+  <svg class="rapira-diagram" viewBox="0 0 640 144" role="img" aria-label="{{ $write }} -> {{ $build }}">
+    <defs>
+      <marker id="build-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M1 1.5L8.5 5L1 8.5Z" fill="var(--accent)"/>
+      </marker>
+    </defs>
+
+    <rect x="16" y="48" width="160" height="48" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="96" y="77" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="500">{{ $write }}</text>
+
+    <line x1="176" y1="72" x2="232" y2="72" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#build-arrow)"/>
+
+    <rect x="236" y="48" width="168" height="48" rx="2" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="320" y="77" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="600">{{ $build }}</text>
+
+    <path d="M404 60 L460 36" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#build-arrow)"/>
+    <path d="M404 84 L460 108" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#build-arrow)"/>
+
+    <rect x="464" y="14" width="160" height="44" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="544" y="41" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="500">{{ $site }}</text>
+
+    <rect x="464" y="86" width="160" height="44" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="544" y="113" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="500">{{ $rss }}</text>
+  </svg>
+</figure>
