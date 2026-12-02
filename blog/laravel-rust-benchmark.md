@@ -28,12 +28,12 @@ Both Rapira targets used a development build from `feat/app-vfs` (`217b0dd6`) li
 | Target | Stack and settings | Image size |
 | --- | --- | ---: |
 | `rapira-symfony` | Symfony 8.2.0, Doctrine 3.8 (`scalar`), PHP 8.5.14-dev ZTS, JIT `64M`, 2 workers, `max_requests = 10000`, VFS binary (`14.94 MiB`) | 192 MB |
-| `symfony-swoole` | Symfony 8.2.0, Doctrine 3.8 (`scalar`), PHP 8.5 NTS, JIT `64M`, Swoole 6.2.6 (`base`), 2 workers, 1 reactor, `max_requests = 10000` | 622 MB |
+| `swoole-symfony` | Symfony 8.2.0, Doctrine 3.8 (`scalar`), PHP 8.5 NTS, JIT `64M`, Swoole 6.2.6 (`base`), 2 workers, 1 reactor, `max_requests = 10000` | 622 MB |
 | `rapira-laravel` | Laravel 13.42.0, Octane 2.24.0, [`rapira/laravel`](/docs/frameworks/laravel) 0.1.1, PHP 8.5.14-dev ZTS, no JIT, 4 workers, `max_requests = 500`, VFS binary (`18.09 MiB`) | 196 MB |
-| `laravel-frankenphp` | Laravel 13.42.0, Octane 2.24.0, FrankenPHP, PHP 8.5, no JIT, 4 workers, `max_requests = 500`, Caddy gzip | 691 MB |
-| `laravel-rust` | `laravel-rust` 0.1.0, MySQL (`DB_MAX_CONNECTIONS=20`), thin LTO, Caddy gzip proxy | 169 MB |
+| `frankenphp-laravel` | Laravel 13.42.0, Octane 2.24.0, FrankenPHP, PHP 8.5, no JIT, 4 workers, `max_requests = 500`, Caddy gzip | 691 MB |
+| `caddy-laravel-rust` | `laravel-rust` 0.1.0, MySQL (`DB_MAX_CONNECTIONS=20`), thin LTO, Caddy gzip proxy | 169 MB |
 
-We matched worker counts, `max_requests`, compression settings, and JIT settings between each Rapira target and its upstream counterpart. `rapira-symfony` matched `symfony-swoole`, and `rapira-laravel` matched `laravel-frankenphp`.
+We matched worker counts, `max_requests`, compression settings, and JIT settings between each Rapira target and its upstream counterpart. `rapira-symfony` matched `swoole-symfony`, and `rapira-laravel` matched `frankenphp-laravel`.
 
 ## Results
 
@@ -44,10 +44,10 @@ All five targets completed 100% of requests with zero errors at 50 RPS.
 | Target | p50 (ms) | p95 (ms) | p99 (ms) | Peak RAM (MiB) |
 | --- | ---: | ---: | ---: | ---: |
 | `rapira-symfony` | 1.230 | 1.780 | 1.978 | 66.75 |
-| `symfony-swoole` | 1.171 | 1.831 | 2.322 | 57.54 |
-| `laravel-rust` | 1.451 | 1.982 | 2.164 | 39.96 |
+| `swoole-symfony` | 1.171 | 1.831 | 2.322 | 57.54 |
+| `caddy-laravel-rust` | 1.451 | 1.982 | 2.164 | 39.96 |
 | `rapira-laravel` | 6.707 | 8.405 | 9.733 | 117.78 |
-| `laravel-frankenphp` | 6.846 | 8.945 | 11.024 | 125.41 |
+| `frankenphp-laravel` | 6.846 | 8.945 | 11.024 | 125.41 |
 
 ### Ramp to `2,000 RPS` (180 s)
 
@@ -56,10 +56,10 @@ Three targets cleared all `180,087` requests with zero failures and zero dropped
 | Target | Best 10s RPS | p50 (ms) | p95 (ms) | p99 (ms) | Overall HTTP fail | Peak RAM (MiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `rapira-symfony` | 1,944.0 | 0.807 | 1.221 | 1.714 | 0.00% | 65.80 |
-| `symfony-swoole` | 1,944.0 | 0.782 | 1.577 | 2.139 | 0.00% | 58.10 |
-| `laravel-rust` | 1,944.0 | 1.083 | 1.654 | 2.886 | 0.00% | 42.70 |
+| `swoole-symfony` | 1,944.0 | 0.782 | 1.577 | 2.139 | 0.00% | 58.10 |
+| `caddy-laravel-rust` | 1,944.0 | 1.083 | 1.654 | 2.886 | 0.00% | 42.70 |
 | `rapira-laravel` | 191.2 | 1,164.968 | 2,049.931 | 2,144.127 | 59.69% | 126.93 |
-| `laravel-frankenphp` | 189.2 | 1,132.585 | 2,121.628 | 2,206.197 | 69.78% | 249.10 |
+| `frankenphp-laravel` | 189.2 | 1,132.585 | 2,121.628 | 2,206.197 | 69.78% | 249.10 |
 
 ### Ceiling ramp to `5,000 RPS` (180 s)
 
@@ -67,16 +67,16 @@ We ran the three fast targets up to `5,000 RPS` to measure where each one satura
 
 | Target | Best 10s RPS | Zero-drop peak | p50 / p95 / p99 at best window (ms) | Overall HTTP fail | Peak RAM (MiB) |
 | --- | ---: | --- | --- | ---: | ---: |
-| `symfony-swoole` | 3,430.0 | 3,193.7 RPS (p99 `4.46 ms`) | 392.81 / 550.45 / 2,009.49 | 0.04% (189 / 406,098) | 145.82 |
+| `swoole-symfony` | 3,430.0 | 3,193.7 RPS (p99 `4.46 ms`) | 392.81 / 550.45 / 2,009.49 | 0.04% (189 / 406,098) | 145.82 |
 | `rapira-symfony` | 2,912.5 | 2,638.2 RPS (p99 `2.20 ms`) | 224.78 / 449.33 / 494.28 | 0.00% (0 / 371,582) | 93.85 |
-| `laravel-rust` | 2,064.2 | 1,805.0 RPS (p99 `2.48 ms`) | 1.15 / 32.90 / 82.88 | 0.00% (0 / 281,564) | 407.31 |
+| `caddy-laravel-rust` | 2,064.2 | 1,805.0 RPS (p99 `2.48 ms`) | 1.15 / 32.90 / 82.88 | 0.00% (0 / 281,564) | 407.31 |
 
 ## Honest comparison
 
-- **ORM cost dominates Laravel PHP**: Both `rapira-laravel` (`191.2 RPS`) and `laravel-frankenphp` (`189.2 RPS`) hit the same CPU limit. Eloquent model hydration, `toArray()` conversion, and three queries per feed page spend most of the CPU time. Switching from FrankenPHP to Rapira VFS cut peak RAM by 49% (`126.93` vs `249.10 MiB`) and reduced ramp failures (`59.69%` vs `69.78%`). It also reduced the container image from `691 MB` to `196 MB`. Replacing Eloquent with Symfony and Doctrine scalar hydration on Rapira VFS increased throughput by `15.2x` (`191.2` to `2,912.5 RPS`).
-- **Both Symfony PHP servers passed `laravel-rust` above `2,000 RPS`**: On 1 vCPU, `symfony-swoole` peaked at `3,430.0 RPS` (`1.66x` `laravel-rust`) and `rapira-symfony` peaked at `2,912.5 RPS` (`1.41x` `laravel-rust`). `laravel-rust` saturated at `2,064.2 RPS` and plateaued near `1,910` to `1,950 RPS` while peak RAM rose to `407.31 MiB`. It ran the same three-query feed pattern as Laravel PHP and shared its 1 vCPU quota with a separate Caddy proxy.
-- **`rapira-symfony` vs `symfony-swoole`**: `symfony-swoole` achieved 15% higher saturated throughput (`3,430.0` vs `2,912.5 RPS`) and lower steady RAM (`57.54` vs `66.75 MiB`). Swoole runs PHP NTS with one reactor thread (`SWOOLE_REACTORS=1`), while Rapira runs PHP ZTS and defaulted Tokio to host threads under `--cpus=1`. At `ramp2k`, `rapira-symfony` delivered the lowest p95 (`1.221 ms`) and p99 (`1.714 ms`) latency of all five targets. Under `ramp5k` overload, `rapira-symfony` kept `0.00%` HTTP failures and `494 ms` p99, while Swoole had 189 failures and `2,009 ms` p99. `rapira-symfony` also used 36% less peak RAM (`93.85` vs `145.82 MiB`) and shipped a `192 MB` image instead of `622 MB`.
-- **Where `laravel-rust` still leads**: `laravel-rust` produced the smallest image (`169 MB`) and the lowest RAM at steady load (`39.96 MiB`) and `ramp2k` (`42.70 MiB`). Its latency stays low under normal load without PHP worker pools or OPcache memory budgets.
+- **ORM cost dominates Laravel PHP**: Both `rapira-laravel` (`191.2 RPS`) and `frankenphp-laravel` (`189.2 RPS`) hit the same CPU limit. Eloquent model hydration, `toArray()` conversion, and three queries per feed page spend most of the CPU time. Switching from FrankenPHP to Rapira VFS cut peak RAM by 49% (`126.93` vs `249.10 MiB`) and reduced ramp failures (`59.69%` vs `69.78%`). It also reduced the container image from `691 MB` to `196 MB`. Replacing Eloquent with Symfony and Doctrine scalar hydration on Rapira VFS increased throughput by `15.2x` (`191.2` to `2,912.5 RPS`).
+- **Both Symfony PHP servers passed `caddy-laravel-rust` above `2,000 RPS`**: On 1 vCPU, `swoole-symfony` peaked at `3,430.0 RPS` (`1.66x` `caddy-laravel-rust`) and `rapira-symfony` peaked at `2,912.5 RPS` (`1.41x` `caddy-laravel-rust`). `caddy-laravel-rust` saturated at `2,064.2 RPS` and plateaued near `1,910` to `1,950 RPS` while peak RAM rose to `407.31 MiB`. It ran the same three-query feed pattern as Laravel PHP and shared its 1 vCPU quota with a separate Caddy proxy.
+- **`rapira-symfony` vs `swoole-symfony`**: `swoole-symfony` achieved 15% higher saturated throughput (`3,430.0` vs `2,912.5 RPS`) and lower steady RAM (`57.54` vs `66.75 MiB`). Swoole runs PHP NTS with one reactor thread (`SWOOLE_REACTORS=1`), while Rapira runs PHP ZTS and defaulted Tokio to host threads under `--cpus=1`. At `ramp2k`, `rapira-symfony` delivered the lowest p95 (`1.221 ms`) and p99 (`1.714 ms`) latency of all five targets. Under `ramp5k` overload, `rapira-symfony` kept `0.00%` HTTP failures and `494 ms` p99, while `swoole-symfony` had 189 failures and `2,009 ms` p99. `rapira-symfony` also used 36% less peak RAM (`93.85` vs `145.82 MiB`) and shipped a `192 MB` image instead of `622 MB`.
+- **Where `caddy-laravel-rust` still leads**: `caddy-laravel-rust` produced the smallest image (`169 MB`) and the lowest RAM at steady load (`39.96 MiB`) and `ramp2k` (`42.70 MiB`). Its latency stays low under normal load without PHP worker pools or OPcache memory budgets.
 - **Limits of this test**: We used 3-minute ramps instead of the original 20-minute ramp. Rootless Podman on this host did not expose cgroup v2 `cpuset`, so containers used `--cpus=1` CFS quotas as in upstream `compose.yaml`. A single local host also has much lower MySQL network latency than a managed cloud database.
 
 ## Takeaways
