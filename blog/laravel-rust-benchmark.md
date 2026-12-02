@@ -71,7 +71,7 @@ We ran the three fast targets up to `5,000 RPS` to measure where each one satura
 | `rapira-symfony` | 2,912.5 | 2,638.2 RPS (p99 `2.20 ms`) | 224.78 / 449.33 / 494.28 | 0.00% (0 / 371,582) | 93.85 |
 | `caddy-laravel-rust` | 2,064.2 | 1,805.0 RPS (p99 `2.48 ms`) | 1.15 / 32.90 / 82.88 | 0.00% (0 / 281,564) | 407.31 |
 
-## Honest comparison
+## Learnings
 
 - **ORM cost dominates Laravel PHP**: Both `rapira-laravel` (`191.2 RPS`) and `frankenphp-laravel` (`189.2 RPS`) hit the same CPU limit. Eloquent model hydration, `toArray()` conversion, and three queries per feed page spend most of the CPU time. Switching from FrankenPHP to Rapira VFS cut peak RAM by 49% (`126.93` vs `249.10 MiB`) and reduced ramp failures (`59.69%` vs `69.78%`). It also reduced the container image from `691 MB` to `196 MB`. Replacing Eloquent with Symfony and Doctrine scalar hydration on Rapira VFS increased throughput by `15.2x` (`191.2` to `2,912.5 RPS`).
 - **Both Symfony PHP servers passed `caddy-laravel-rust` above `2,000 RPS`**: On 1 vCPU, `swoole-symfony` peaked at `3,430.0 RPS` (`1.66x` `caddy-laravel-rust`) and `rapira-symfony` peaked at `2,912.5 RPS` (`1.41x` `caddy-laravel-rust`). `caddy-laravel-rust` saturated at `2,064.2 RPS` and plateaued near `1,910` to `1,950 RPS` while peak RAM rose to `407.31 MiB`. It ran the same three-query feed pattern as Laravel PHP and shared its 1 vCPU quota with a separate Caddy proxy.
