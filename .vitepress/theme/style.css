@@ -305,15 +305,14 @@ html {
 
 /* ===== TYPOGRAPHY ===== */
 
-/* Use self-hosted IBM Plex Sans for text and JetBrains Mono for code.
+/* Use self-hosted IBM Plex Sans for text and OpenMono for code.
    fonts.css contains the @font-face rules.
    System font stacks provide fallback fonts during loading. */
 :root {
   --vp-font-family-base: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif,
     'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
-  --vp-font-family-mono: 'JetBrains Mono', ui-monospace, 'Menlo', 'Monaco',
+  --vp-font-family-mono: 'OpenMono', ui-monospace, 'Menlo', 'Monaco',
     'Consolas', 'Liberation Mono', 'Courier New', monospace;
-
 }
 
 /* The project fonts do not contain Chinese characters.
@@ -342,8 +341,8 @@ html {
   --rapira-fw-outline-title: 550;
   --rapira-fw-outline-item: 400;
 
-  /* Use a lower weight because the monospace font appears heavier. */
-  --rapira-fw-code: 300;
+  /* OpenMono Regular matches the visual weight of the body text. */
+  --rapira-fw-code: 400;
 }
 
 /* Define text size variables because VitePress sets sizes on each element.
@@ -441,14 +440,6 @@ body {
 .vp-doc :not(pre, h1, h2, h3, h4, h5, h6) > code,
 .custom-block code {
   font-weight: var(--rapira-fw-code);
-}
-
-/* Disable ligatures so examples show the exact input characters. */
-code,
-kbd,
-pre,
-samp {
-  font-variant-ligatures: none;
 }
 
 body {
