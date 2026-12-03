@@ -214,6 +214,7 @@ svg {
   color: var(--text-muted);
   font-size: var(--fs-sm);
   font-weight: 500;
+  white-space: nowrap;
   border-bottom: 2px solid transparent;
   transition: color 150ms var(--ease), border-color 150ms var(--ease);
 }
@@ -580,6 +581,7 @@ svg {
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 500;
+  white-space: nowrap;
   border-bottom: 1px solid var(--border-strong);
   transition: color 150ms var(--ease), border-color 150ms var(--ease);
 }
@@ -2163,7 +2165,25 @@ svg {
   }
 }
 
+@media (max-width: 1020px) {
+  .search-trigger-text,
+  .search-trigger .kbd {
+    display: none;
+  }
+  .search-trigger {
+    padding: 0 7px;
+  }
+}
+
 @media (max-width: 900px) {
+  .primary-nav,
+  .github-btn,
+  .discord-btn {
+    display: none;
+  }
+  .mobile-nav-btn {
+    display: inline-flex;
+  }
   .docs-mobile-bar {
     display: flex;
   }
@@ -2216,19 +2236,6 @@ svg {
   }
   .brand-wordmark {
     height: 16px;
-  }
-  .primary-nav,
-  .github-btn,
-  .discord-btn,
-  .search-trigger-text,
-  .search-trigger .kbd {
-    display: none;
-  }
-  .search-trigger {
-    padding: 0 7px;
-  }
-  .mobile-nav-btn {
-    display: inline-flex;
   }
   .theme-popover {
     position: fixed;

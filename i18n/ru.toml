@@ -1,12 +1,14 @@
 nav_docs = "Документация"
 nav_blog = "Блог"
 nav_download = "Скачать"
+nav_benchmarks = "Бенчмарки"
 nav_menu = "Меню"
 nav_close = "Закрыть"
 skip_to_content = "Перейти к содержимому"
 
 hero_start = "Быстрый старт"
 hero_download = "Скачать"
+hero_benchmarks = "Бенчмарки"
 hero_github = "GitHub"
 
 search_label = "Поиск"

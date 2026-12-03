@@ -19,6 +19,9 @@
         {{- with $dlPage }}
         <a class="nav-link{{ if eq $.RelPermalink .RelPermalink }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_download" }}</a>
         {{- end }}
+        {{- with site.Params.benchmarksURL }}
+        <a class="nav-link" href="{{ . }}">{{ i18n "nav_benchmarks" }}</a>
+        {{- end }}
       </nav>
     </div>
 
@@ -104,6 +107,9 @@
     {{- end }}
     {{- with $dlPage }}
     <a class="mobile-nav-link{{ if eq $.RelPermalink .RelPermalink }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_download" }}</a>
+    {{- end }}
+    {{- with site.Params.benchmarksURL }}
+    <a class="mobile-nav-link" href="{{ . }}">{{ i18n "nav_benchmarks" }}</a>
     {{- end }}
     <a class="mobile-nav-link" href="{{ site.Params.repoURL }}" target="_blank" rel="noopener">GitHub</a>
     <a class="mobile-nav-link" href="{{ site.Params.discordURL }}" target="_blank" rel="noopener">Discord</a>

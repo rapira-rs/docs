@@ -10,6 +10,7 @@ disableKinds = ["taxonomy", "term"]
   repoURL = "https://github.com/rapira-rs/rapira"
   docsRepoURL = "https://github.com/rapira-rs/rapira-rs.github.io"
   discordURL = "https://discord.gg/z7dcFATc9Q"
+  benchmarksURL = "https://rapira.rs/benchmarks/"
   gaID = "G-Q7Z14B1SZ9"
 
 [outputFormats.RSS]

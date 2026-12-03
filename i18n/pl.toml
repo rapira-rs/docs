@@ -1,12 +1,14 @@
 nav_docs = "Dokumentacja"
 nav_blog = "Blog"
 nav_download = "Pobierz"
+nav_benchmarks = "Benchmarki"
 nav_menu = "Menu"
 nav_close = "Zamknij"
 skip_to_content = "Przejdź do treści"
 
 hero_start = "Zacznij"
 hero_download = "Pobierz"
+hero_benchmarks = "Benchmarki"
 hero_github = "GitHub"
 
 search_label = "Szukaj"

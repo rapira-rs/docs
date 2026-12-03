@@ -1,12 +1,14 @@
 nav_docs = "文档"
 nav_blog = "博客"
 nav_download = "下载"
+nav_benchmarks = "基准测试"
 nav_menu = "菜单"
 nav_close = "关闭"
 skip_to_content = "跳至正文"
 
 hero_start = "开始使用"
 hero_download = "下载"
+hero_benchmarks = "基准测试"
 hero_github = "GitHub"
 
 search_label = "搜索"
