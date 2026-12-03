@@ -60,7 +60,7 @@ Cualquier otro método o ruta recibe `404` con un cuerpo vacío. La ruta de una 
 - El script de entrada no se inicializa y ningún worker del pool está inactivo u ocupado. Cada worker que falla lo intenta de nuevo con espera progresiva, y el pool queda listo después de una inicialización correcta. No es necesaria ninguna petición.
 - Todos los workers de un pool están drenando.
 
-Una recarga mantiene `/readyz` en `200` cuando la aplicación nueva arranca. Si la aplicación nueva falla al arrancar y ningún worker del pool está listo, `/readyz` devuelve `503` hasta que un arranque tenga éxito. Consulta [Señales](/es/docs/process-model#signals) para la recarga.
+Durante una recarga, `/readyz` devuelve `503` mientras todos los workers de un pool reciclan e inicializan la aplicación nueva. Esto incluye pools de un solo worker y pools donde todos los workers reciclan al mismo tiempo. `/readyz` devuelve `200` en cuanto al menos un worker está listo. Si la aplicación nueva falla al arrancar, `/readyz` permanece en `503` hasta que un arranque tenga éxito. Consulta [Señales](/es/docs/process-model#signals) para la recarga.
 
 Algunos casos no dan ninguna respuesta. Al inicio de una parada, la escucha de observabilidad deja de aceptar conexiones. Si un worker alcanza `max_boot_failures` antes de que su pool atienda una unidad, el servidor sale con el código `70`. Consulta [Códigos de salida](/es/docs/cli#exit-codes).
 

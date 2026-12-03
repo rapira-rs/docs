@@ -9,7 +9,7 @@ HTTP and [gRPC](./grpc) have separate listeners, entrypoints, queues, and pools.
 
 When the configuration has an `[observability]` table, Rapira starts a listener on a separate thread (`rapira-obs`) inside the same process. This thread runs no PHP code. A reload does not change it, because it has no app to restart. See [Metrics and health checks](/docs/observability) for more information.
 
-This architecture is the same in [Classic](/docs/classic), [Worker](/docs/worker), and [Dispatcher](/docs/dispatcher) modes. `http.pool.mode` controls request processing inside a worker thread. It does not change pool creation, recycling, or reloads. See [Execution modes](/docs/execution-modes) for more information.
+This architecture is the same in [Classic](/docs/classic), [Worker](/docs/worker), and [Dispatcher](/docs/dispatcher) modes. `http.pool.mode` controls request processing inside a worker thread. It does not change pool creation or reloads. See [Execution modes](/docs/execution-modes) for more information.
 
 ## Server and workers
 
@@ -81,7 +81,7 @@ When the stop timeout expires, Rapira exits immediately. A second `SIGTERM` or `
 
 In Classic mode, each request runs the entry script in a new PHP request. Thus, a changed file takes effect without a reload, except with `opcache.validate_timestamps = 0`. A deployment that switches a symbolic link in the entry script path needs a reload in all modes, Classic mode included. Worker and Dispatcher modes keep the application in memory, so reload after each deployment. See [deployment](/docs/deployment) for more information.
 
-A reload resets OPcache so apps load new code also when `opcache.validate_timestamps = 0`. The `manual_restarts` value of `opcache_get_status()` counts these reloads. One worker performs `opcache_reset()` while peers wait, and subsequent requests recompile changed scripts. With `opcache.file_cache` and `opcache.validate_timestamps = 0`, a reload does not load the new code of a changed file in any mode: see [deployment](/docs/deployment).
+A reload resets OPcache so apps load new code also when `opcache.validate_timestamps = 0`. The `manual_restarts` value of `opcache_get_status()` counts these reloads. One worker performs `opcache_reset()` while peers wait, and subsequent requests recompile changed scripts. When `opcache.restrict_api` is set, a reload does not empty OPcache. With this setting and `opcache.validate_timestamps = 0`, restart Rapira after each deployment. With `opcache.file_cache` and `opcache.validate_timestamps = 0`, a reload does not load the new code of a changed file in any mode: see [deployment](/docs/deployment).
 
 Rapira ignores reload signals during a stop.
 

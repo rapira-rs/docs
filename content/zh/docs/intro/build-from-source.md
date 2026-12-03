@@ -8,7 +8,7 @@ Rapira 可以在 Linux 和 macOS 上从源码编译。源码构建可以支持�
 ## 什么时候需要从源码构建
 
 - **没有支持该平台的预编译二进制文件**。例如不常见的 CPU 架构。
-- **发行版比软件包的要求更旧**。PHP 8.4 和 PHP 8.5 二进制文件需要 glibc 2.34 和 OpenSSL 3.0 或更新版本（Debian 12、Ubuntu 22.04、RHEL 9）。PHP 8.6 二进制文件需要 OpenSSL 3.3 以及 RHEL 9.7 或更新版本。
+- **发行版比软件包的要求更旧**。PHP 8.4 和 PHP 8.5 二进制文件需要 glibc 2.34 和 OpenSSL 3.0 或更新版本（Debian 12、Ubuntu 22.04、RHEL 9）。PHP 8.6 二进制文件需要 glibc 2.34 和 OpenSSL 3.3 或更新版本（Debian 13、Ubuntu 26.04、RHEL 9.7）。
 - **应用需要其他 PHP 扩展**。发布构建包含 SQLite、通过 `pdo_pgsql` 和 `pgsql` 提供的 PostgreSQL 支持、`bcmath`、`intl`、`sodium`，以及 PHP 8.4 和 PHP 8.5 上的 `igbinary`。完整扩展列表请参阅[安装](/zh/docs/intro/installation)。如果应用需要 `pdo_mysql` 或 `gd` 等扩展，请使用另一份 PHP 构建。
 - **你要修改 Rapira**，或者需要还没有发布的更改。
 

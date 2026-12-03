@@ -60,7 +60,7 @@ Every other method or path gets `404` with an empty body. A path of a disabled s
 - The entry script fails to boot and no worker in the pool is idle or busy. Each failed worker retries with backoff, and the pool becomes ready after a boot succeeds. No request is necessary.
 - Every worker of a pool is draining.
 
-A reload keeps `/readyz` at `200` when the new app boots. If the new app fails to boot and no worker in the pool is ready, `/readyz` returns `503` until a boot succeeds. See [Signals](/docs/process-model#signals) for the reload.
+During a reload, `/readyz` returns `503` while every worker in a pool recycles and boots the new app. This includes single-worker pools and pools where all workers recycle at the same time. `/readyz` returns `200` once at least one worker is ready. If the new app fails to boot, `/readyz` stays `503` until a boot succeeds. See [Signals](/docs/process-model#signals) for the reload.
 
 Some cases give no answer at all. At the start of a stop, the observability listener stops accepting connections. If a worker reaches `max_boot_failures` before its pool serves a unit, the server exits with code `70`. See [Exit codes](/docs/cli#exit-codes).
 

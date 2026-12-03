@@ -8,7 +8,7 @@ Rapira kompiluje się ze źródeł na Linuksie i macOS. Budowanie ze źródeł m
 ## Kiedy budować ze źródeł
 
 - **Żadna gotowa binarka nie obsługuje platformy.** Przykładem jest nietypowa architektura procesora.
-- **Dystrybucja jest starsza niż wymagania pakietów.** Binarki PHP 8.4 i PHP 8.5 wymagają glibc 2.34 oraz OpenSSL 3.0 lub nowszego (Debian 12, Ubuntu 22.04, RHEL 9). Binarki PHP 8.6 wymagają OpenSSL 3.3 oraz RHEL 9.7 lub nowszego.
+- **Dystrybucja jest starsza niż wymagania pakietów.** Binarki PHP 8.4 i PHP 8.5 wymagają glibc 2.34 oraz OpenSSL 3.0 lub nowszego (Debian 12, Ubuntu 22.04, RHEL 9). Binarki PHP 8.6 wymagają glibc 2.34 oraz OpenSSL 3.3 lub nowszego (Debian 13, Ubuntu 26.04, RHEL 9.7).
 - **Aplikacja wymaga innych rozszerzeń PHP.** Wydania zawierają SQLite, PostgreSQL przez `pdo_pgsql` i `pgsql`, `bcmath`, `intl`, `sodium` oraz `igbinary` na PHP 8.4 i PHP 8.5. Pełną listę rozszerzeń zawiera [Instalacja](/pl/docs/intro/installation). Zbuduj Rapirę z innym PHP, gdy aplikacja wymaga rozszerzeń takich jak `pdo_mysql` lub `gd`.
 - **Zmieniasz Rapirę** albo potrzebujesz zmiany, której nie ma w wydaniu.
 

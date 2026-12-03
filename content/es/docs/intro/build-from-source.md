@@ -8,7 +8,7 @@ Rapira se compila desde el código en Linux y macOS. Una compilación desde el c
 ## Cuándo compilar desde el código
 
 - **Ningún binario precompilado admite la plataforma.** Por ejemplo, una arquitectura de CPU poco habitual.
-- **La distribución es más antigua que los requisitos de los paquetes.** Los binarios de PHP 8.4 y PHP 8.5 requieren glibc 2.34 y OpenSSL 3.0 o posterior (Debian 12, Ubuntu 22.04, RHEL 9). Los binarios de PHP 8.6 requieren OpenSSL 3.3 y RHEL 9.7 o posterior.
+- **La distribución es más antigua que los requisitos de los paquetes.** Los binarios de PHP 8.4 y PHP 8.5 requieren glibc 2.34 y OpenSSL 3.0 o posterior (Debian 12, Ubuntu 22.04, RHEL 9). Los binarios de PHP 8.6 requieren glibc 2.34 y OpenSSL 3.3 o posterior (Debian 13, Ubuntu 26.04, RHEL 9.7).
 - **La aplicación necesita otras extensiones de PHP.** Las compilaciones publicadas incluyen SQLite, PostgreSQL mediante `pdo_pgsql` y `pgsql`, `bcmath`, `intl`, `sodium` e `igbinary` en PHP 8.4 y PHP 8.5. Consulta [Instalación](/es/docs/intro/installation) para ver la lista completa. Compila con otro PHP cuando la aplicación necesite extensiones como `pdo_mysql` o `gd`.
 - **Modificas Rapira** o necesitas un cambio que no está en una versión publicada.
 

@@ -9,7 +9,7 @@ HTTP y [gRPC](/es/docs/grpc) tienen escuchas, scripts de entrada, colas y pools 
 
 Cuando la configuración tiene una tabla `[observability]`, Rapira inicia una escucha en un hilo separado (`rapira-obs`) dentro del mismo proceso. Este hilo no ejecuta código PHP. Una recarga no lo cambia, porque no tiene ninguna aplicación que reiniciar. Consulta [Métricas y comprobaciones de estado](/es/docs/observability) para más información.
 
-Esta arquitectura es la misma en los modos [Classic](/es/docs/classic), [Worker](/es/docs/worker) y [Dispatcher](/es/docs/dispatcher). `http.pool.mode` controla el procesamiento de las peticiones dentro de un hilo worker. No cambia la creación del pool, el reciclaje ni las recargas. Consulta [Modos de ejecución](/es/docs/execution-modes) para más información.
+Esta arquitectura es la misma en los modos [Classic](/es/docs/classic), [Worker](/es/docs/worker) y [Dispatcher](/es/docs/dispatcher). `http.pool.mode` controla el procesamiento de las peticiones dentro de un hilo worker. No cambia la creación del pool ni las recargas. Consulta [Modos de ejecución](/es/docs/execution-modes) para más información.
 
 ## Servidor y workers
 
@@ -81,7 +81,7 @@ Cuando vence el tiempo límite de parada, Rapira sale inmediatamente. Un segundo
 
 En el modo Classic, cada petición ejecuta el script de entrada en una petición PHP nueva. Por tanto, un archivo modificado surte efecto sin una recarga, excepto con `opcache.validate_timestamps = 0`. Un despliegue que cambia un enlace simbólico de la ruta del script de entrada necesita una recarga en todos los modos, incluido el modo Classic. Los modos Worker y Dispatcher mantienen la aplicación en memoria, así que recarga después de cada despliegue. Consulta [despliegue](/es/docs/deployment) para más información.
 
-Una recarga reinicia OPcache, de modo que las aplicaciones cargan el código nuevo también cuando `opcache.validate_timestamps = 0`. El valor `manual_restarts` de `opcache_get_status()` cuenta estas recargas. Un worker realiza `opcache_reset()` mientras sus pares esperan, y las peticiones siguientes vuelven a compilar los scripts modificados. Con `opcache.file_cache` y `opcache.validate_timestamps = 0`, una recarga no carga el código nuevo de un archivo modificado en ningún modo: consulta [despliegue](/es/docs/deployment).
+Una recarga reinicia OPcache, de modo que las aplicaciones cargan el código nuevo también cuando `opcache.validate_timestamps = 0`. El valor `manual_restarts` de `opcache_get_status()` cuenta estas recargas. Un worker realiza `opcache_reset()` mientras sus pares esperan, y las peticiones siguientes vuelven a compilar los scripts modificados. Cuando `opcache.restrict_api` está definido, una recarga no vacía OPcache. Con este ajuste y `opcache.validate_timestamps = 0`, reinicia Rapira después de cada despliegue. Con `opcache.file_cache` y `opcache.validate_timestamps = 0`, una recarga no carga el código nuevo de un archivo modificado en ningún modo: consulta [despliegue](/es/docs/deployment).
 
 Rapira ignora las señales de recarga durante una parada.
 

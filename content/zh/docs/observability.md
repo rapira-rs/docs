@@ -60,7 +60,7 @@ curl http://127.0.0.1:9180/metrics
 - 入口脚本启动失败，且线程池中没有空闲或忙碌的 worker。每个失败的 worker 按退避延迟重试，启动成功后线程池变为就绪。不需要任何请求。
 - 线程池的每个 worker 都在排空。
 
-当新应用启动成功时，重载会让 `/readyz` 保持 `200`。如果新应用启动失败且线程池中没有就绪的 worker，`/readyz` 会返回 `503`，直到有一次启动成功。重载内容见[信号](/zh/docs/process-model#signals)。
+重载期间，当线程池中的所有 worker 都在回收并启动新应用时，`/readyz` 会返回 `503`。这包括单 worker 线程池以及所有 worker 同时回收的线程池。只要至少有一个 worker 就绪，`/readyz` 就会返回 `200`。如果新应用启动失败，`/readyz` 会继续返回 `503`，直到有一次启动成功。重载内容见[信号](/zh/docs/process-model#signals)。
 
 有些情况下完全没有响应。停止开始时，可观测性监听器停止接受连接。如果 worker 在其线程池处理任何工作单元之前达到 `max_boot_failures`，服务器以退出码 `70` 退出。见[退出码](/zh/docs/cli#exit-codes)。
 

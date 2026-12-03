@@ -8,7 +8,7 @@ Rapira compiles from source on Linux and macOS. A source build can support platf
 ## When to build from source
 
 - **No prebuilt binary supports the platform.** Examples include an uncommon CPU architecture.
-- **The distribution is older than the package requirements.** PHP 8.4 and PHP 8.5 binaries require glibc 2.34 and OpenSSL 3.0 or newer (Debian 12, Ubuntu 22.04, RHEL 9). PHP 8.6 binaries require OpenSSL 3.3 and RHEL 9.7 or newer.
+- **The distribution is older than the package requirements.** PHP 8.4 and PHP 8.5 binaries require glibc 2.34 and OpenSSL 3.0 or newer (Debian 12, Ubuntu 22.04, RHEL 9). PHP 8.6 binaries require glibc 2.34 and OpenSSL 3.3 or newer (Debian 13, Ubuntu 26.04, RHEL 9.7).
 - **The application requires other PHP extensions.** Release builds include SQLite, PostgreSQL through `pdo_pgsql` and `pgsql`, `bcmath`, `intl`, `sodium`, and `igbinary` on PHP 8.4 and PHP 8.5. See [Installation](/docs/intro/installation) for the complete extension list. Build with another PHP when the application requires extensions such as `pdo_mysql` or `gd`.
 - **You modify Rapira** or need a change that is not in a release.
 

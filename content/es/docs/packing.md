@@ -154,7 +154,7 @@ FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
 WORKDIR /src
 COPY . /src
 # Instala aquí las dependencias de Composer y precalienta las cachés del framework.
-RUN rapira pack /src -o /usr/local/bin/my-app --php-ini php.ini
+RUN rapira pack /src -o /usr/local/bin/my-app
 
 FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
 COPY --from=builder /usr/local/bin/my-app /usr/local/bin/my-app

@@ -60,7 +60,7 @@ Każda inna metoda lub ścieżka dostaje `404` z pustą treścią. Ścieżka wy�
 - Rozruch skryptu wejściowego się nie udaje i żaden worker w puli nie jest bezczynny ani zajęty. Każdy worker po nieudanym rozruchu ponawia próby z narastającym opóźnieniem, a pula staje się gotowa po udanym rozruchu. Żądanie nie jest potrzebne.
 - Każdy worker puli kończy pracę przed zatrzymaniem.
 
-Przeładowanie utrzymuje `/readyz` na `200`, gdy nowa aplikacja zakończy rozruch. Jeśli rozruch nowej aplikacji się nie uda i żaden worker w puli nie jest gotowy, `/readyz` zwraca `503` do czasu udanego rozruchu. Przeładowanie opisuje sekcja [Sygnały](/pl/docs/process-model#signals).
+Podczas przeładowania `/readyz` zwraca `503`, gdy wszystkie workery w puli ponownie uruchamiają nową aplikację. Dotyczy to pul z jednym workerem oraz pul, w których wszystkie workery przeładowują się jednocześnie. `/readyz` zwraca `200`, gdy co najmniej jeden worker jest gotowy. Jeśli rozruch nowej aplikacji się nie uda, `/readyz` nadal zwraca `503` do czasu udanego rozruchu. Przeładowanie opisuje sekcja [Sygnały](/pl/docs/process-model#signals).
 
 W niektórych przypadkach nie ma żadnej odpowiedzi. Na początku zatrzymywania nasłuch observability przestaje przyjmować połączenia. Jeśli worker osiągnie `max_boot_failures`, zanim jego pula obsłuży jednostkę pracy, serwer kończy działanie z kodem `70`. Zobacz [Kody wyjścia](/pl/docs/cli#exit-codes).
 

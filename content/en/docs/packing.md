@@ -40,7 +40,7 @@ If `--output` lies inside `APP_DIR`, Rapira skips the output file automatically 
 
 `rapira pack` supports **64-bit ELF** executables on Linux and **64-bit little-endian Mach-O** executables on macOS. Windows PE executables are not supported.
 
-On macOS, Rapira places the bundle inside `__LINKEDIT` before `LC_CODE_SIGNATURE` and writes an ad-hoc SHA-256 code signature so the binary runs without an extra signing step. Rapira keeps `LC_SYMTAB` aligned with the signature boundary so `codesign --force` preserves the embedded bundle.
+On macOS, Rapira places the bundle inside `__LINKEDIT` before `LC_CODE_SIGNATURE`. It writes an ad-hoc SHA-256 code signature so the binary runs without an extra signing step. Rapira keeps `LC_SYMTAB` aligned with the signature boundary so `codesign --force` preserves the embedded bundle.
 
 The bundle format applies these rules and limits:
 
@@ -84,7 +84,7 @@ PHP `open_basedir` restrictions apply to VFS file opens, `stat`, directory reads
 
 ### Supported PHP APIs and subprocesses
 
-The VFS hooks cover plain-file streams (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, shared `flock` with `LOCK_SH` or `LOCK_UN`), `stat` functions, directory iteration (`opendir`, `scandir`, `DirectoryIterator`, `RecursiveDirectoryIterator`), `realpath`, `readlink`, `SplFileInfo`, `SplFileObject`, and `glob()` / `glob://` / `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). Exclusive `flock(..., LOCK_EX)` fails on VFS streams.
+The VFS hooks cover plain-file streams (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, and shared `flock` with `LOCK_SH` or `LOCK_UN`). They also support `stat` functions, `realpath`, `readlink`, `SplFileInfo`, `SplFileObject`, and directory iteration (`opendir`, `scandir`, `DirectoryIterator`, `RecursiveDirectoryIterator`). Pattern matching supports `glob()`, `glob://`, and `GlobIterator` with `GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, and `GLOB_ONLYDIR`. Exclusive `flock(..., LOCK_EX)` fails on VFS streams.
 
 The `/app` VFS exists only inside Rapira and PHP. Subprocesses started with `proc_open()`, `exec()`, or native extensions do not see `/app`; they see only the host filesystem and inherit the host process working directory.
 
@@ -154,7 +154,7 @@ FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
 WORKDIR /src
 COPY . /src
 # Install Composer dependencies and warm framework caches here.
-RUN rapira pack /src -o /usr/local/bin/my-app --php-ini php.ini
+RUN rapira pack /src -o /usr/local/bin/my-app
 
 FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
 COPY --from=builder /usr/local/bin/my-app /usr/local/bin/my-app
@@ -168,7 +168,7 @@ Run the container with `--init`, a read-only root filesystem, and a writable `/t
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
 
-For frameworks such as [Laravel](/docs/frameworks/laravel) and [Symfony](/docs/frameworks/symfony), pre-warm configuration, route, and template caches before `rapira pack`, log to `stderr`, and configure runtime caches, sessions, and queues to use `/tmp` or external stores.
+For frameworks such as [Laravel](/docs/frameworks/laravel) and [Symfony](/docs/frameworks/symfony), pre-warm configuration, route, and template caches before `rapira pack`. Send application logs to `stderr`. Configure runtime caches, sessions, and queues to use `/tmp` or external stores.
 
 <section class="faq-section">
 <details class="faq-item">

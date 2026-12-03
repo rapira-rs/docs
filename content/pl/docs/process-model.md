@@ -9,7 +9,7 @@ HTTP i [gRPC](/pl/docs/grpc) mają osobne nasłuchy, skrypty wejściowe, kolejki
 
 Gdy konfiguracja zawiera tabelę `[observability]`, Rapira uruchamia nasłuch w osobnym wątku (`rapira-obs`) w tym samym procesie. Ten wątek nie wykonuje kodu PHP. Przeładowanie go nie zmienia, ponieważ nie ma on aplikacji do ponownego uruchomienia. Więcej informacji zawiera strona [Metryki i kontrole stanu](/pl/docs/observability).
 
-Ta architektura jest taka sama w trybach [Classic](/pl/docs/classic), [Worker](/pl/docs/worker) i [Dispatcher](/pl/docs/dispatcher). `http.pool.mode` steruje przetwarzaniem żądań wewnątrz wątku workera. Nie zmienia tworzenia puli, ponownego uruchamiania aplikacji ani przeładowań. Więcej informacji zawiera strona [Tryby wykonania](/pl/docs/execution-modes).
+Ta architektura jest taka sama w trybach [Classic](/pl/docs/classic), [Worker](/pl/docs/worker) i [Dispatcher](/pl/docs/dispatcher). `http.pool.mode` steruje przetwarzaniem żądań wewnątrz wątku workera. Nie zmienia tworzenia puli ani przeładowań. Więcej informacji zawiera strona [Tryby wykonania](/pl/docs/execution-modes).
 
 ## Serwer i workery
 
@@ -81,7 +81,7 @@ Gdy upłynie limit czasu zatrzymywania, Rapira kończy działanie natychmiast. D
 
 W trybie Classic każde żądanie uruchamia skrypt wejściowy w nowym żądaniu PHP. Dlatego zmieniony plik działa bez przeładowania, z wyjątkiem `opcache.validate_timestamps = 0`. Wdrożenie, które przełącza dowiązanie symboliczne w ścieżce skryptu wejściowego, wymaga przeładowania we wszystkich trybach, także w trybie Classic. Tryby Worker i Dispatcher trzymają aplikację w pamięci, więc przeładuj pulę po każdym wdrożeniu. Więcej informacji zawiera [Wdrożenie produkcyjne](/pl/docs/deployment).
 
-Przeładowanie resetuje OPcache, więc aplikacje wczytują nowy kod także przy `opcache.validate_timestamps = 0`. Wartość `manual_restarts` z `opcache_get_status()` liczy te przeładowania. Jeden worker wykonuje `opcache_reset()`, gdy pozostałe czekają, a kolejne żądania ponownie kompilują zmienione skrypty. Przy `opcache.file_cache` i `opcache.validate_timestamps = 0` przeładowanie nie wczytuje nowego kodu zmienionego pliku w żadnym trybie: zobacz [wdrożenie produkcyjne](/pl/docs/deployment).
+Przeładowanie resetuje OPcache, więc aplikacje wczytują nowy kod także przy `opcache.validate_timestamps = 0`. Wartość `manual_restarts` z `opcache_get_status()` liczy te przeładowania. Jeden worker wykonuje `opcache_reset()`, gdy pozostałe czekają, a kolejne żądania ponownie kompilują zmienione skrypty. Gdy ustawiono `opcache.restrict_api`, przeładowanie nie opróżnia OPcache. Przy tym ustawieniu i `opcache.validate_timestamps = 0` uruchom Rapirę ponownie po każdym wdrożeniu. Przy `opcache.file_cache` i `opcache.validate_timestamps = 0` przeładowanie nie wczytuje nowego kodu zmienionego pliku w żadnym trybie: zobacz [wdrożenie produkcyjne](/pl/docs/deployment).
 
 Rapira ignoruje sygnały przeładowania podczas zatrzymywania.
 

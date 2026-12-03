@@ -9,7 +9,7 @@ HTTP 和 [gRPC](/zh/docs/grpc) 有独立的监听器、入口脚本、队列和�
 
 当配置中有 `[observability]` 表时，Rapira 会在同一进程内的独立线程（`rapira-obs`）上启动监听器。此线程不运行 PHP 代码。重载不会改变它，因为它没有需要重启的应用。更多内容见[指标和健康检查](/zh/docs/observability)。
 
-在 [Classic](/zh/docs/classic)、[Worker](/zh/docs/worker) 和 [Dispatcher](/zh/docs/dispatcher) 模式下，此架构都相同。`http.pool.mode` 控制 worker 线程内部的请求处理。此设置不改变线程池的创建、回收或重载。更多内容见[执行模式](/zh/docs/execution-modes)。
+在 [Classic](/zh/docs/classic)、[Worker](/zh/docs/worker) 和 [Dispatcher](/zh/docs/dispatcher) 模式下，此架构都相同。`http.pool.mode` 控制 worker 线程内部的请求处理。此设置不改变线程池的创建或重载。更多内容见[执行模式](/zh/docs/execution-modes)。
 
 ## 服务器与 worker
 
@@ -81,7 +81,7 @@ kill -TERM $(cat /run/rapira.pid)   # 在打开的连接排空后停止。
 
 在 Classic 模式下，每个请求都在新的 PHP 请求中运行入口脚本。因此，更改的文件无需重载即可生效，`opcache.validate_timestamps = 0` 时除外。切换入口脚本路径中符号链接的部署在所有模式下都需要重载，包括 Classic 模式。Worker 和 Dispatcher 模式将应用保留在内存中，因此在每次部署后都要重载。更多内容见[部署](/zh/docs/deployment)。
 
-重载会重置 OPcache，因此在 `opcache.validate_timestamps = 0` 时应用也会加载新代码。`opcache_get_status()` 的 `manual_restarts` 值会统计这些重载。由一个 worker 执行 `opcache_reset()`，同时其他 worker 等待，随后的请求重新编译更改的脚本。使用 `opcache.file_cache` 且 `opcache.validate_timestamps = 0` 时，重载在任何模式下都不会加载更改文件的新代码：请参阅[部署](/zh/docs/deployment)。
+重载会重置 OPcache，因此在 `opcache.validate_timestamps = 0` 时应用也会加载新代码。`opcache_get_status()` 的 `manual_restarts` 值会统计这些重载。由一个 worker 执行 `opcache_reset()`，同时其他 worker 等待，随后的请求重新编译更改的脚本。设置了 `opcache.restrict_api` 时，重载不会清空 OPcache。使用此设置且 `opcache.validate_timestamps = 0` 时，请在每次部署后重启 Rapira。使用 `opcache.file_cache` 且 `opcache.validate_timestamps = 0` 时，重载在任何模式下都不会加载更改文件的新代码：请参阅[部署](/zh/docs/deployment)。
 
 Rapira 在停止期间忽略重载信号。
 

@@ -12,7 +12,7 @@ rapira pack <APP_DIR> -o <PATH>
 
 The `serve` command starts PHP, prepares the plugins, and serves requests in the foreground. `CONFIG` is the path to the configuration file and is required. Any file name works, and this documentation uses `rapira.toml`.
 
-The `pack` command embeds a PHP application directory and its `rapira.toml` into a standalone executable. Running a packed executable with no arguments serves its embedded bundle from the in-memory `/app` VFS, or from disk when you pass `--extract-dir <DIR>` or set `RAPIRA_EXTRACT_DIR`. See [Packing an application](/docs/packing) for all `pack` options and VFS rules.
+The `pack` command embeds a PHP application directory and its `rapira.toml` into a standalone executable. Running a packed executable with no arguments serves its embedded bundle from the in-memory `/app` VFS. With `--extract-dir <DIR>` or `RAPIRA_EXTRACT_DIR`, it serves the bundle from disk instead. See [Packing an application](/docs/packing) for all `pack` options and VFS rules.
 
 Run an unpacked `rapira` binary with no arguments to show the help. Run `rapira serve --help` or `rapira pack --help` to show command help. Run `rapira --version` to show the installed version.
 
