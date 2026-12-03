@@ -1,6 +1,6 @@
 ---
 title: Pliki statyczne
-description: "Serwowanie plików, zanim żądanie dotrze do PHP: klucze [http.static], reguły middleware i cache plików w każdym workerze."
+description: "Serwowanie plików, zanim żądanie dotrze do PHP: klucze [http.static], reguły middleware i współdzielony cache plików w pamięci."
 ---
 
 Middleware plików statycznych serwuje pliki z katalogu, zanim żądanie dotrze do PHP. Odpowiada na żądanie, którego ścieżka wskazuje plik w jego katalogu głównym. Każde inne żądanie wysyła bez zmian do PHP.
@@ -18,7 +18,7 @@ root = "public"     # Wymagany. Ścieżki względne używają katalogu tego plik
 forbid = [".php"]   # Opcjonalny. Ta lista zastępuje wartość domyślną.
 ```
 
-`middleware` trzyma łańcuch middleware w kolejności listy. `static` to na razie jedyna nazwa, jaką ten klucz przyjmuje.
+`middleware` trzyma łańcuch middleware w kolejności listy. Wbudowane nazwy to `"static"` i `"compress"`.
 
 `root` określa katalog z plikami do serwowania. Nie ma wartości domyślnej, więc tabela musi go ustawić. Ścieżka względna używa katalogu pliku konfiguracyjnego jako bazy, tak samo jak `http.pool.entrypoint`.
 
@@ -33,7 +33,7 @@ Pozostałe klucze pliku konfiguracyjnego opisuje [Konfiguracja](/pl/docs/configu
 
 ## Walidacja przy inicjalizacji
 
-Serwer sprawdza katalog główny, zanim przyjmie żądania. Katalog główny musi istnieć i być katalogiem. Konto serwera musi mieć dla niego prawo przeszukiwania. Nieudana kontrola zatrzymuje inicjalizację i wskazuje ścieżkę.
+Serwer sprawdza katalog główny, zanim przyjmie żądania. Katalog główny musi istnieć i być katalogiem. Konto serwera musi mieć dla niego prawo przeszukiwania. Dla katalogu głównego `/app` wewnątrz aktywnego VFS w pamięci Rapira weryfikuje katalog VFS bezpośrednio. Nieudana kontrola zatrzymuje inicjalizację i wskazuje ścieżkę.
 
 Oba fragmenty konfiguracji muszą występować razem. Wpis `"static"` w middleware wymaga tabeli `[http.static]`, a tabela wymaga wpisu. Rapira odrzuca też powtórzone i nieznane nazwy middleware.
 
@@ -61,6 +61,7 @@ Middleware stosuje te reguły ścieżki:
 - Ścieżka z kodowaniem procentowym, które nie dekoduje się do UTF-8, idzie do PHP. Na przykład `/%FF.css` idzie do PHP.
 - URL katalogu idzie do PHP. Middleware nie serwuje pliku indeksu.
 - Brak pliku, błąd uprawnień lub nieprawidłowa nazwa pliku powoduje, że żądanie idzie do PHP. Nieprawidłowa nazwa pliku jest za długa lub zawiera bajt NUL.
+- Dowiązanie symboliczne, którego kanoniczny cel wykracza poza skonfigurowany katalog główny, przechodzi przez segment zaczynający się od kropki albo pasuje do przyrostka z `forbid`, trafia do PHP. Ta zasada obowiązuje zarówno na dysku hosta, jak i w VFS `/app`.
 - Każdy inny błąd odczytu zwraca `500`. PHP nie otrzymuje żądania, a Rapira zapisuje błąd w logu z celem `http`.
 
 Żądanie, które idzie do PHP, dociera bez zmian. Co PHP z niego czyta, opisuje strona [Żądania i odpowiedzi HTTP](/pl/docs/http).
@@ -94,19 +95,21 @@ Middleware nie ustawia `Cache-Control`. Ustaw to pole w reverse proxy, gdy klien
 
 ## Cache plików
 
-Każdy proces workera przechowuje w pamięci pliki, które serwuje. Cache nie jest konfigurowalny. Używa tych stałych wartości:
+Serwer utrzymuje jeden współdzielony cache plików w pamięci dla wszystkich shardów I/O HTTP. Cache nie jest konfigurowalny. Używa tych stałych wartości:
 
 - Wpis cache'u jest ważny przez jedną sekundę.
 - Cache nie przechowuje pliku większego niż 256 KiB. Taki plik przy każdym żądaniu idzie strumieniem z dysku.
-- Każdy worker przechowuje najwyżej 16 MiB. Dlatego cache może użyć 16 MiB pamięci na każdy proces z `http.pool.processes`.
+- Współdzielony cache przechowuje łącznie najwyżej 16 MiB.
 
-Po jednej sekundzie następne żądanie pliku wykonuje na nim `stat`. Worker zachowuje wpis, gdy numer urządzenia, numer i-węzła, czas modyfikacji i długość są takie same. W przeciwnym razie odczytuje plik ponownie. Rapira przestaje serwować usunięty plik najpóźniej po jednej sekundzie.
+Po jednej sekundzie następne żądanie pliku wykonuje na nim `stat`. Rapira zachowuje wpis, gdy numer urządzenia, numer i-węzła, czas modyfikacji i długość są takie same. W przeciwnym razie odczytuje plik ponownie. Rapira przestaje serwować usunięty plik najpóźniej po jednej sekundzie.
 
 Pełny cache nadal serwuje swoje wpisy. Najpierw usuwa wygasłe wpisy. Jeśli nadal jest pełny, nie zapisuje nowego pliku.
 
-Nowy proces workera zaczyna z pustym cache'em. Dlatego wymiana workera lub restart Rapiry czyści cache. Przeładowanie zachowuje cache, ponieważ proces workera pozostaje.
+Restart Rapiry czyści cache. Przeładowanie zachowuje cache, ponieważ proces serwera pozostaje.
 
-Katalog główny musi używać lokalnego nośnika. Middleware wykonuje `stat` i `open` w wątku, który obsługuje żądania. Wolny system plików opóźnia inne połączenia w tym workerze.
+Katalog główny musi używać lokalnego nośnika. Middleware wykonuje `stat` i `open` w wątku sharda I/O, który obsługuje połączenie. Wolny system plików opóźnia inne połączenia w tym shardzie.
+
+Gdy `http.static.root` wskazuje ścieżkę pod `/app` w spakowanym pliku binarnym działającym z VFS w pamięci, middleware omija dyskową pamięć podręczną plików i serwuje niezmienne bajty VFS bezpośrednio z pamięci. Czas ważności 1 sekundy, limit 256 KiB na plik, łączny limit 16 MiB oraz zasada lokalnego nośnika dotyczą tylko katalogów głównych na dysku hosta. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">

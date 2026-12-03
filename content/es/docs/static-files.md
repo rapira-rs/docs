@@ -1,6 +1,6 @@
 ---
 title: Archivos estáticos
-description: "Servir archivos antes de que una petición llegue a PHP: las claves de [http.static], las reglas del middleware y la caché de archivos de cada worker."
+description: "Servir archivos antes de que una petición llegue a PHP: las claves de [http.static], las reglas del middleware y la caché de archivos compartida en memoria."
 ---
 
 El middleware de archivos estáticos sirve archivos de un directorio antes de que una petición llegue a PHP. Responde a una petición que corresponde a un archivo dentro de su raíz. Envía las demás peticiones a PHP sin cambios.
@@ -18,7 +18,7 @@ root = "public"     # Obligatorio. Las rutas relativas usan el directorio de est
 forbid = [".php"]   # Opcional. Esta lista sustituye el valor predeterminado.
 ```
 
-`middleware` guarda la cadena de middleware en el orden de la lista. Por ahora, `static` es el único nombre que admite.
+`middleware` guarda la cadena de middleware en el orden de la lista. Los nombres integrados son `"static"` y `"compress"`.
 
 `root` define el directorio que contiene los archivos que se sirven. No tiene valor predeterminado, por lo que la tabla debe definirlo. Una ruta relativa usa como base el directorio del archivo de configuración, igual que `http.pool.entrypoint`.
 
@@ -33,7 +33,7 @@ Consulta [Configuración](/es/docs/configuration) para las demás claves del arc
 
 ## Validación en la inicialización
 
-El servidor comprueba la raíz antes de aceptar peticiones. La raíz debe existir y ser un directorio. La cuenta del servidor debe tener permiso de búsqueda en ella. Una comprobación fallida impide la inicialización e indica la ruta.
+El servidor comprueba la raíz antes de aceptar peticiones. La raíz debe existir y ser un directorio. La cuenta del servidor debe tener permiso de búsqueda en ella. Para una raíz `/app` dentro de un VFS en memoria activo, Rapira valida directamente el directorio del VFS. Una comprobación fallida impide la inicialización e indica la ruta.
 
 Las dos partes de la configuración deben aparecer juntas. Una entrada de middleware `"static"` requiere la tabla `[http.static]`, y la tabla requiere la entrada. Rapira también rechaza nombres de middleware repetidos y desconocidos.
 
@@ -61,6 +61,7 @@ El middleware aplica estas reglas de ruta:
 - Una ruta con una codificación porcentual que no decodifica a UTF-8 va a PHP. Por ejemplo, `/%FF.css` va a PHP.
 - La URL de un directorio va a PHP. El middleware no sirve un archivo de índice.
 - Un archivo que no existe, un error de permisos o un nombre de archivo no válido van a PHP. Un nombre de archivo no válido es demasiado largo o contiene un byte NUL.
+- Un enlace simbólico cuyo destino canónico sale de la raíz configurada, pasa por un segmento que empieza por punto o coincide con un sufijo de `forbid` va a PHP. Esta regla se aplica tanto en el disco del host como en el VFS `/app`.
 - Cualquier otro fallo de lectura devuelve `500`. PHP no recibe la petición, y Rapira registra el fallo en el target `http`.
 
 Una petición que va a PHP llega sin cambios. Consulta [Peticiones y respuestas HTTP](/es/docs/http) para ver qué lee PHP de ella.
@@ -94,19 +95,21 @@ El middleware no define `Cache-Control`. Define este campo en un proxy inverso c
 
 ## La caché de archivos
 
-Cada proceso worker guarda en memoria los archivos que sirve. No puedes configurar la caché. Usa estos valores fijos:
+El servidor mantiene una única caché de archivos compartida en memoria entre todos los fragmentos de E/S HTTP. No puedes configurar la caché. Usa estos valores fijos:
 
 - Una entrada de la caché es válida durante un segundo.
 - La caché no guarda un archivo de más de 256 KiB. Ese archivo se transmite desde el disco en cada petición.
-- Cada worker guarda como máximo 16 MiB. Por tanto, la caché puede usar 16 MiB de memoria por cada proceso de `http.pool.processes`.
+- La caché compartida guarda como máximo 16 MiB en total.
 
-Después de un segundo, la siguiente petición de un archivo ejecuta `stat` sobre él. El worker conserva la entrada cuando el número de dispositivo, el número de inodo, la fecha de modificación y el tamaño no cambian. En otro caso, vuelve a leer el archivo. Rapira deja de servir un archivo eliminado después de un segundo como máximo.
+Después de un segundo, la siguiente petición de un archivo ejecuta `stat` sobre él. Rapira conserva la entrada cuando el número de dispositivo, el número de inodo, la fecha de modificación y el tamaño no cambian. En otro caso, vuelve a leer el archivo. Rapira deja de servir un archivo eliminado después de un segundo como máximo.
 
 Una caché llena sigue sirviendo sus entradas. Elimina primero las entradas caducadas. Si la caché sigue llena, no guarda el archivo nuevo.
 
-Un proceso worker nuevo empieza con la caché vacía. Por tanto, una sustitución de worker o un reinicio de Rapira vacían la caché. Una recarga conserva la caché, porque el proceso del worker se mantiene.
+Reiniciar Rapira vacía la caché. Una recarga conserva la caché, porque el proceso del servidor se mantiene.
 
-La raíz debe usar almacenamiento local. El middleware ejecuta `stat` y `open` en el hilo que atiende peticiones. Un sistema de archivos lento retrasa las demás conexiones de ese worker.
+La raíz debe usar almacenamiento local. El middleware ejecuta `stat` y `open` en el hilo del fragmento de E/S que atiende la conexión. Un sistema de archivos lento retrasa las demás conexiones de ese fragmento.
+
+Cuando `http.static.root` apunta bajo `/app` en un binario empaquetado que se ejecuta con el VFS en memoria, el middleware omite la caché de archivos en disco y sirve directamente desde memoria los bytes inmutables del VFS. El TTL de 1 segundo, el límite de 256 KiB por archivo, el límite total de 16 MiB y la regla de almacenamiento local se aplican solo a las raíces en el disco del host. Consulta [Empaquetar una aplicación](/es/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">

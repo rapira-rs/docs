@@ -17,6 +17,10 @@ key = "sidebar_group_intro"
   page = "/docs/intro/build-from-source"
   key = "sidebar_build_from_source"
 
+  [[groups.items]]
+  page = "/docs/releases"
+  key = "sidebar_releases"
+
 [[groups]]
 key = "sidebar_group_writing"
 
@@ -70,6 +74,10 @@ key = "sidebar_group_running"
   [[groups.items]]
   page = "/docs/observability"
   key = "sidebar_observability"
+
+  [[groups.items]]
+  page = "/docs/packing"
+  key = "sidebar_packing"
 
   [[groups.items]]
   page = "/docs/deployment"

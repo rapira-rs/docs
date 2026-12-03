@@ -3,7 +3,7 @@ title: Установка
 description: "Установите Rapira из deb-пакета, RPM-пакета или архива. Сверьте контрольную сумму. Узнайте, какая сборка libphp входит в артефакт."
 ---
 
-Каждый пакет или архив для Linux или macOS содержит бинарный файл `rapira` и библиотеку интерпретатора `libphp`. Сервер загружает эту библиотеку в свой процесс. Эти пакеты и архивы не содержат команду `php`, php-fpm или каталог с ini. Rapira не требует системной установки PHP. ZIP-архивы для Windows описаны в разделе [Windows](#windows).
+Каждый пакет или архив для Linux или macOS содержит бинарный файл `rapira` и его потокобезопасную (ZTS) библиотеку интерпретатора `libphp`. Сервер загружает эту библиотеку в свой процесс. Эти пакеты и архивы не содержат команду `php`, php-fpm или каталог с ini. Rapira не требует системной установки PHP. ZIP-архивы для Windows описаны в разделе [Windows](#windows).
 
 <section class="faq-section">
 <details class="faq-item">
@@ -44,7 +44,9 @@ Rapira включает embed SAPI, потому что запросами уп�
 
 ## Выбор версии PHP
 
-Имя каждого файла для скачивания содержит `php8.4` или `php8.5`. Этот текст указывает минорную версию PHP для его `libphp`. Выберите 8.5, если зависимость приложения не требует 8.4.
+Имя каждого файла для скачивания содержит `php8.4`, `php8.5` или `php8.6`. Этот текст указывает минорную версию PHP для его `libphp`. Выберите 8.5 или 8.6, если зависимость приложения не требует 8.4.
+
+Несколько воркеров с включённым OPcache требуют [исправление блокировки потоков PHP](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira проверяет наличие версии PHP 8.4.29, 8.5.14 или 8.6.1 либо новее в каждой минорной ветке. На более старых патч-релизах (например PHP 8.6.0) запуск завершается ошибкой с кодом `1`, если OPcache включён и общее число воркеров во всех пулах превышает `1`. Поскольку PHP 8.5 и PHP 8.6 включают OPcache по умолчанию, обновитесь до исправленного патч-релиза, задайте общее число воркеров равным `1` или задайте `opcache.enable = 0` в `php.ini`.
 
 Rapira не использует и не изменяет установленный системный PHP, пул php-fpm или PHP из Homebrew. Composer, `bin/console` и `artisan` по-прежнему используют системный PHP CLI.
 
@@ -58,7 +60,7 @@ Rapira не использует и не изменяет установленн
 </div>
 </details>
 <details class="faq-item">
-<summary>Как переключиться с 8.4 на 8.5?</summary>
+<summary>Как переключить минорную версию PHP?</summary>
 <div class="faq-answer">
 
 Установите пакет для другой версии PHP. Менеджер пакетов заменит установленный пакет Rapira. Оба пакета используют одни и те же пути. Они объявляют `provides`, `conflicts` и `replaces`, а для RPM `obsoletes`. Установки из архивов используют отдельные каталоги и могут существовать одновременно. Запускайте каждую версию из её пути.
@@ -69,11 +71,11 @@ Rapira не использует и не изменяет установленн
 
 ## Артефакты релиза
 
-Файлы для Linux и macOS находятся на [странице релизов Rapira](https://github.com/rapira-rs/rapira/releases). Файлы для Windows находятся на [странице релизов Rapira для Windows](https://github.com/rapira-rs/rapira-windows/releases). На [странице загрузки](/ru/download) выберите ОС, архитектуру, версию PHP и формат пакета. Она также показывает значение SHA-256. У каждого артефакта `php8.5` есть соответствующий артефакт `php8.4`.
+Файлы для Linux и macOS находятся на [странице релизов Rapira](https://github.com/rapira-rs/rapira/releases). Файлы для Windows находятся на [странице релизов Rapira для Windows](https://github.com/rapira-rs/rapira-windows/releases). На [странице загрузки](/ru/download) выберите ОС, архитектуру, версию PHP и формат пакета. Она также показывает значение SHA-256. У каждого артефакта `php8.5` есть соответствующие артефакты `php8.4` и `php8.6`.
 
-На Linux используйте пакет для стандартного расположения файлов и автоматических зависимостей от библиотек. Используйте архив для одного каталога, образа контейнера, артефакта деплоя или установки без прав root. Архиву для Linux также нужны системные библиотеки. Их список приведён в разделе [Архивы для Linux и macOS](#архивы-для-linux-и-macos).
+На Linux используйте пакет для стандартного расположения файлов и автоматических зависимостей от библиотек. Используйте архив для одного каталога, образа контейнера, артефакта деплоя или установки без прав root. Для тегированных релизов также доступны [статические бинарники для Linux](#static-linux) для PHP 8.5 и PHP 8.6, которым не нужен каталог `lib/rapira/`. Обычным архивам для Linux также нужны системные библиотеки. Их список приведён в разделе [Архивы для Linux и macOS](#архивы-для-linux-и-macos).
 
-До установки проверьте файл с помощью `rapira-v0.9.0-SHA256SUMS.txt`. См. [Проверка контрольных сумм](#проверка-контрольных-сумм).
+До установки проверьте файл с помощью `rapira-v0.10.0-SHA256SUMS.txt`. См. [Проверка контрольных сумм](#проверка-контрольных-сумм).
 
 <section class="faq-section">
 <details class="faq-item">
@@ -91,14 +93,14 @@ Rapira не использует и не изменяет установленн
 Скачайте файл `.deb`. Установите его через `apt`, указав путь:
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-php8.5_0.9.0-1_amd64.deb
-sudo apt install ./rapira-php8.5_0.9.0-1_amd64.deb
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5_0.10.0-1_amd64.deb
+sudo apt install ./rapira-php8.5_0.10.0-1_amd64.deb
 rapira --version
 ```
 
 Пакет устанавливает сервер без юнита службы, файла конфигурации и каталога с ini. Настройка systemd описана на странице [Запуск в продакшене](/ru/docs/deployment).
 
-Пакетам нужна glibc 2.34 или новее. Минимальные поддерживаемые версии: **Debian 12 и Ubuntu 22.04**.
+Пакетам для PHP 8.4 и PHP 8.5 нужны glibc 2.34 и OpenSSL 3.0 или новее, например **Debian 12 и Ubuntu 22.04**. Пакетам для PHP 8.6 нужен OpenSSL 3.3 или новее, например **Debian 13 и Ubuntu 26.04**. На Debian 12 и Ubuntu 24.04 используйте PHP 8.4 или PHP 8.5 либо обновите OpenSSL.
 
 <section class="faq-section">
 <details class="faq-item">
@@ -124,19 +126,19 @@ rapira --version
 Установите RPM через `dnf`:
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-php8.5-0.9.0-1.x86_64.rpm
-sudo dnf install ./rapira-php8.5-0.9.0-1.x86_64.rpm
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5-0.10.0-1.x86_64.rpm
+sudo dnf install ./rapira-php8.5-0.10.0-1.x86_64.rpm
 rapira --version
 ```
 
-RPM нужна glibc 2.34 или новее. **RHEL 9**, Rocky 9, AlmaLinux 9 и актуальные версии Fedora выполняют это требование.
+RPM для PHP 8.4 и PHP 8.5 требуют glibc 2.34 и OpenSSL 3.0 или новее, например **RHEL 9**, Rocky 9, AlmaLinux 9 и Fedora. RPM для PHP 8.6 требуют OpenSSL 3.3 и **RHEL 9.7** или новее.
 
 ## Архивы для Linux и macOS
 
 Архив распаковывается в один каталог, который содержит весь сервер:
 
 ```text
-rapira-v0.9.0-php8.5-linux-x86_64/
+rapira-v0.10.0-php8.5-linux-x86_64/
 ├── bin/rapira
 ├── lib/rapira/
 ├── share/php/PHP_VERSION.txt
@@ -151,23 +153,38 @@ rapira-v0.9.0-php8.5-linux-x86_64/
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-php8.5-linux-x86_64.tar.gz
-tar xzf rapira-v0.9.0-php8.5-linux-x86_64.tar.gz
-sudo mv rapira-v0.9.0-php8.5-linux-x86_64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
+tar xzf rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
+sudo mv rapira-v0.10.0-php8.5-linux-x86_64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-php8.5-macos-aarch64.tar.gz
-tar xzf rapira-v0.9.0-php8.5-macos-aarch64.tar.gz
-sudo mv rapira-v0.9.0-php8.5-macos-aarch64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
+tar xzf rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
+sudo mv rapira-v0.10.0-php8.5-macos-aarch64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
+
+### Статические бинарники для Linux {#static-linux}
+
+Тегированные релизы также включают статические архивы для Linux для PHP 8.5 и PHP 8.6 на архитектурах `x86_64` и `aarch64` (`-static.tar.gz`). Каждый архив статически линкует `libphp.a` и библиотеки расширений в один бинарник `rapira` без каталога `lib/rapira/`. Ночные сборки не содержат статических архивов.
+
+Скачайте, распакуйте и установите бинарник в любой каталог из `PATH`:
+
+```bash
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+sudo install -m 0755 rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira /usr/local/bin/rapira
+rapira --version
+```
+
+Статическому бинарнику требуется glibc 2.34 или новее на хосте. Он экспортирует символы PHP, чтобы внешние расширения через `dlopen()` по-прежнему могли загружаться. Если `SSL_CERT_FILE` и `SSL_CERT_DIR` не заданы, Rapira при запуске проверяет стандартные системные пути к набору сертификатов CA. Объедините статический бинарник с командой [`rapira pack`](/ru/docs/packing), чтобы собрать единый самодостаточный исполняемый файл для вашего PHP-приложения.
 
 ### Установка без прав root
 
@@ -175,7 +192,7 @@ rapira --version
 
 ```bash
 mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
-mv rapira-v0.9.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
+mv rapira-v0.10.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
 ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 "$HOME/.local/bin/rapira" --version
 ```
@@ -200,7 +217,7 @@ ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 
 В macOS каталог `lib/rapira` содержит `libphp.dylib` и все необходимые несистемные библиотеки. Каталог самодостаточен.
 
-В Linux каталог `lib/rapira` содержит `libphp.so` и библиотеки из её сборки, например ICU, libxml2, SQLite, Oniguruma и libpq. Система должна предоставлять OpenSSL 3, libcurl, zlib и libstdc++. Пакеты deb и RPM объявляют эти библиотеки, glibc и libgcc своими зависимостями.
+В Linux каталог `lib/rapira` содержит `libphp.so` и библиотеки из её сборки, например ICU, libxml2, SQLite, Oniguruma и libpq. Система должна предоставлять OpenSSL 3.0 (OpenSSL 3.3 или новее для PHP 8.6), libcurl, zlib и libstdc++. Пакеты deb и RPM объявляют эти библиотеки, glibc и libgcc своими зависимостями.
 
 </div>
 </details>
@@ -213,33 +230,31 @@ ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-SHA256SUMS.txt
-sha256sum -c --ignore-missing rapira-v0.9.0-SHA256SUMS.txt
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-SHA256SUMS.txt
-grep rapira-v0.9.0-php8.5-macos-aarch64.tar.gz rapira-v0.9.0-SHA256SUMS.txt | shasum -a 256 -c
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+grep rapira-v0.10.0-php8.5-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
 ## Docker
 
-Образ контейнера `ghcr.io/rapira-rs/rapira` содержит бинарник `rapira` и его `libphp.so`. Образ использует `FROM scratch`, и в нём нет базовой системы, оболочки и точки входа. Сам по себе он не запускается. Скопируйте его файлы в образ приложения:
+Образ контейнера `ghcr.io/rapira-rs/rapira` содержит Rapira, потокобезопасный (ZTS) PHP и распространённые расширения PHP на Debian Trixie. Добавьте в образ своё приложение:
+
+> [!NOTE]
+> **Обновляетесь с v0.9?** Теперь это полный образ Debian Trixie с ZTS PHP вместо заготовки `scratch` для `COPY --from`. Он также не содержит расширение `redis`. См. [Ломающие изменения и руководство по обновлению](/ru/docs/releases/#v0-10-0-breaking-changes).
 
 ```dockerfile
-FROM php:8.5-cli-trixie
-COPY --from=ghcr.io/rapira-rs/rapira:php8.5 / /
-RUN apt-get update \
-    && xargs -r apt-get install -y --no-install-recommends < /usr/local/share/rapira/debian-packages.txt \
-    && rm -rf /var/lib/apt/lists/*
+FROM ghcr.io/rapira-rs/rapira:php8.5
 COPY . /app
-CMD ["rapira", "serve", "/app/rapira.toml"]
 ```
 
-В каталоге приложения лежит `rapira.toml`:
+Образ запускает `rapira serve /app/rapira.toml`. Запускайте контейнер командой `docker run --init`, чтобы процесс init убирал завершившиеся дочерние процессы. В каталоге приложения лежит `rapira.toml`:
 
 ```toml
 [http]
@@ -250,36 +265,74 @@ entrypoint = "/app/public/index.php"
 mode = "classic"
 ```
 
-Образ содержит `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so` и OPcache. В PHP 8.4 OPcache поставляется отдельным файлом `opcache.so` с ini-файлом. В PHP 8.5 он входит в `libphp.so`.
+Образ содержит `/usr/local/bin/rapira` и PHP в `/usr/local`, в том числе `/usr/local/lib/libphp.so`. Переменная окружения `PHP_VERSION` содержит патч-версию PHP. В PHP 8.4 OPcache поставляется отдельным файлом `opcache.so` с INI-файлом, который его включает. В PHP 8.5 и PHP 8.6 OPcache входит в `libphp.so`.
 
-Образ также включает `bcmath`, `intl`, `pdo_pgsql`, `pgsql`, `igbinary` и `redis` как разделяемые модули с INI-файлами, которые их включают. Redis поддерживает сериализацию igbinary.
+Все образы включают `bcmath`, `intl`, `mbstring`, `pdo_pgsql`, `pgsql` и `sodium`. Образы PHP 8.4 и PHP 8.5 также включают `igbinary`. Rapira не поставляет расширение `redis`.
 
-Каталог `/usr/local/share/rapira` содержит ещё два файла. В `PHP_VERSION.txt` указана патч-версия вложенного PHP. `debian-packages.txt` перечисляет пакеты, необходимые для работы `libphp` и её разделяемых расширений. Установите эти пакеты в образ приложения, в том числе если базовый образ содержит PHP.
+В образе есть вспомогательные команды официального образа PHP: `docker-php-ext-install`, `docker-php-ext-enable`, `docker-php-ext-configure`, `docker-php-source` и `docker-php-entrypoint`. Используйте расширения, совместимые с ZTS, когда добавляете их в образ командой `docker-php-ext-install`:
 
-Сборка образа использует `libphp.so` из `php:8.4-cli-trixie` или `php:8.5-cli-trixie`. Она добавляет шесть разделяемых расширений, перечисленных выше. Добавляйте другие расширения в базовый образ приложения. В базовом образе PHP команда `docker-php-ext-install` собирает их для той же `libphp.so`.
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.5
+RUN docker-php-ext-install pdo_mysql
+COPY . /app
+```
+
+В образах PHP 8.6 нет команд `pecl` и `pear`, как и в официальном образе PHP 8.6.
 
 Каждый тег указывает свою минорную версию PHP. Эти теги поддерживают amd64 и arm64:
 
 | Тег | На что указывает |
 | --- | --- |
-| `X.Y.Z-php8.4`, `X.Y.Z-php8.5` | Одна релизная сборка. Тег никогда не сдвигается. |
-| `X.Y-php8.4`, `X.Y-php8.5` | Самый новый стабильный релиз с версией `X.Y`. |
-| `php8.4`, `php8.5` | Самый новый стабильный релиз. |
-| `nightly-php8.4`, `nightly-php8.5` | Самая новая ночная сборка. |
+| `X.Y.Z-php8.4`, `X.Y.Z-php8.5`, `X.Y.Z-php8.6` | Один релиз. Для самого нового релиза обновление PHP сдвигает этот тег на новую сборку. |
+| `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | Самый новый стабильный релиз с версией `X.Y`. |
+| `php8.4`, `php8.5`, `php8.6` | Самый новый стабильный релиз. |
+| `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | Самая новая ночная сборка. |
+| `X.Y.Z-php8.4-distroless`, `X.Y.Z-php8.5-distroless`, `X.Y.Z-php8.6-distroless` | Один релиз на Distroless Debian 13 (`nonroot`). |
+| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | Самый новый стабильный релиз Distroless с версией `X.Y`. |
+| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | Самый новый стабильный релиз Distroless. |
+| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | Самая новая ночная сборка Distroless. |
 
-Реестр также содержит теги для отдельных архитектур, например `X.Y.Z-php8.5-amd64` и `X.Y.Z-php8.5-arm64`.
+Реестр также содержит теги для отдельных архитектур, например `X.Y.Z-php8.5-amd64`, `X.Y.Z-php8.5-arm64`, `X.Y.Z-php8.5-distroless-amd64` и `X.Y.Z-php8.5-distroless-arm64`.
 
 Тега `latest` нет. Каждая сборка Rapira использует заголовки одной минорной версии PHP. Rapira не запускается с `libphp.so` от другой минорной версии PHP. Поэтому каждый тег называет минорную версию PHP, которую он содержит.
 
+### Базовые образы
+
+Rapira собирает свои стандартные образы на основе [официальных образов PHP](https://hub.docker.com/_/php) на Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie` и `php:8.6-cli-trixie`. Официальный образ PHP 8.6 CLI включает ZTS и библиотеку embed.
+
+### Образы Distroless {#distroless}
+
+Теги `-distroless` используют `gcr.io/distroless/cc-debian13:nonroot` в качестве финального этапа. Каждый образ содержит `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, тот же набор расширений PHP, что и в стандартном образе, `/usr/local/etc/php/conf.d`, сертификаты CA (`/etc/ssl/certs/ca-certificates.crt`) и данные часовых поясов. Контейнер работает от имени UID `65532` (`nonroot`) с `WORKDIR /app` и запускает `rapira serve /app/rapira.toml`.
+
+Образы Distroless не содержат `/bin/sh`, `apt`, команду `php` CLI и `docker-php-ext-install`. Соберите зависимости, пакеты Composer и кеши фреймворка в многоэтапном Dockerfile, а затем скопируйте приложение в образ Distroless:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /app
+COPY . /app
+# Запустите здесь Composer и прогрев кеша фреймворка.
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /app /app
+```
+
+Запускайте контейнер с корневой файловой системой только для чтения и смонтированным для записи `/tmp`:
+
+```bash
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+Если приложение записывает рабочие файлы, например логи, сессии или кеш, смонтируйте эти пути для записи либо используйте внешнее хранилище и логирование в `stderr`. При запуске без `--read-only` назначьте UID `65532` владельцем доступных для записи каталогов через `COPY --from=builder --chown=65532:65532`.
+
+По умолчанию режим Dispatcher сохраняет временные файлы multipart-загрузок в `/tmp`, поэтому каталог `/tmp` должен быть доступен для записи, если `http.uploads.dir` не указывает на другую точку монтирования, доступную для записи. Поскольку `/bin/sh` отсутствует, функции PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()` и вызов `proc_open()` со строкой завершаются с ошибкой `ENOENT`; для прямого запуска исполняемого файла передавайте в `proc_open()` массив.
+
+На PHP 8.5 и PHP 8.6 вы также можете запустить `rapira pack` на этапе сборки и скопировать только упакованный бинарник в образ Distroless, без каталога `/app` в итоговом образе. См. [Упаковка приложения](/ru/docs/packing).
+
+### Обновления при релизах PHP
+
+Workflow в GitHub Actions проверяет дайджест каждого официального образа PHP и `gcr.io/distroless/cc-debian13:nonroot` каждые 15 минут. Когда базовый образ изменяется, workflow заново собирает самый новый релиз Rapira на этом образе и сдвигает его теги. Так образы получают патч-релизы PHP и исправления пакетов Debian без нового релиза Rapira.
+
 <section class="faq-section">
-<details class="faq-item">
-<summary>Почему образ построен <code>FROM scratch</code>?</summary>
-<div class="faq-answer">
-
-Образ scratch содержит только файлы, которые сборка копирует в него. Поэтому `COPY --from=ghcr.io/rapira-rs/rapira:php8.5 / /` копирует только файлы Rapira. Базовый образ приложения выбираете вы.
-
-</div>
-</details>
 <details class="faq-item">
 <summary>На что указывает ночной тег?</summary>
 <div class="faq-answer">
@@ -300,7 +353,8 @@ mode = "classic"
 - **XML**: libxml, dom, xml, simplexml, xmlreader, xmlwriter.
 - **Базы данных**: PDO с `pdo_sqlite` и `pdo_pgsql`, а также `sqlite3` и `pgsql`.
 - **Десятичная арифметика и интернационализация**: bcmath и intl.
-- **Сериализация и кеширование**: igbinary и redis с поддержкой сериализации igbinary в Redis.
+- **Сериализация**: igbinary на PHP 8.4 и PHP 8.5. Rapira не поставляет расширение `redis`.
+- **Криптография**: sodium.
 - **Разделяемая память и System V IPC**: shmop, sysvmsg, sysvsem, sysvshm.
 - **Даты, метаданные изображений и переводы**: calendar, exif, gettext.
 - **Интерфейс к внешним функциям**: ffi.
@@ -308,14 +362,14 @@ mode = "classic"
 
 Для других расширений, например `pdo_mysql`, APCu или Imagick, соберите `libphp` с нужными параметрами. Затем скомпилируйте Rapira с этой библиотекой. См. [Сборка из исходников](/ru/docs/intro/build-from-source).
 
-Каждый артефакт использует последнюю доступную патч-версию своей ветки PHP 8.4 или PHP 8.5. В архиве точная версия записана в `share/php/PHP_VERSION.txt`. На работающем сервере её сообщают `PHP_VERSION` и `phpinfo()`. Если задан `[observability.metrics]`, её также сообщает метка `php_version` метрики `rapira_build_info`. См. [Метрики и проверки работоспособности](/ru/docs/observability). `rapira --version` показывает только версию Rapira.
+Каждый артефакт использует патч-релиз из своей ветки PHP 8.4, PHP 8.5 или PHP 8.6. В архиве точная версия записана в `share/php/PHP_VERSION.txt`. На работающем сервере её сообщают `PHP_VERSION` и `phpinfo()`. Если задан `[observability.metrics]`, её также сообщает метка `php_version` метрики `rapira_build_info`. См. [Метрики и проверки работоспособности](/ru/docs/observability). `rapira --version` показывает только версию Rapira.
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Почему <code>PHP_SAPI</code> возвращает <code>fastcgi</code> на PHP 8.4?</summary>
 <div class="faq-answer">
 
-На PHP 8.4 OPcache запускается только для фиксированного списка имён SAPI. Rapira регистрирует SAPI под именем `fastcgi`, чтобы включить OPcache. В PHP 8.5 этот список убрали, поэтому `PHP_SAPI` и `php_sapi_name()` возвращают `rapira`. Строка *Server API* в `phpinfo()` показывает `Rapira` для обеих версий. Код, который проверяет `PHP_SAPI`, должен принимать оба значения.
+На PHP 8.4 OPcache запускается только для фиксированного списка имён SAPI. Rapira регистрирует SAPI под именем `fastcgi`, чтобы включить OPcache. В PHP 8.5 и PHP 8.6 этот список убрали, поэтому `PHP_SAPI` и `php_sapi_name()` возвращают `rapira`. Строка *Server API* в `phpinfo()` показывает `Rapira` для всех версий. Код, который проверяет `PHP_SAPI`, должен принимать оба значения.
 
 </div>
 </details>
@@ -338,14 +392,16 @@ zend_extension=/usr/lib/rapira/opcache.so
 ;zend_extension=/opt/rapira/lib/rapira/opcache.so
 ```
 
-На PHP 8.5 OPcache входит в `libphp`. Эта строка не нужна.
+На PHP 8.5 и PHP 8.6 OPcache входит в `libphp`. Эта строка не нужна.
+
+Упакованный исполняемый файл игнорирует файлы `php.ini` на хосте и `PHP_INI_SCAN_DIR`, если не задано непустое значение `PHPRC`. Передайте `--php-ini` в `rapira pack`, чтобы встроить `php.ini` приложения. См. [Упаковка приложения](/ru/docs/packing#php-ini-opcache).
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Где PHP сам ищет <code>php.ini</code>?</summary>
 <div class="faq-answer">
 
-Сначала PHP проверяет `PHPRC`. Затем он проверяет путь по умолчанию, заданный при сборке PHP. Обычно этого пути нет в целевой системе. Rapira не читает `php.ini` из текущего каталога.
+Сначала PHP проверяет `PHPRC`. Затем он проверяет путь по умолчанию, заданный при сборке PHP. В [статических бинарниках для Linux](#static-linux) этим путём по умолчанию являются `/etc/rapira/php` и `/etc/rapira/php/conf.d`. В динамических сборках пути сборки обычно нет в целевой системе. Rapira не читает `php.ini` из текущего каталога.
 
 </div>
 </details>
@@ -353,7 +409,7 @@ zend_extension=/usr/lib/rapira/opcache.so
 <summary>Почему файл называется <code>php.ini</code>, а не <code>php-rapira.ini</code>?</summary>
 <div class="faq-answer">
 
-PHP сначала ищет `php-<sapi-name>.ini`, а затем `php.ini`. Имя SAPI равно `fastcgi` на 8.4 и `rapira` на 8.5. Обычный `php.ini` подходит для обеих версий.
+PHP сначала ищет `php-<sapi-name>.ini`, а затем `php.ini`. Имя SAPI равно `fastcgi` на 8.4 и `rapira` на 8.5 и 8.6. Обычный `php.ini` подходит для обеих версий.
 
 </div>
 </details>

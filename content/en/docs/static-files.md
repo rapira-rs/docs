@@ -1,6 +1,6 @@
 ---
 title: Static files
-description: "Serving files before a request reaches PHP, including the [http.static] keys, middleware rules, and per-worker file cache."
+description: "Serving files before a request reaches PHP, including the [http.static] keys, middleware rules, and shared in-memory file cache."
 ---
 
 The static file middleware serves files from a directory before a request reaches PHP. It answers a request that resolves to a file under its root. It sends every other request to PHP without changes.
@@ -18,7 +18,7 @@ root = "public"     # Required. Relative paths use this file's directory.
 forbid = [".php"]   # Optional. This list replaces the default.
 ```
 
-`middleware` holds the middleware chain in list order. `static` is currently the only name it accepts.
+`middleware` holds the middleware chain in list order. Built-in names are `"static"` and `"compress"`.
 
 `root` names the directory that contains the files to serve. It has no default, so the table must set it. A relative path uses the configuration file directory as its base, as `http.pool.entrypoint` does.
 
@@ -33,7 +33,7 @@ See [Configuration](/docs/configuration) for the other configuration file keys.
 
 ## Initialization validation
 
-The server checks the root before it accepts requests. The root must exist and be a directory. The server account must have search permission for it. A failed check prevents initialization and reports the path.
+The server checks the root before it accepts requests. The root must exist and be a directory. The server account must have search permission for it. For a `/app` root inside an active in-memory VFS, Rapira validates the VFS directory directly. A failed check prevents initialization and reports the path.
 
 The two configuration parts must occur together. A `"static"` middleware entry requires the `[http.static]` table, and the table requires the entry. Rapira also rejects duplicate and unknown middleware names.
 
@@ -61,6 +61,7 @@ The middleware applies these path rules:
 - A path with a percent-encoding that does not decode to UTF-8 goes to PHP. For example, `/%FF.css` goes to PHP.
 - A directory URL goes to PHP. The middleware does not serve an index file.
 - A missing file, a permission error, or an invalid file name goes to PHP. An invalid file name is too long or contains a NUL byte.
+- A symbolic link whose canonical target escapes the configured root, passes through a dot-prefixed segment, or matches a `forbid` suffix goes to PHP. This rule applies on both host disk and the `/app` VFS.
 - Any other read failure returns `500`. PHP does not receive the request, and Rapira logs the failure on the `http` target.
 
 A request that goes to PHP arrives without changes. See [HTTP requests and responses](/docs/http) for what PHP reads from it.
@@ -94,19 +95,21 @@ The middleware does not set `Cache-Control`. Set this field in a reverse proxy w
 
 ## The file cache
 
-Each worker process keeps the files that it serves in memory. You cannot configure the cache. It uses these fixed values:
+The server keeps one shared in-memory file cache across all HTTP I/O shards. You cannot configure the cache. It uses these fixed values:
 
 - A cache entry is valid for one second.
 - The cache does not store a file larger than 256 KiB. Such a file streams from disk on each request.
-- Each worker stores at most 16 MiB. Thus, the cache can use 16 MiB of memory for each process in `http.pool.processes`.
+- The shared cache stores at most 16 MiB in total.
 
-After one second, the next request for a file runs `stat` on it. The worker keeps the entry when the device number, the inode number, the modification time, and the length are the same. Otherwise, it reads the file again. Rapira stops serving a deleted file after at most one second.
+After one second, the next request for a file runs `stat` on it. Rapira keeps the entry when the device number, the inode number, the modification time, and the length are the same. Otherwise, it reads the file again. Rapira stops serving a deleted file after at most one second.
 
 A full cache continues to serve its entries. It removes expired entries first. If the cache is still full, it does not store the new file.
 
-A new worker process starts with an empty cache. Thus, a worker replacement or a Rapira restart clears the cache. A reload keeps the cache, because the worker process stays.
+Restarting Rapira clears the cache. A reload keeps the cache, because the server process stays.
 
-The root must use local storage. The middleware runs `stat` and `open` on the thread that serves requests. A slow file system delays other connections in that worker.
+The root must use local storage. The middleware runs `stat` and `open` on the I/O shard thread that serves the connection. A slow file system delays other connections on that shard.
+
+When `http.static.root` points under `/app` in a packed binary running with the in-memory VFS, the middleware bypasses the disk file cache and serves immutable VFS bytes directly from memory. The 1-second TTL, 256 KiB per-file cap, 16 MiB total cap, and local-storage rule apply only to host disk roots. See [Packing an application](/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">

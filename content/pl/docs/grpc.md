@@ -1,11 +1,11 @@
 ---
 title: gRPC
-description: "Obsługuj unarne wywołania gRPC, gRPC-Web i Connect dyspozytorem PHP i wywołuj je za pomocą grpcurl lub curl."
+description: "Obsługuj unarne oraz strumieniowe z serwera wywołania gRPC, gRPC-Web i Connect dyspozytorem PHP i wywołuj je za pomocą grpcurl lub curl."
 ---
 
-Rapira obsługuje unarne wywołania RPC w PHP. Jeden nasłuch akceptuje wywołania gRPC, gRPC-Web i Connect przez HTTP/1.1 lub nieszyfrowany HTTP/2, na gniazdach TCP lub Unix. Wywołanie unarne ma jeden komunikat żądania i jeden komunikat odpowiedzi.
+Rapira obsługuje unarne oraz strumieniowe z serwera wywołania RPC w PHP. Jeden nasłuch akceptuje wywołania gRPC, gRPC-Web i Connect przez HTTP/1.1 lub nieszyfrowany HTTP/2, na gniazdach TCP lub Unix. Wywołanie unarne ma jeden komunikat żądania i jeden komunikat odpowiedzi. Wywołanie strumieniowe z serwera ma jeden komunikat żądania oraz zero lub więcej komunikatów odpowiedzi.
 
-Pula gRPC używa trybu Dispatcher. Rapira obsługuje transport i przekazuje do PHP binarne komunikaty protobuf. Każdy worker PHP obsługuje jedno wywołanie naraz. Metody strumieniowe nie są obsługiwane. Nasłuch nie obsługuje TLS.
+Pula gRPC używa trybu Dispatcher. Rapira obsługuje transport i przekazuje do PHP binarne komunikaty protobuf. Każdy worker PHP obsługuje jedno wywołanie naraz. Metody strumieniowe od klienta oraz dwukierunkowe metody strumieniowe nie są obsługiwane. Nasłuch nie obsługuje TLS.
 
 ## Uruchomienie usługi echo
 
@@ -78,7 +78,7 @@ try {
 
         try {
             $metadata = $call->getResponseMetadata();
-            $metadata->addHeader('x-worker', (string) getmypid());
+            $metadata->addHeader('x-server', 'rapira');
             $metadata->addTrailer('x-result', 'echoed');
             $call->respond($call->getMessage());
         } catch (WorkDiscardedException) {
@@ -105,10 +105,10 @@ reflection = true
 [grpc.pool]
 entrypoint = "grpc.php"
 mode = "dispatcher"
-processes = 2
+workers = 2
 ```
 
-`descriptor_set` używa katalogu pliku konfiguracyjnego jako podstawy. Konfiguracja obsługująca tylko gRPC nie wymaga sekcji `[http]`.
+Względna ścieżka `descriptor_set` używa katalogu pliku konfiguracyjnego jako podstawy. Klucz przyjmuje też adres URL: zobacz [Wczytywanie zestawu deskryptorów z adresu URL](#descriptor-set-url). Konfiguracja obsługująca tylko gRPC nie wymaga sekcji `[http]`.
 
 Uruchom serwer z `app/`:
 
@@ -196,6 +196,75 @@ Uruchom ponownie przykładowy serwer. To samo wywołanie klienta zwraca teraz `{
 
 [Przewodnik po wygenerowanym kodzie PHP](https://protobuf.dev/reference/php/php-generated/) opisuje metody dostępu do pól i serializację. To API serwera nie wymaga rozszerzenia gRPC dla PHP.
 
+## Wywołania strumieniowe z serwera {#server-streaming}
+
+Rapira obsługuje wywołania RPC strumieniowe z serwera przez gRPC, binarny gRPC-Web oraz strumieniowy Connect. Unarne żądanie Connect do metody strumieniowej z serwera zwraca `UNIMPLEMENTED` ze statusem HTTP 501.
+
+Dodaj metodę strumieniową z serwera do pliku `proto/echo.proto`:
+
+```protobuf
+service Echo {
+  rpc Echo(EchoMessage) returns (EchoMessage);
+  rpc Watch(EchoMessage) returns (stream EchoMessage);
+}
+```
+
+Przebuduj zestaw deskryptorów:
+
+```sh
+buf build proto --as-file-descriptor-set -o api.binpb
+```
+
+W dyspozytorze PHP sprawdź, czy `receive()` zwróciło `UnaryCall`, czy `ServerStreamingCall`. Przekaż obiekt `\Generator` zwracający za pomocą `yield` binarne ciągi protobuf do `ServerStreamingCall::respond()`:
+
+```php
+<?php
+
+use Rapira\Exception\ClosedException;
+use Rapira\Exception\WorkDiscardedException;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
+
+$dispatcher = Rapira\get_dispatcher();
+
+try {
+    while (true) {
+        $call = $dispatcher->receive();
+
+        try {
+            if ($call instanceof ServerStreamingCall) {
+                $call->getResponseMetadata()->addHeader('x-stream', '1');
+                $call->respond((static function (string $request): \Generator {
+                    for ($i = 0; $i < 3; $i++) {
+                        yield $request;
+                    }
+                })($call->getMessage()));
+            } elseif ($call instanceof UnaryCall) {
+                $call->respond($call->getMessage());
+            }
+        } catch (WorkDiscardedException) {
+            continue;
+        }
+    }
+} catch (ClosedException) {
+    return;
+}
+```
+
+Wywołaj metodę strumieniową poleceniem `grpcurl`:
+
+```sh
+grpcurl -plaintext -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Watch
+```
+
+Dla wywołań strumieniowych z serwera obowiązują następujące zasady:
+
+- Rapira stosuje kontrolę przepływu (backpressure) między kolejnymi `yield`, dzięki czemu worker nie buforuje w pamięci nieograniczonego strumienia.
+- Pierwsze `yield` wysyła nagłówki odpowiedzi i ustala nagłówki końcowe dla pomyślnego strumienia `OK`. Wywołanie `addHeader()` lub `addBinaryHeader()` po pierwszym `yield` rzuca `Rapira\Grpc\Exception\HeadersAlreadyCommittedError`.
+- Wywołanie `fail()` wysyła wszystkie nagłówki końcowe, w tym dodane po pierwszym `yield`. Strumień, który kończy się bez żadnego `yield`, wysyła swoje nagłówki i wszystkie nagłówki końcowe.
+- Jeśli klient anuluje wywołanie, zamknie połączenie lub przekroczy termin zakończenia, Rapira rzuca `WorkDiscardedException` w miejscu `yield`.
+- Jeśli generator rzuci inny obiekt typu throwable, opuszcza on `respond()`, a wywołanie pozostaje niezakończone, dzięki czemu handler może wywołać `fail()`. Ponowne wywołanie `respond()` wewnątrz działającego generatora rzuca `Rapira\Exception\AlreadyFinalizedError`.
+
 ## Kontrakt dyspozytora
 
 `Rapira\get_dispatcher()` zwraca `Rapira\Grpc\GrpcDispatcher` w workerze gRPC. Zainicjalizuj autoloader i współdzielone usługi aplikacji przed pętlą.
@@ -204,12 +273,12 @@ Uruchom ponownie przykładowy serwer. To samo wywołanie klienta zwraca teraz `{
 | --- | --- |
 | `name()` | Zwraca `"grpc"`. |
 | `getInfo(): GrpcDispatcherInfo` | Zwraca migawkę liczników tego workera. `pendingCount()` liczy oczekujące wywołania. `activeCount()` wynosi `0` lub `1`. |
-| `receive(int $timeout = -1)` | Zwraca następny `UnaryCall`. Limit oczekiwania jest podany w mikrosekundach. `-1` oznacza oczekiwanie bez limitu. Przekroczenie limitu rzuca `Rapira\Exception\TimeoutException`. |
-| `tryReceive()` | Zwraca `UnaryCall` lub `null`, gdy żadne wywołanie nie czeka. Nie czeka. |
-| `getServices()` | Zwraca listę obsługiwanych usług oraz ich metod, typów wejściowych, typów wyjściowych i rodzajów metod. Metody strumieniowe są na liście. Dostępne przed pierwszym wywołaniem. |
+| `receive(int $timeout = -1)` | Zwraca następny `UnaryCall` lub `ServerStreamingCall`. Limit oczekiwania jest podany w mikrosekundach. `-1` oznacza oczekiwanie bez limitu. Przekroczenie limitu rzuca `Rapira\Exception\TimeoutException`. |
+| `tryReceive()` | Zwraca `UnaryCall`, `ServerStreamingCall` lub `null`, gdy żadne wywołanie nie czeka. Nie czeka. |
+| `getServices()` | Zwraca listę obsługiwanych usług oraz ich metod, typów wejściowych, typów wyjściowych i wartości `MethodKind` (`Unary`, `ServerStreaming`, `ClientStreaming`, `BidiStreaming`). Dostępne przed pierwszym wywołaniem. |
 | `$call->getContext()` | Zwraca metodę, metadane, adres klienta, protokół, czas odebrania i termin zakończenia. |
 | `$call->getMessage()` | Zwraca komunikat żądania jako binarny protobuf w ciągu znaków PHP. |
-| `$call->respond(string $message)` | Kończy wywołanie jedną zserializowaną odpowiedzią protobuf. |
+| `$call->respond(...)` | Kończy `UnaryCall` jednym zserializowanym ciągiem protobuf albo obsługuje `\Generator` w `ServerStreamingCall`. |
 | `$call->fail(Status $status)` | Kończy wywołanie statusem błędu gRPC. |
 | `$call->isCancelled()` | Informuje o anulowaniu przez klienta, zamknięciu połączenia lub przekroczeniu terminu zakończenia. |
 | `$call->isFinalized()` | Informuje, czy wywołanie zostało zakończone. |
@@ -218,7 +287,7 @@ Zakończ bieżące wywołanie przed odebraniem następnego. Gdy wywołanie jest 
 
 Wywołanie, którego PHP nie zakończy, zostaje utracone. Klient otrzymuje wtedy `INTERNAL` z komunikatem `internal error`. Nieprzechwycony wyjątek także powoduje utratę wywołania, a klient nie widzi jego komunikatu.
 
-Użyj `$call->getContext()->method` do wyboru handlera, gdy schemat definiuje kilka metod. `$call->getContext()->protocol` ma wartość `Grpc`, `GrpcWeb` lub `Connect`. Usuń stan aplikacji związany z wywołaniem przed następną iteracją. Dyspozytor nie wypełnia zmiennych superglobalnych HTTP.
+Użyj `$call->getContext()->method` do wyboru handlera, gdy schemat definiuje kilka metod. `$call->getContext()->protocol` ma wartość `Grpc`, `GrpcWeb` lub `Connect` (`Protocol::Rest` jest zadeklarowany jako przypadek zarezerwowany i nigdy nie występuje w domyślnych kompilacjach). Usuń stan aplikacji związany z wywołaniem przed następną iteracją. Dyspozytor nie wypełnia zmiennych superglobalnych HTTP.
 
 ## Zwracanie błędów i szczegółów
 
@@ -237,9 +306,9 @@ Opcjonalny trzeci argument `Status` to lista obiektów `Rapira\Grpc\ErrorDetail`
 
 Rapira nie przechwytuje `Rapira\Grpc\Exception\GrpcException`. Przechwyć go i przekaż jego właściwość `$status` do `fail()`.
 
-Klient otrzymuje `UNAVAILABLE`, gdy Rapira odrzuci wywołanie, zanim PHP je otrzyma. Dzieje się tak, gdy kolejka workerów pozostaje pełna przez 30 sekund, gdy pula się zatrzymuje lub gdy start PHP w workerze się nie powiódł. Interceptor także może odrzucić wywołanie, zanim PHP je otrzyma. Interceptor ustawia status, na przykład `UNAUTHENTICATED`. Zobacz [Interceptory](#interceptors).
+Klient otrzymuje `UNAVAILABLE`, gdy Rapira odrzuci wywołanie, zanim PHP je otrzyma. Dzieje się tak, gdy kolejka puli pozostaje pełna przez 30 sekund, gdy pula się zatrzymuje lub gdy żaden worker w puli nie jest gotowy podczas opóźnienia po nieudanym rozruchu. Interceptor także może odrzucić wywołanie, zanim PHP je otrzyma. Interceptor ustawia status, na przykład `UNAUTHENTICATED`. Zobacz [Interceptory](#interceptors).
 
-## Metadane
+## Metadane {#metadata}
 
 Odczytuj metadane żądania z `$call->getContext()->metadata`. `values($name)` zwraca wszystkie wartości dla nazwy w kolejności nadejścia, bez rozróżniania wielkości liter w nazwie. Tablica `entries`, dostępna tylko do odczytu, przechowuje nazwy małymi literami.
 
@@ -261,11 +330,14 @@ Rapira zamienia nazwy metadanych odpowiedzi na małe litery. Następnie nazwa mo
 
 `headers()` i `trailers()` zwracają migawki. Dla Connect każdy nagłówek końcowy jest nagłówkiem z prefiksem `trailer-`. Przekaż metadane żądania opcją grpcurl `-H 'x-request-id: demo-1'`.
 
+> [!NOTE]
+> `$call->getResponseMetadata()` zwraca sam obiekt wywołania (`UnaryCall` lub `ServerStreamingCall`). Zwolnij każdą zmienną przechowującą tę referencję po zakończeniu wywołania; w przeciwnym razie wywołanie pozostanie w pamięci między iteracjami. Zobacz [Wydania](/pl/docs/releases/#v0-10-0-breaking-changes), jeśli aktualizujesz z v0.9.
+
 ## Interceptory {#interceptors}
 
 Interceptor sprawdza wywołanie, zanim PHP je otrzyma. Wymień interceptory w `grpc.interceptors` w kolejności łańcucha. Każdy interceptor ma własną tabelę. Rapira ma jeden interceptor: `auth`.
 
-### Uwierzytelnianie {#uwierzytelnianie}
+### Uwierzytelnianie {#authentication}
 
 `auth` przyjmuje wywołanie tylko wtedy, gdy wywołanie zawiera skonfigurowany token bearer. Zapisz tokeny w pliku, po jednym tokenie w wierszu:
 
@@ -303,7 +375,7 @@ Wywołanie bez prawidłowego tokena otrzymuje `UNAUTHENTICATED`. Unarne wywołan
 - Wywołanie nieznanej metody bez tokena otrzymuje `UNAUTHENTICATED`, a nie `UNIMPLEMENTED`.
 - PHP nadal otrzymuje wartość `authorization` wywołania, które przeszło kontrolę.
 
-Proces nadrzędny wczytuje plik tokenów przy starcie. Plik, którego Rapira nie może odczytać, plik bez tokenów i nieprawidłowy token zatrzymują start. Uruchom ponownie Rapirę, aby wczytać zmieniony plik tokenów. Przeładowanie zachowuje stare tokeny.
+Rapira wczytuje plik tokenów przy starcie i porównuje skróty SHA-256 tokenów w czasie stałym. Plik, którego Rapira nie może odczytać, plik bez tokenów i nieprawidłowy token zatrzymują start. Uruchom ponownie Rapirę, aby wczytać zmieniony plik tokenów. Przeładowanie zachowuje stare tokeny.
 
 ## Terminy zakończenia i anulowanie
 
@@ -319,15 +391,36 @@ grpcurl -plaintext -max-time 2 -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.
 
 Po przekroczeniu terminu klient otrzymuje `DEADLINE_EXCEEDED`, a `isCancelled()` zwraca `true`. Rapira nie może zatrzymać kodu PHP, więc PHP kontynuuje wywołanie. Sprawdzaj `isCancelled()` podczas długich operacji. Przechwytuj `WorkDiscardedException` przy wywoływaniu metod odpowiedzi, ponieważ anulowanie może nastąpić po sprawdzeniu.
 
-Limit `receive()` określa, jak długo PHP czeka na nową pracę. Jest niezależny od terminu zakończenia wywołania. `grpc.pool.request_terminate_timeout_secs` nadzoruje czas działania procesu. Zastępuje workera, gdy wywołanie trwa dłużej niż limit.
+Limit `receive()` określa, jak długo PHP czeka na nową pracę. Jest niezależny od terminu zakończenia wywołania. `grpc.pool.request_terminate_timeout_secs` ustawia limit watchdoga czasu rzeczywistego, który przerywa PHP, gdy wywołanie przekroczy ten limit.
+
+## Wczytywanie zestawu deskryptorów z adresu URL {#descriptor-set-url}
+
+`descriptor_set` to ścieżka lub adres URL. Wartość, która zaczyna się od `http://` lub `https://`, jest adresem URL, tak jak w przypadku [wejścia obrazu Buf](https://buf.build/docs/reference/inputs/#image-formats). Każda inna wartość jest ścieżką.
+
+```toml
+[grpc]
+descriptor_set = "https://schemas.example.com/billing/v42/api.binpb"
+```
+
+Rapira pobiera zestaw za pomocą żądania GET przy starcie, przed startem workerów. Nieudane pobranie zatrzymuje start z kodem wyjścia 1. Rapira nie ponawia pobrania i nie przechowuje lokalnej kopii zestawu.
+
+- Treść odpowiedzi musi być binarnym zestawem. Rapira nie dekoduje skompresowanego zestawu ani zestawu w formacie JSON.
+- Pobieranie podąża za najwyżej 10 przekierowaniami. Podąża też za przekierowaniem z adresu URL `https://` na adres URL `http://`. Status odpowiedzi 400 lub wyższy zatrzymuje start.
+- HTTPS używa systemowego magazynu certyfikatów. Na Linuksie ustaw `SSL_CERT_FILE` lub `SSL_CERT_DIR`, aby zastąpić ten magazyn, na przykład dla prywatnego urzędu certyfikacji. Na macOS magazynem jest pęk kluczy, a te dwie zmienne nie mają wpływu.
+- Rapira wysyła część userinfo adresu URL (`https://user:password@host/api.binpb`) jako poświadczenia HTTP Basic. Pobieranie nie ma innego ustawienia uwierzytelniania. Wpisy logu pokazują adres URL bez części userinfo i bez zapytania.
+- Pobieranie używa proxy, które wskazuje `ALL_PROXY`, `HTTPS_PROXY` lub `HTTP_PROXY`. `NO_PROXY` zawiera listę hostów, które nie wymagają proxy.
+- Połączenie, nagłówek odpowiedzi i treść mają osobne limity czasu, każdy po 30 sekund. Maksymalny rozmiar zestawu to 64 MiB.
+
+> [!WARNING]
+> Rapira nie sprawdza zawartości zestawu za pomocą sumy kontrolnej ani podpisu. Użyj adresu URL `https://` hosta, któremu ufasz. Upewnij się, że host nie przekierowuje na adres URL `http://`: przy `http://` każdy host na ścieżce sieciowej może zmienić zestaw. Nie zastępuj zestawu pod adresem URL: umieść wersję w ścieżce adresu URL i użyj nowego adresu URL dla każdej zmiany zestawu. Wtedy każda instancja wczyta ten sam zestaw.
 
 ## Usługi i refleksja
 
-Proces nadrzędny wczytuje zestaw deskryptorów przed forkowaniem workerów. Nieprawidłowy zestaw, brak importowanych plików lub nieznana usługa wskazana w konfiguracji uniemożliwiają uruchomienie. Uruchom ponownie Rapirę po zmianie zestawu deskryptorów. Przeładowanie zachowuje wczytany zestaw.
+Rapira wczytuje zestaw deskryptorów przy starcie przed startem workerów. Nieprawidłowy zestaw, nieudane pobranie, brak importowanych plików lub nieznana usługa wskazana w konfiguracji uniemożliwiają uruchomienie. Uruchom ponownie Rapirę po zmianie zestawu deskryptorów. Przeładowanie zachowuje wczytany zestaw.
 
 Domyślnie pula obsługuje usługi z plików, których nie importuje żaden inny plik zestawu. Plik importowany przez inny plik jest zależnością, na przykład `google/longrunning/operations.proto`. Jego usługi nie są obsługiwane. Ustaw `grpc.services`, aby wskazać obsługiwane usługi, na przykład `["billing.v1.InvoiceService"]`. Użyj tego klucza, gdy kilka instancji Rapira współdzieli jeden zestaw, lub aby obsłużyć usługę z importowanego pliku.
 
-Metoda strumieniowa, metoda usługi, której pula nie obsługuje, oraz nieznana metoda zwracają `UNIMPLEMENTED`. Przy starcie Rapira zapisuje ostrzeżenie dla każdej metody strumieniowej obsługiwanej usługi.
+Metoda strumieniowa od klienta lub dwukierunkowa metoda strumieniowa, metoda usługi, której pula nie obsługuje, oraz nieznana metoda zwracają `UNIMPLEMENTED`. Przy starcie Rapira zapisuje ostrzeżenie dla każdej metody strumieniowej od klienta lub dwukierunkowej metody strumieniowej obsługiwanej usługi.
 
 Refleksja jest domyślnie wyłączona. Przy `reflection = true` Rapira obsługuje `grpc.reflection.v1` i `grpc.reflection.v1alpha`. `ListServices` zwraca obsługiwane usługi. Każdy plik i symbol zestawu deskryptorów jest dostępny, więc każdy klient może odczytać cały zestaw.
 
@@ -339,7 +432,7 @@ grpcurl -plaintext -import-path proto -proto echo.proto -d '{"text":"hello"}' 12
 
 ## Kontrole stanu
 
-Rapira obsługuje [protokół kontroli stanu gRPC](https://github.com/grpc/grpc/blob/master/doc/health-checking.md) (`grpc.health.v1.Health`) w każdym workerze. `Check` i `Watch` zgłaszają `SERVING` dla pustej nazwy `""` i dla każdej obsługiwanej usługi. Podczas zatrzymywania zgłaszają `NOT_SERVING`.
+Rapira obsługuje [protokół kontroli stanu gRPC](https://github.com/grpc/grpc/blob/master/doc/health-checking.md) (`grpc.health.v1.Health`) na nasłuchu gRPC. `Check` i `Watch` zgłaszają `SERVING` dla pustej nazwy `""` i dla każdej obsługiwanej usługi. Podczas zatrzymywania zgłaszają `NOT_SERVING`.
 
 Usługa health nie sprawdza PHP. Worker, w którym start PHP się nie powiódł, zgłasza `SERVING`, a jego wywołania otrzymują `UNAVAILABLE`. `grpc.services` nie może wskazywać usług health ani refleksji, ponieważ Rapira obsługuje je sama.
 
@@ -362,16 +455,11 @@ curl -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:50051/grpc.hea
 - `$call->getContext()->tls` ma zawsze wartość `null`. Umieść proxy TLS przed nasłuchem, gdy klienci potrzebują TLS. Dla natywnego gRPC proxy musi używać HTTP/2 do połączenia z Rapirą.
 - Rapira wysyła keepalive PING HTTP/2 do połączenia, które pozostaje bezczynne przez `grpc.keepalive_interval_secs`. Zamyka połączenie, gdy PING nie otrzyma odpowiedzi w ciągu `grpc.keepalive_timeout_secs`. Oba klucze mają domyślnie wartość 10 sekund. HTTP/1.1 nie ma PING, więc te klucze nie dotyczą klientów gRPC-Web ani Connect na HTTP/1.1.
 
-> [!WARNING]
-> **Jedno połączenie używa jednego workera**
->
-> Jeden proces workera obsługuje każde połączenie. Klient gRPC zwykle wysyła wszystkie wywołania kanału jednym połączeniem HTTP/2. Taki klient otrzymuje przepustowość jednego workera, niezależnie od rozmiaru puli. Aby użyć więcej workerów, otwórz kilka połączeń lub użyj load balancera L7, który rozdziela wywołania.
-
 ## Wspólne uruchomienie HTTP i gRPC
 
-Jedna konfiguracja może zawierać `[http]` i `[grpc]`. Każda wtyczka ma własny nasłuch, skrypt wejściowy PHP i pulę workerów. Proces nadrzędny nadzoruje obie pule. Pula gRPC obsługuje te same ustawienia liczby workerów i wymiany workerów co pula HTTP, z `mode = "dispatcher"`.
+Jedna konfiguracja może zawierać `[http]` i `[grpc]` dla PHP ZTS. Każda wtyczka ma własny nasłuch, skrypt wejściowy PHP, kolejkę i pulę workerów w jednym procesie serwera. Pula gRPC przyjmuje ustawienia liczby workerów, ponownego uruchamiania aplikacji, środowiska, zegara wykonania i watchdoga z puli HTTP, z `mode = "dispatcher"`.
 
-Wszystkie ustawienia gRPC opisuje [Konfiguracja](./configuration#grpc), a nadzór nad pulami opisuje [Model procesów](./process-model).
+Wszystkie ustawienia gRPC opisuje [Konfiguracja](./configuration#grpc), a zarządzanie pulami opisuje [Model procesów](./process-model).
 
 ## Windows
 
@@ -379,8 +467,6 @@ Wszystkie ustawienia gRPC opisuje [Konfiguracja](./configuration#grpc), a nadzó
 
 - `grpc.listen` akceptuje tylko adres TCP.
 - `grpc.interceptors` i tabela `[grpc.auth]` nie są dostępne.
-- Pula gRPC to statyczna pula wątków interpretera PHP w jednym procesie. `grpc.pool.processes` ustawia liczbę wątków.
-- `getmypid()` zwraca ten sam identyfikator procesu w każdym interpreterze.
 - Błąd startu PHP w dowolnej puli zatrzymuje serwer z kodem wyjścia 70.
 
 <section class="faq-section">

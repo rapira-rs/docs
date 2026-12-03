@@ -21,7 +21,7 @@ paragraphs = [
   ready = true
   [[http_section.tags]]
   label = "HTTP/2"
-  ready = true
+  ready = false
   [[http_section.tags]]
   label = "HTTP/3"
   ready = false
@@ -39,7 +39,7 @@ paragraphs = [
   ready = false
   [[http_section.tags]]
   label = "Trailers"
-  ready = true
+  ready = false
 
 [interop_section]
 title = "Rust вызывает PHP напрямую"

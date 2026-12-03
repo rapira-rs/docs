@@ -1,13 +1,11 @@
-{{- $masterTitle := .Get "master_title" | default "master process · single thread" -}}
-{{- $masterSub := .Get "master_sub" | default "binds · initializes PHP · supervises" -}}
-{{- $socket := .Get "socket" | default "listen socket" -}}
-{{- $workerTitle := .Get "worker_title" | default "worker" -}}
-{{- $workerSub := .Get "worker_sub" | default "PHP + async runtime" -}}
-{{- $bind := .Get "bind" | default "bind" -}}
-{{- $fork := .Get "fork" | default "fork" -}}
-{{- $accept := .Get "accept" | default "accept" -}}
+{{- $serverTitle := .Get "server_title" | default "server process" -}}
+{{- $serverSub := .Get "server_sub" | default "main thread · signals · MINIT" -}}
+{{- $ioLabel := .Get "io_label" | default "HTTP I/O shards (1..=16) / gRPC I/O runtime" -}}
+{{- $queueLabel := .Get "queue_label" | default "pool queue" -}}
+{{- $workerLabel := .Get "worker_label" | default "PHP worker thread" -}}
+{{- $pullLabel := .Get "pull_label" | default "pull" -}}
 <figure class="diagram-frame">
-  <svg class="rapira-diagram" viewBox="0 0 720 330" role="img" aria-label="{{ $masterTitle }}">
+  <svg class="rapira-diagram" viewBox="0 0 720 344" role="img" aria-label="{{ $serverTitle }}">
     <defs>
       <marker id="diag-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
         <path d="M1 1.5L8.5 5L1 8.5Z" fill="var(--accent)"/>
@@ -17,61 +15,48 @@
       </marker>
     </defs>
 
-    <!-- Master process -->
-    <rect x="190" y="16" width="340" height="62" rx="2" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
-    <text x="360" y="42" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $masterTitle }}</text>
-    <text x="360" y="63" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $masterSub }}</text>
+    <!-- Server process -->
+    <rect x="150" y="14" width="420" height="58" rx="2" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="360" y="39" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $serverTitle }}</text>
+    <text x="360" y="59" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $serverSub }}</text>
 
-    <!-- Fork paths from master to all 3 workers (routed cleanly outside socket) -->
-    <path d="M190 47 L96 47 L96 240" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
-    <path d="M530 47 L624 47 L624 240" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
-    <path d="M250 78 L250 198 L334 198 L334 240" fill="none" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
+    <!-- Server to I/O -->
+    <line x1="360" y1="72" x2="360" y2="100" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
 
-    <!-- Bind path from master to listen socket -->
-    <line x1="360" y1="78" x2="360" y2="128" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
+    <!-- I/O layer -->
+    <rect x="70" y="104" width="580" height="44" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="360" y="131" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="500">{{ $ioLabel }}</text>
 
-    <!-- Listen socket -->
-    <rect x="275" y="132" width="170" height="36" rx="18" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
-    <text x="360" y="155" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="500">{{ $socket }}</text>
+    <!-- I/O to pool queue -->
+    <line x1="360" y1="148" x2="360" y2="176" stroke="var(--accent)" stroke-width="1.5" marker-end="url(#diag-arrow)"/>
 
-    <!-- Accept paths from listen socket to all 3 workers -->
-    <path d="M300 168 L156 240" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
-    <line x1="360" y1="168" x2="360" y2="240" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
-    <path d="M420 168 L564 240" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
+    <!-- Pool queue -->
+    <rect x="245" y="180" width="230" height="36" rx="18" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="360" y="203" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="500">{{ $queueLabel }}</text>
 
-    <!-- Edge labels with clean background halos so strokes never cut through text -->
-    <rect x="341" y="94" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="360" y="107" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $bind }}</text>
+    <!-- Pull paths from pool queue to 3 worker threads -->
+    <path d="M300 216 L124 270" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
+    <line x1="360" y1="216" x2="360" y2="270" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
+    <path d="M420 216 L596 270" fill="none" stroke="var(--text-muted)" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#diag-arrow-muted)"/>
 
-    <rect x="77" y="139" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="96" y="152" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $fork }}</text>
+    <!-- Edge labels with background halos -->
+    <rect x="170" y="233" width="84" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="212" y="246" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $pullLabel }}</text>
 
-    <rect x="231" y="139" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="250" y="152" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $fork }}</text>
+    <rect x="318" y="233" width="84" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="360" y="246" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $pullLabel }}</text>
 
-    <rect x="605" y="139" width="38" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="624" y="152" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-family="var(--font-mono)">{{ $fork }}</text>
+    <rect x="466" y="233" width="84" height="18" rx="2" fill="var(--bg-alt)"/>
+    <text x="508" y="246" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $pullLabel }}</text>
 
-    <rect x="197" y="200" width="52" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="223" y="213" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $accept }}</text>
+    <!-- Worker threads -->
+    <rect x="24" y="274" width="200" height="54" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="124" y="306" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="600">{{ $workerLabel }}</text>
 
-    <rect x="368" y="200" width="52" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="394" y="213" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $accept }}</text>
+    <rect x="260" y="274" width="200" height="54" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="360" y="306" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="600">{{ $workerLabel }}</text>
 
-    <rect x="470" y="200" width="52" height="18" rx="2" fill="var(--bg-alt)"/>
-    <text x="496" y="213" text-anchor="middle" fill="var(--text-muted)" font-size="11.5" font-family="var(--font-mono)">{{ $accept }}</text>
-
-    <!-- Workers -->
-    <rect x="28" y="246" width="184" height="64" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
-    <text x="120" y="273" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $workerTitle }}</text>
-    <text x="120" y="294" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $workerSub }}</text>
-
-    <rect x="268" y="246" width="184" height="64" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
-    <text x="360" y="273" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $workerTitle }}</text>
-    <text x="360" y="294" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $workerSub }}</text>
-
-    <rect x="508" y="246" width="184" height="64" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
-    <text x="600" y="273" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="600">{{ $workerTitle }}</text>
-    <text x="600" y="294" text-anchor="middle" fill="var(--text-muted)" font-size="12">{{ $workerSub }}</text>
+    <rect x="496" y="274" width="200" height="54" rx="2" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="596" y="306" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="600">{{ $workerLabel }}</text>
   </svg>
 </figure>

@@ -1,0 +1,353 @@
+---
+title: Releases
+description: "Release highlights, breaking changes, upgrade guides, and examples for Rapira releases."
+---
+
+This page lists important changes, migration steps, and working examples for each Rapira release. See the [GitHub Releases](https://github.com/rapira-rs/rapira/releases) page for all binaries and checksums, or open the [Download](/download/) page.
+
+## v0.10.0 {#v0-10-0}
+
+Released on 2026-12-03. View the [v0.10.0 release](https://github.com/rapira-rs/rapira/releases/tag/v0.10.0) and the [full diff from v0.9.2](https://github.com/rapira-rs/rapira/compare/v0.9.2...v0.10.0).
+
+Rapira v0.10.0 moves to a single-process ZTS worker thread runtime and adds gRPC server streaming and remote descriptor URLs. It also introduces `rapira pack` with an in-memory `/app` VFS, built-in HTTP compression middleware, PHP 8.6, static Linux binaries, and Distroless container images.
+
+### Breaking changes and how to upgrade {#v0-10-0-breaking-changes}
+
+Review every breaking change below before you upgrade from v0.9.
+
+#### 1. Update `rapira.toml` server and pool keys
+
+Rapira rejects unknown keys at startup. Apply these renames and removals to `rapira.toml`:
+
+- Rename `[supervisor]` to `[server]`.
+- Rename `process_control_timeout_secs` to `stop_timeout_secs`.
+- Rename `[http.pool].processes` and `[grpc.pool].processes` to `workers`.
+- Remove `[http.pool].max_memory_mb`, `[grpc.pool].max_memory_mb`, and `[http].io_threads`.
+- Check relative `unix:` listen paths in `[http]`, `[grpc]`, and `[observability]`. They now resolve against the directory of `rapira.toml` instead of the current working directory.
+
+Before (v0.9):
+
+```toml
+[supervisor]
+pidfile = "/run/rapira.pid"
+process_control_timeout_secs = 30
+
+[http]
+listen = "127.0.0.1:8000"
+io_threads = 2
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "worker"
+processes = 4
+max_memory_mb = 256
+```
+
+After (v0.10):
+
+```toml
+[server]
+pidfile = "/run/rapira.pid"
+stop_timeout_secs = 30
+
+[http]
+listen = "127.0.0.1:8000"
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "worker"
+workers = 4
+```
+
+See [Configuration](/docs/configuration/) for every supported key.
+
+#### 2. Switch self-hosted PHP embeds to ZTS and check OPcache versions
+
+Rapira now runs PHP workers as threads inside one server process. Release binaries, packages, and container images already ship thread-safe (ZTS) PHP.
+
+- If you build PHP from source, configure it with `--enable-zts --disable-zend-signals --enable-embed=shared`. See [Build from source](/docs/intro/build-from-source/).
+- An NTS `libphp` build still runs, but it allows only one pool and clamps `workers` to `1`.
+- Running more than one worker across all pools with OPcache enabled requires PHP **8.4.29**, **8.5.14**, **8.6.1**, or later. On older patch releases, set total workers to `1` or set `opcache.enable = 0`.
+
+See [Process model](/docs/process-model/) for how threads share the server process.
+
+#### 3. Update Dockerfiles for complete ZTS images and `redis` removal
+
+`ghcr.io/rapira-rs/rapira:php8.x` is now a complete Debian Trixie image with ZTS PHP instead of a `scratch` payload for `COPY --from`. Rapira also removed the `redis` PHP extension because it is not safe under ZTS PHP.
+
+Replace `COPY --from` image layers with `FROM ghcr.io/rapira-rs/rapira:php8.6` or `FROM ghcr.io/rapira-rs/rapira:php8.6-distroless`:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6
+WORKDIR /app
+COPY . /app
+CMD ["rapira", "serve", "/app/rapira.toml"]
+```
+
+If your application used the `redis` extension, switch to a pure-PHP client such as Predis or build a ZTS-safe extension layer. See [Docker](/docs/intro/installation/#docker) and [Distroless](/docs/intro/installation/#distroless).
+
+#### 4. Remove deleted Prometheus metrics
+
+Because workers now run as threads in one process, Rapira removed these per-process metric families from `/metrics`:
+
+- `rapira_worker_exits_total`
+- `rapira_worker_rss_bytes`
+- `rapira_worker_pss_bytes`
+
+Remove these series from Prometheus dashboards and alert rules. Monitor process memory through container or host metrics instead. See [Metrics and health checks](/docs/observability/).
+
+#### 5. Do not retain `$call->getResponseMetadata()` past call finalization
+
+In the gRPC plugin, `$call->getResponseMetadata()` now returns the call object itself (`UnaryCall` or `ServerStreamingCall`). Do not store that return value in a property or static variable across iterations.
+
+```php
+$call->getResponseMetadata()->addHeader('x-server', 'rapira');
+$call->respond($payload);
+```
+
+See [Metadata](/docs/grpc/#metadata).
+
+#### 6. Validate `Content-Length` headers in HTTP Dispatcher mode
+
+`Exchange::writeHead()` now throws `\ValueError` if `content-length` repeats or is not a non-negative integer. Remove duplicate `Content-Length` entries before calling `writeHead()`. See [Dispatcher mode](/docs/dispatcher/).
+
+---
+
+### gRPC server streaming and remote descriptor sets {#v0-10-0-grpc}
+
+Rapira now serves server-streaming RPCs over gRPC, binary gRPC-Web, and Connect streaming. `GrpcDispatcher::receive()` returns either a `UnaryCall` or a `ServerStreamingCall`.
+
+Define a server-streaming method in `proto/echo.proto` and build the descriptor set:
+
+```protobuf
+syntax = "proto3";
+
+package example.v1;
+
+service Echo {
+  rpc Echo(EchoMessage) returns (EchoMessage);
+  rpc Watch(EchoMessage) returns (stream EchoMessage);
+}
+
+message EchoMessage {
+  string text = 1;
+}
+```
+
+```sh
+buf build proto --as-file-descriptor-set -o api.binpb
+```
+
+Handle both unary and server-streaming calls in `grpc.php` by passing a `\Generator` to `ServerStreamingCall::respond()`:
+
+```php
+<?php
+
+use Rapira\Exception\ClosedException;
+use Rapira\Exception\WorkDiscardedException;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
+
+$dispatcher = Rapira\get_dispatcher();
+
+try {
+    while (true) {
+        $call = $dispatcher->receive();
+
+        try {
+            if ($call instanceof ServerStreamingCall) {
+                $call->getResponseMetadata()->addHeader('x-stream', '1');
+                $call->respond((static function (string $request): \Generator {
+                    for ($i = 0; $i < 3; $i++) {
+                        yield $request;
+                    }
+                })($call->getMessage()));
+            } elseif ($call instanceof UnaryCall) {
+                $call->respond($call->getMessage());
+            }
+        } catch (WorkDiscardedException) {
+            continue;
+        }
+    }
+} catch (ClosedException) {
+    return;
+}
+```
+
+You can load `[grpc].descriptor_set` from an `http://` or `https://` URL at startup. The `auth` interceptor verifies bearer tokens with constant-time SHA-256 comparison:
+
+```toml
+[grpc]
+listen = "127.0.0.1:50051"
+descriptor_set = "https://schemas.example.com/echo/v1/api.binpb"
+reflection = true
+interceptors = ["auth"]
+
+[grpc.auth]
+tokens_file = "grpc-tokens"
+
+[grpc.pool]
+entrypoint = "grpc.php"
+mode = "dispatcher"
+workers = 2
+```
+
+Test the streaming endpoint with `grpcurl`:
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer ci.deploy-token' -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Watch
+```
+
+See [Server-streaming calls](/docs/grpc/#server-streaming), [Load the descriptor set from a URL](/docs/grpc/#descriptor-set-url), and [Authentication](/docs/grpc/#authentication).
+
+### Packing applications with `rapira pack` and `/app` VFS {#v0-10-0-pack}
+
+`rapira pack` embeds your PHP application, `rapira.toml`, and an optional `php.ini` into a 64-bit Linux ELF or macOS Mach-O `rapira` binary.
+
+Pack an application directory and run the resulting executable directly from memory:
+
+```bash
+rapira pack . -o dist/my-app --php-ini php.ini
+./dist/my-app
+```
+
+Use a [static Linux binary](/docs/intro/installation/#static-linux) with `--base` to create one self-contained executable with PHP and your application embedded:
+
+```bash
+rapira pack . -o dist/my-app --base ./rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira
+./dist/my-app
+```
+
+On PHP 8.5 and PHP 8.6, the packed executable mounts your files read-only in memory at `/app` with no disk extraction. It supports PHP streams, `stat`, `glob`, `SplFileInfo`, `SplFileObject`, `opcache.preload`, `open_basedir`, static files, and `Exchange::sendFile()`.
+
+On PHP 8.4, or when an application needs files on disk, extract the bundle once with `--extract-dir` or `RAPIRA_EXTRACT_DIR`:
+
+```bash
+./dist/my-app --extract-dir /var/cache/my-app
+```
+
+See [Packing an application](/docs/packing/), [In-memory `/app` VFS](/docs/packing/#vfs), and [Extract to disk](/docs/packing/#extract-dir).
+
+### Single-process ZTS runtime and pool controls {#v0-10-0-runtime}
+
+v0.10 adds per-pool environment variables, CPU execution clocks, boot failure backoff, live object inspection, and coordinated OPcache reloads.
+
+Configure pool environment variables, CPU time measurement, and boot limits in `rapira.toml`:
+
+```toml
+[server]
+pidfile = "/run/rapira.pid"
+stop_timeout_secs = 30
+
+[http]
+listen = "127.0.0.1:8000"
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "worker"
+workers = 4
+execution_clock = "cpu"
+max_boot_failures = 5
+request_terminate_timeout_secs = 30
+
+[http.pool.env]
+APP_ENV = "prod"
+APP_DEBUG = "0"
+```
+
+Inspect live PHP objects in Worker or Dispatcher mode without adding strong references:
+
+```php
+$counts = \Rapira\count_objects();
+\Rapira\log('live objects', \Rapira\LogLevel::Info, [
+    'orders' => $counts[App\Order::class] ?? 0,
+]);
+
+$instances = \Rapira\get_objects([App\Order::class]);
+foreach ($instances as $order => $_) {
+    // Inspect each retained object weakly.
+}
+```
+
+Switch a symlinked deployment release and reload every pool with coordinated OPcache resets:
+
+```bash
+ln -sfn /srv/releases/2026-12-03 /srv/current
+kill -HUP "$(cat /run/rapira.pid)"
+```
+
+See [Process model](/docs/process-model/), [The `[http.pool]` table](/docs/configuration/#http-pool), [The `[http.pool.env]` table](/docs/configuration/#http-pool-env), [Inspecting live objects](/docs/worker/#object-inspection), and [Exit codes](/docs/cli/#exit-codes).
+
+### HTTP compression middleware and I/O performance {#v0-10-0-http}
+
+HTTP connections now run on dedicated single-threaded `LocalSet` I/O shards with streaming multipart parsing and zero-copy raw body chunks.
+
+Enable built-in `zstd` and `gzip` response compression with `"compress"` in `http.middleware`. Put `"compress"` before `"static"` to compress both static files and PHP responses:
+
+```toml
+[http]
+listen = "127.0.0.1:8000"
+middleware = ["compress", "static"]
+
+[http.compress]
+min_size = 1024
+gzip_level = 4
+zstd_level = 3
+
+[http.static]
+root = "public"
+forbid = [".php"]
+```
+
+Verify compression with `curl`:
+
+```bash
+curl -i -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:8000/app.js
+```
+
+`static_files` shares its file cache across the server process and detects atomic renames by inode and device ID. It also confines symbolic links inside the configured static root on both disk and `/app` VFS.
+
+See [The `[http.compress]` table](/docs/configuration/#http-compress), [HTTP requests and responses](/docs/http/), and [Static files](/docs/static-files/).
+
+### Static Linux binaries, Distroless images, and PHP 8.6 {#v0-10-0-distribution}
+
+v0.10 adds PHP 8.6 builds and static single-binary Linux tarballs (`-static.tar.gz` for PHP 8.5 and 8.6). It also ships non-root Distroless container images on `gcr.io/distroless/cc-debian13:nonroot`. Container images rebuild automatically when upstream PHP or Distroless base images update.
+
+Download and verify a static Linux binary:
+
+```bash
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+./rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira --version
+```
+
+Run an application in a read-only Distroless container:
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /src
+COPY . /src
+RUN rapira pack /src -o /usr/local/bin/my-app
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /usr/local/bin/my-app /usr/local/bin/my-app
+ENTRYPOINT ["/usr/local/bin/my-app"]
+CMD []
+```
+
+```bash
+docker build -t my-app .
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+See [Static Linux binaries](/docs/intro/installation/#static-linux), [Distroless](/docs/intro/installation/#distroless), and [Download](/download/).
+
+## Earlier releases {#earlier-releases}
+
+- **[v0.9.2](https://github.com/rapira-rs/rapira/releases/tag/v0.9.2)** (2026-11-01): App recycling at `max_requests` and on reload, `HttpDispatcherInfo::serverName()` and `serverPort()`, HTTP/gRPC drain fixes, and the Sodium extension. Read the [Rapira 0.9.2 post](/blog/rapira-0-9-2/).
+- **[v0.9.1](https://github.com/rapira-rs/rapira/releases/tag/v0.9.1)** (2026-10-07): Fixed `isCancelled()` and `isFinalized()` crashes in x86-64 release builds and HTTP/1.1 `Transfer-Encoding` and `Connection` header handling.
+- **[v0.9.0](https://github.com/rapira-rs/rapira/releases/tag/v0.9.0)** (2026-10-05): Independent HTTP and gRPC worker pools, unary gRPC/gRPC-Web/Connect plugin with bearer-token auth, Prometheus `/metrics`, `/livez` and `/readyz` probes, and bundled PHP extensions.
+- **[v0.8.1](https://github.com/rapira-rs/rapira/releases/tag/v0.8.1)** (2026-09-05): Improved HTTP connection distribution across workers on Linux.
+- **[v0.8.0](https://github.com/rapira-rs/rapira/releases/tag/v0.8.0)** (2026-09-02): Hyper and Tower HTTP/1.1 server, `\Rapira\Mode` runtime API, and static file serving with an in-memory cache.
