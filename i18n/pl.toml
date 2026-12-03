@@ -40,6 +40,7 @@ sidebar_intro = "Czym jest Rapira"
 sidebar_installation = "Instalacja"
 sidebar_quickstart = "Szybki start"
 sidebar_build_from_source = "Budowanie ze źródeł"
+sidebar_releases = "Wydania"
 
 sidebar_group_writing = "Tworzenie aplikacji"
 sidebar_execution_modes = "Tryby wykonania"

@@ -1,0 +1,353 @@
+---
+title: 版本发布
+description: "Rapira 各版本的重要变更、破坏性变更、升级指南与示例。"
+---
+
+本页面列出每个 Rapira 版本的重要变更、迁移步骤以及可运行的示例。所有二进制文件和校验和请参阅 [GitHub Releases](https://github.com/rapira-rs/rapira/releases) 页面，或打开[下载页](/zh/download/)。
+
+## v0.10.0 {#v0-10-0}
+
+发布于 2026-12-03。查看 [v0.10.0 发布页](https://github.com/rapira-rs/rapira/releases/tag/v0.10.0)和[与 v0.9.2 的完整差异对比](https://github.com/rapira-rs/rapira/compare/v0.9.2...v0.10.0)。
+
+Rapira v0.10.0 迁移到单进程 ZTS worker 线程运行时，并增加了 gRPC 服务端流式传输和远程描述符 URL 支持。它还引入了带有内存 `/app` VFS 的 `rapira pack`、内置 HTTP 压缩中间件、PHP 8.6、静态 Linux 二进制文件以及 Distroless 容器镜像。
+
+### 破坏性变更与升级指南 {#v0-10-0-breaking-changes}
+
+从 v0.9 升级前，请逐项检查以下破坏性变更。
+
+#### 1. 更新 `rapira.toml` 的服务器与线程池键
+
+Rapira 会在启动时拒绝未知的键。请对 `rapira.toml` 应用以下重命名和移除操作：
+
+- 将 `[supervisor]` 重命名为 `[server]`。
+- 将 `process_control_timeout_secs` 重命名为 `stop_timeout_secs`。
+- 将 `[http.pool].processes` 和 `[grpc.pool].processes` 重命名为 `workers`。
+- 移除 `[http.pool].max_memory_mb`、`[grpc.pool].max_memory_mb` 和 `[http].io_threads`。
+- 检查 `[http]`、`[grpc]` 和 `[observability]` 中的相对 `unix:` 监听路径。它们现在以 `rapira.toml` 所在目录为基准解析，而不再以当前工作目录为基准。
+
+升级前（v0.9）：
+
+```toml
+[supervisor]
+pidfile = "/run/rapira.pid"
+process_control_timeout_secs = 30
+
+[http]
+listen = "127.0.0.1:8000"
+io_threads = 2
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "worker"
+processes = 4
+max_memory_mb = 256
+```
+
+升级后（v0.10）：
+
+```toml
+[server]
+pidfile = "/run/rapira.pid"
+stop_timeout_secs = 30
+
+[http]
+listen = "127.0.0.1:8000"
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "worker"
+workers = 4
+```
+
+所有受支持的键请参阅[配置](/zh/docs/configuration/)。
+
+#### 2. 将自托管的嵌入式 PHP 切换为 ZTS 并检查 OPcache 版本
+
+Rapira 现在在单个服务器进程内将 PHP worker 作为线程运行。发布版二进制文件、软件包和容器镜像已默认随附线程安全（ZTS）PHP。
+
+- 如果你从源码构建 PHP，请使用 `--enable-zts --disable-zend-signals --enable-embed=shared` 进行配置。请参阅[从源码构建](/zh/docs/intro/build-from-source/)。
+- NTS `libphp` 构建仍可运行，但只允许一个线程池，并将 `workers` 限制为 `1`。
+- 在启用 OPcache 的情况下，所有线程池的总 worker 数超过 1 个时，需要 PHP **8.4.29**、**8.5.14**、**8.6.1** 或更高版本。在较旧的补丁版本上，请将总 worker 数设为 `1`，或设置 `opcache.enable = 0`。
+
+关于线程如何共享服务器进程，请参阅[进程模型](/zh/docs/process-model/)。
+
+#### 3. 更新 Dockerfile 以使用完整的 ZTS 镜像并适配 `redis` 移除
+
+`ghcr.io/rapira-rs/rapira:php8.x` 现在是一个包含 ZTS PHP 的完整 Debian Trixie 镜像，而不再是仅用于 `COPY --from` 的 `scratch` 产物镜像。Rapira 也移除了 `redis` PHP 扩展，因为该扩展在 ZTS PHP 下不安全。
+
+请将 `COPY --from` 镜像层替换为 `FROM ghcr.io/rapira-rs/rapira:php8.6` 或 `FROM ghcr.io/rapira-rs/rapira:php8.6-distroless`：
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6
+WORKDIR /app
+COPY . /app
+CMD ["rapira", "serve", "/app/rapira.toml"]
+```
+
+如果你的应用使用了 `redis` 扩展，请改用 Predis 等纯 PHP 客户端，或自行构建支持 ZTS 的扩展层。请参阅 [Docker](/zh/docs/intro/installation/#docker) 和 [Distroless](/zh/docs/intro/installation/#distroless)。
+
+#### 4. 移除已删除的 Prometheus 指标
+
+由于 worker 现在作为单一进程内的线程运行，Rapira 从 `/metrics` 中移除了以下按进程统计的指标系列：
+
+- `rapira_worker_exits_total`
+- `rapira_worker_rss_bytes`
+- `rapira_worker_pss_bytes`
+
+请从 Prometheus 仪表板和告警规则中删除这些指标系列，并改用容器或主机指标监控进程内存。请参阅[指标和健康检查](/zh/docs/observability/)。
+
+#### 5. 不要在调用结束之后继续保留 `$call->getResponseMetadata()`
+
+在 gRPC 插件中，`$call->getResponseMetadata()` 现在返回调用对象本身（`UnaryCall` 或 `ServerStreamingCall`）。不要将该返回值保存在对象属性或静态变量中跨迭代保留。
+
+```php
+$call->getResponseMetadata()->addHeader('x-server', 'rapira');
+$call->respond($payload);
+```
+
+请参阅[元数据](/zh/docs/grpc/#metadata)。
+
+#### 6. 在 HTTP Dispatcher 模式下校验 `Content-Length` 头
+
+如果 `content-length` 重复或不是非负整数，`Exchange::writeHead()` 现在会抛出 `\ValueError`。请在调用 `writeHead()` 前移除重复的 `Content-Length` 项。请参阅 [Dispatcher 模式](/zh/docs/dispatcher/)。
+
+---
+
+### gRPC 服务端流式传输与远程描述符集 {#v0-10-0-grpc}
+
+Rapira 现在通过 gRPC、二进制 gRPC-Web 和 Connect 流式传输提供服务端流式 RPC。`GrpcDispatcher::receive()` 会返回 `UnaryCall` 或 `ServerStreamingCall`。
+
+在 `proto/echo.proto` 中定义一个服务端流式方法并构建描述符集：
+
+```protobuf
+syntax = "proto3";
+
+package example.v1;
+
+service Echo {
+  rpc Echo(EchoMessage) returns (EchoMessage);
+  rpc Watch(EchoMessage) returns (stream EchoMessage);
+}
+
+message EchoMessage {
+  string text = 1;
+}
+```
+
+```sh
+buf build proto --as-file-descriptor-set -o api.binpb
+```
+
+在 `grpc.php` 中，通过向 `ServerStreamingCall::respond()` 传入一个 `\Generator` 来同时处理一元调用和服务端流式调用：
+
+```php
+<?php
+
+use Rapira\Exception\ClosedException;
+use Rapira\Exception\WorkDiscardedException;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
+
+$dispatcher = Rapira\get_dispatcher();
+
+try {
+    while (true) {
+        $call = $dispatcher->receive();
+
+        try {
+            if ($call instanceof ServerStreamingCall) {
+                $call->getResponseMetadata()->addHeader('x-stream', '1');
+                $call->respond((static function (string $request): \Generator {
+                    for ($i = 0; $i < 3; $i++) {
+                        yield $request;
+                    }
+                })($call->getMessage()));
+            } elseif ($call instanceof UnaryCall) {
+                $call->respond($call->getMessage());
+            }
+        } catch (WorkDiscardedException) {
+            continue;
+        }
+    }
+} catch (ClosedException) {
+    return;
+}
+```
+
+你可以在启动时从 `http://` 或 `https://` URL 加载 `[grpc].descriptor_set`。`auth` 拦截器使用常量时间 SHA-256 比较来验证 bearer 令牌：
+
+```toml
+[grpc]
+listen = "127.0.0.1:50051"
+descriptor_set = "https://schemas.example.com/echo/v1/api.binpb"
+reflection = true
+interceptors = ["auth"]
+
+[grpc.auth]
+tokens_file = "grpc-tokens"
+
+[grpc.pool]
+entrypoint = "grpc.php"
+mode = "dispatcher"
+workers = 2
+```
+
+使用 `grpcurl` 测试流式端点：
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer ci.deploy-token' -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Watch
+```
+
+请参阅[服务端流式调用](/zh/docs/grpc/#server-streaming)、[从 URL 加载描述符集](/zh/docs/grpc/#descriptor-set-url)和[身份验证](/zh/docs/grpc/#authentication)。
+
+### 使用 `rapira pack` 和 `/app` VFS 打包应用 {#v0-10-0-pack}
+
+`rapira pack` 将你的 PHP 应用、`rapira.toml` 以及可选的 `php.ini` 嵌入到 64 位 Linux ELF 或 macOS Mach-O 的 `rapira` 二进制文件中。
+
+打包一个应用目录并直接从内存中运行生成的可执行文件：
+
+```bash
+rapira pack . -o dist/my-app --php-ini php.ini
+./dist/my-app
+```
+
+配合 `--base` 使用[静态 Linux 二进制文件](/zh/docs/intro/installation/#static-linux)，即可创建嵌入了 PHP 和你的应用的单个自包含可执行文件：
+
+```bash
+rapira pack . -o dist/my-app --base ./rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira
+./dist/my-app
+```
+
+在 PHP 8.5 和 PHP 8.6 上，打包后的可执行文件会在内存中将你的文件以只读方式挂载到 `/app`，无需提取到磁盘。它支持 PHP 流、`stat`、`glob`、`SplFileInfo`、`SplFileObject`、`opcache.preload`、`open_basedir`、静态文件以及 `Exchange::sendFile()`。
+
+在 PHP 8.4 上，或当应用需要磁盘上的文件时，使用 `--extract-dir` 或 `RAPIRA_EXTRACT_DIR` 将应用包提取一次：
+
+```bash
+./dist/my-app --extract-dir /var/cache/my-app
+```
+
+请参阅[打包应用](/zh/docs/packing/)、[内存中的 `/app` VFS](/zh/docs/packing/#vfs) 和[提取到磁盘](/zh/docs/packing/#extract-dir)。
+
+### 单进程 ZTS 运行时与线程池控制 {#v0-10-0-runtime}
+
+v0.10 增加了按线程池划分的环境变量、CPU 执行时钟、启动失败退避、存活对象检查以及协调的 OPcache 重载。
+
+在 `rapira.toml` 中配置线程池环境变量、CPU 时间测量和启动失败限制：
+
+```toml
+[server]
+pidfile = "/run/rapira.pid"
+stop_timeout_secs = 30
+
+[http]
+listen = "127.0.0.1:8000"
+
+[http.pool]
+entrypoint = "public/index.php"
+mode = "worker"
+workers = 4
+execution_clock = "cpu"
+max_boot_failures = 5
+request_terminate_timeout_secs = 30
+
+[http.pool.env]
+APP_ENV = "prod"
+APP_DEBUG = "0"
+```
+
+在 Worker 或 Dispatcher 模式下检查存活的 PHP 对象，同时不增加强引用：
+
+```php
+$counts = \Rapira\count_objects();
+\Rapira\log('live objects', \Rapira\LogLevel::Info, [
+    'orders' => $counts[App\Order::class] ?? 0,
+]);
+
+$instances = \Rapira\get_objects([App\Order::class]);
+foreach ($instances as $order => $_) {
+    // 以弱引用方式检查每个保留的对象。
+}
+```
+
+切换符号链接部署的发布版本，并通过协调的 OPcache 重置重载每个线程池：
+
+```bash
+ln -sfn /srv/releases/2026-12-03 /srv/current
+kill -HUP "$(cat /run/rapira.pid)"
+```
+
+请参阅[进程模型](/zh/docs/process-model/)、[`[http.pool]` 表](/zh/docs/configuration/#http-pool)、[`[http.pool.env]` 表](/zh/docs/configuration/#http-pool-env)、[检查存活对象](/zh/docs/worker/#object-inspection)和[退出码](/zh/docs/cli/#exit-codes)。
+
+### HTTP 压缩中间件与 I/O 性能 {#v0-10-0-http}
+
+HTTP 连接现在运行在专用的单线程 `LocalSet` I/O 分片上，具有流式 multipart 解析和零拷贝原始请求体分片特性。
+
+在 `http.middleware` 中添加 `"compress"` 以启用内置的 `zstd` 和 `gzip` 响应压缩。将 `"compress"` 放在 `"static"` 之前可以同时压缩静态文件和 PHP 响应：
+
+```toml
+[http]
+listen = "127.0.0.1:8000"
+middleware = ["compress", "static"]
+
+[http.compress]
+min_size = 1024
+gzip_level = 4
+zstd_level = 3
+
+[http.static]
+root = "public"
+forbid = [".php"]
+```
+
+使用 `curl` 验证压缩效果：
+
+```bash
+curl -i -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:8000/app.js
+```
+
+`static_files` 在服务器进程内共享其文件缓存，并通过 inode 和设备 ID 检测原子重命名。它还将主机磁盘和 `/app` VFS 上的符号链接限制在配置的静态根目录内。
+
+请参阅[`[http.compress]` 表](/zh/docs/configuration/#http-compress)、[HTTP 请求与响应](/zh/docs/http/)和[静态文件](/zh/docs/static-files/)。
+
+### 静态 Linux 二进制文件、Distroless 镜像与 PHP 8.6 {#v0-10-0-distribution}
+
+v0.10 增加了 PHP 8.6 构建和静态单二进制 Linux 压缩包（适用于 PHP 8.5 和 8.6 的 `-static.tar.gz`）。它还提供了基于 `gcr.io/distroless/cc-debian13:nonroot` 的非 root Distroless 容器镜像。当上游 PHP 或 Distroless 基础镜像更新时，容器镜像会自动重建。
+
+下载并验证静态 Linux 二进制文件：
+
+```bash
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+./rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira --version
+```
+
+在只读 Distroless 容器中运行应用：
+
+```dockerfile
+FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
+WORKDIR /src
+COPY . /src
+RUN rapira pack /src -o /usr/local/bin/my-app
+
+FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
+COPY --from=builder /usr/local/bin/my-app /usr/local/bin/my-app
+ENTRYPOINT ["/usr/local/bin/my-app"]
+CMD []
+```
+
+```bash
+docker build -t my-app .
+docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
+```
+
+请参阅[静态 Linux 二进制文件](/zh/docs/intro/installation/#static-linux)、[Distroless](/zh/docs/intro/installation/#distroless) 和[下载页](/zh/download/)。
+
+## 早期版本 {#earlier-releases}
+
+- **[v0.9.2](https://github.com/rapira-rs/rapira/releases/tag/v0.9.2)**（2026-11-01）：达到 `max_requests` 及重载时回收应用、`HttpDispatcherInfo::serverName()` 和 `serverPort()`、HTTP/gRPC 排空修复以及 Sodium 扩展。请阅读 [Rapira 0.9.2 发布文章](/zh/blog/rapira-0-9-2/)。
+- **[v0.9.1](https://github.com/rapira-rs/rapira/releases/tag/v0.9.1)**（2026-10-07）：修复了 x86-64 发布构建中 `isCancelled()` 和 `isFinalized()` 的崩溃问题，以及 HTTP/1.1 `Transfer-Encoding` 和 `Connection` 头处理问题。
+- **[v0.9.0](https://github.com/rapira-rs/rapira/releases/tag/v0.9.0)**（2026-10-05）：独立的 HTTP 与 gRPC worker 池、带 bearer 令牌验证的一元 gRPC/gRPC-Web/Connect 插件、Prometheus `/metrics`、`/livez` 和 `/readyz` 探针，以及随附的 PHP 扩展。
+- **[v0.8.1](https://github.com/rapira-rs/rapira/releases/tag/v0.8.1)**（2026-09-05）：改进了 Linux 上 HTTP 连接在 worker 之间的分发。
+- **[v0.8.0](https://github.com/rapira-rs/rapira/releases/tag/v0.8.0)**（2026-09-02）：Hyper 与 Tower HTTP/1.1 服务器、`\Rapira\Mode` 运行时 API，以及带内存缓存的静态文件服务。

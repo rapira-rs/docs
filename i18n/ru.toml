@@ -40,6 +40,7 @@ sidebar_intro = "Что такое Rapira"
 sidebar_installation = "Установка"
 sidebar_quickstart = "Быстрый старт"
 sidebar_build_from_source = "Сборка из исходников"
+sidebar_releases = "Релизы"
 
 sidebar_group_writing = "Разработка приложения"
 sidebar_execution_modes = "Режимы выполнения"
