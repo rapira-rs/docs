@@ -47,6 +47,22 @@ Używaj składni alertów GitHuba: `[!TIP]`, `[!NOTE]`, `[!WARNING]` i `[!CAUTIO
 > [!CAUTION]
 > Używaj tego bloku przy operacjach destrukcyjnych i zagrożeniach bezpieczeństwa.
 
+### Ikony i odznaki nagłówków
+
+Dodawaj atrybuty nagłówków Goldmark, aby wyróżniać ważne sekcje. Użyj `icon`, aby dodać wbudowaną ikonę SVG (`warning`, `package`, `layers`, `stream`, `bolt` lub `download`). Użyj `badge`, aby dodać baner sekcji i etykietę (`breaking`, `major` lub własny tekst).
+
+```markdown
+### Zmiany niezgodne wstecz {#example-breaking icon="warning" badge="breaking"}
+
+### Nowe polecenie pakowania {#example-major icon="package" badge="major"}
+
+#### Sprawdź to ustawienie {icon="warning"}
+```
+
+#### Przykładowe ostrzeżenie {icon="warning"}
+
+#### Przykładowa główna funkcja {icon="package" badge="major"}
+
 ### Bloki kodu i zakładki
 
 Używaj standardowych bloków kodu z nazwą języka. Hugo koloruje kod podczas budowania za pomocą klas CSS Chroma, więc każdy motyw strony automatycznie dopasowuje kolory składni.

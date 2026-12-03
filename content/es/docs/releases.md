@@ -7,15 +7,13 @@ Esta página enumera los cambios importantes, los pasos de migración y ejemplos
 
 ## v0.10.0 {#v0-10-0}
 
-Publicada el 2026-12-03. Consulta el [release v0.10.0](https://github.com/rapira-rs/rapira/releases/tag/v0.10.0) y la [comparación completa desde v0.9.2](https://github.com/rapira-rs/rapira/compare/v0.9.2...v0.10.0).
-
 Rapira v0.10.0 pasa a un runtime de proceso único con hilos worker ZTS y añade gRPC server-streaming y URLs remotas para el descriptor set. También introduce `rapira pack` con un VFS `/app` en memoria, middleware HTTP de compresión integrado, PHP 8.6, binarios estáticos para Linux e imágenes de contenedor Distroless.
 
-### Cambios incompatibles y cómo actualizar {#v0-10-0-breaking-changes}
+### Cambios incompatibles y cómo actualizar {#v0-10-0-breaking-changes icon="warning" badge="breaking"}
 
 Revisa cada cambio incompatible antes de actualizar desde v0.9.
 
-#### 1. Actualiza las claves de servidor y de pool en `rapira.toml`
+#### 1. Actualiza las claves de servidor y de pool en `rapira.toml` {icon="warning"}
 
 Rapira rechaza las claves desconocidas en el arranque. Aplica estos cambios de nombre y eliminaciones en `rapira.toml`:
 
@@ -61,17 +59,21 @@ workers = 4
 
 Consulta [Configuración](/es/docs/configuration/) para ver todas las claves admitidas.
 
-#### 2. Cambia tus compilaciones propias de PHP embed a ZTS y comprueba las versiones de OPcache
+#### 2. Cambia tus compilaciones propias de PHP embed a ZTS y comprueba las versiones de OPcache {icon="warning"}
 
 Rapira ahora ejecuta los workers PHP como hilos dentro de un único proceso del servidor. Los binarios de release, los paquetes y las imágenes de contenedor ya incluyen PHP thread-safe (ZTS).
 
 - Si compilas PHP desde el código fuente, configúralo con `--enable-zts --disable-zend-signals --enable-embed=shared`. Consulta [Compilar desde el código](/es/docs/intro/build-from-source/).
 - Una compilación de `libphp` NTS sigue funcionando, pero solo permite un pool y limita `workers` a `1`.
-- Ejecutar más de un worker entre todos los pools con OPcache activado requiere PHP **8.4.29**, **8.5.14**, **8.6.1** o posterior. En versiones de parche anteriores, define el total de workers en `1` o define `opcache.enable = 0`.
+
+> [!WARNING]
+> **Requisito de OPcache para múltiples workers**
+>
+> Ejecutar más de un worker entre todos los pools con OPcache activado requiere PHP **8.4.29**, **8.5.14**, **8.6.1** o posterior. En versiones de parche anteriores, define el total de workers en `1` o define `opcache.enable = 0`.
 
 Consulta [Modelo de procesos](/es/docs/process-model/) para ver cómo los hilos comparten el proceso del servidor.
 
-#### 3. Actualiza los Dockerfiles para las imágenes ZTS completas y la eliminación de `redis`
+#### 3. Actualiza los Dockerfiles para las imágenes ZTS completas y la eliminación de `redis` {icon="warning"}
 
 `ghcr.io/rapira-rs/rapira:php8.x` es ahora una imagen completa de Debian Trixie con PHP ZTS en lugar de una carga útil `scratch` para `COPY --from`. Rapira también ha eliminado la extensión de PHP `redis` porque no es segura bajo PHP ZTS.
 
@@ -84,9 +86,10 @@ COPY . /app
 CMD ["rapira", "serve", "/app/rapira.toml"]
 ```
 
-Si tu aplicación usaba la extensión `redis`, cambia a un cliente PHP puro como Predis o compila una capa de extensión compatible con ZTS. Consulta [Docker](/es/docs/intro/installation/#docker) y [Distroless](/es/docs/intro/installation/#distroless).
+> [!WARNING]
+> Si tu aplicación usaba la extensión `redis`, cambia a un cliente PHP puro como Predis o compila una capa de extensión compatible con ZTS. Consulta [Docker](/es/docs/intro/installation/#docker) y [Distroless](/es/docs/intro/installation/#distroless).
 
-#### 4. Elimina las métricas de Prometheus suprimidas
+#### 4. Elimina las métricas de Prometheus suprimidas {icon="warning"}
 
 Como ahora los workers se ejecutan como hilos en un único proceso, Rapira ha eliminado estas familias de métricas por proceso de `/metrics`:
 
@@ -96,7 +99,7 @@ Como ahora los workers se ejecutan como hilos en un único proceso, Rapira ha el
 
 Elimina estas series de los paneles de Prometheus y de las reglas de alerta. Monitoriza la memoria del proceso mediante métricas del contenedor o del host. Consulta [Métricas y comprobaciones de estado](/es/docs/observability/).
 
-#### 5. No conserves `$call->getResponseMetadata()` después de finalizar la llamada
+#### 5. No conserves `$call->getResponseMetadata()` después de finalizar la llamada {icon="warning"}
 
 En el plugin gRPC, `$call->getResponseMetadata()` ahora devuelve el propio objeto de llamada (`UnaryCall` o `ServerStreamingCall`). No guardes ese valor de retorno en una propiedad ni en una variable estática entre iteraciones.
 
@@ -107,13 +110,13 @@ $call->respond($payload);
 
 Consulta [Metadatos](/es/docs/grpc/#metadata).
 
-#### 6. Valida las cabeceras `Content-Length` en modo HTTP Dispatcher
+#### 6. Valida las cabeceras `Content-Length` en modo HTTP Dispatcher {icon="warning"}
 
 `Exchange::writeHead()` ahora lanza `\ValueError` si `content-length` se repite o no es un entero no negativo. Elimina las entradas `Content-Length` duplicadas antes de llamar a `writeHead()`. Consulta [Modo Dispatcher](/es/docs/dispatcher/).
 
 ---
 
-### gRPC server-streaming y descriptor sets remotos {#v0-10-0-grpc}
+### gRPC server-streaming y descriptor sets remotos {#v0-10-0-grpc icon="stream" badge="major"}
 
 Rapira ahora atiende RPCs server-streaming sobre gRPC, gRPC-Web binario y Connect streaming. `GrpcDispatcher::receive()` devuelve una `UnaryCall` o una `ServerStreamingCall`.
 
@@ -200,7 +203,7 @@ grpcurl -plaintext -H 'authorization: Bearer ci.deploy-token' -d '{"text":"hello
 
 Consulta [Llamadas server-streaming](/es/docs/grpc/#server-streaming), [Cargar el descriptor set desde una URL](/es/docs/grpc/#descriptor-set-url) y [Autenticación](/es/docs/grpc/#authentication).
 
-### Empaquetar aplicaciones con `rapira pack` y el VFS `/app` {#v0-10-0-pack}
+### Empaquetar aplicaciones con `rapira pack` y el VFS `/app` {#v0-10-0-pack icon="package" badge="major"}
 
 `rapira pack` incrusta tu aplicación PHP, `rapira.toml` y un `php.ini` opcional en un binario `rapira` ELF de 64 bits para Linux o Mach-O para macOS.
 
@@ -218,7 +221,10 @@ rapira pack . -o dist/my-app --base ./rapira-v0.10.0-php8.6-linux-x86_64-static/
 ./dist/my-app
 ```
 
-En PHP 8.5 y PHP 8.6, el ejecutable empaquetado monta tus archivos en solo lectura en memoria en `/app` sin extracción a disco. Admite streams PHP, `stat`, `glob`, `SplFileInfo`, `SplFileObject`, `opcache.preload`, `open_basedir`, archivos estáticos y `Exchange::sendFile()`.
+> [!NOTE]
+> **El VFS `/app` en memoria requiere PHP 8.5 o posterior**
+>
+> En PHP 8.5 y PHP 8.6, el ejecutable empaquetado monta tus archivos en solo lectura en memoria en `/app` sin extracción a disco. Admite streams PHP, `stat`, `glob`, `SplFileInfo`, `SplFileObject`, `opcache.preload`, `open_basedir`, archivos estáticos y `Exchange::sendFile()`.
 
 En PHP 8.4, o cuando una aplicación necesita archivos en disco, extrae el paquete una vez con `--extract-dir` o `RAPIRA_EXTRACT_DIR`:
 
@@ -228,7 +234,7 @@ En PHP 8.4, o cuando una aplicación necesita archivos en disco, extrae el paque
 
 Consulta [Empaquetar una aplicación](/es/docs/packing/), [VFS `/app` en memoria](/es/docs/packing/#vfs) y [Extraer a disco](/es/docs/packing/#extract-dir).
 
-### Runtime ZTS de proceso único y controles del pool {#v0-10-0-runtime}
+### Runtime ZTS de proceso único y controles del pool {#v0-10-0-runtime icon="layers" badge="major"}
 
 v0.10 añade variables de entorno por pool, relojes de ejecución de CPU, espera progresiva ante fallos de arranque, inspección de objetos vivos y recargas coordinadas de OPcache.
 
@@ -278,11 +284,11 @@ kill -HUP "$(cat /run/rapira.pid)"
 
 Consulta [Modelo de procesos](/es/docs/process-model/), [La tabla `[http.pool]`](/es/docs/configuration/#http-pool), [La tabla `[http.pool.env]`](/es/docs/configuration/#http-pool-env), [Inspeccionar objetos vivos](/es/docs/worker/#object-inspection) y [Códigos de salida](/es/docs/cli/#exit-codes).
 
-### Middleware de compresión HTTP y rendimiento de E/S {#v0-10-0-http}
+### Middleware de compresión HTTP y rendimiento de E/S {#v0-10-0-http icon="bolt"}
 
 Las conexiones HTTP ahora se ejecutan en shards de E/S `LocalSet` dedicados de un solo hilo con análisis multiparte en streaming y fragmentos de cuerpo sin procesar sin copia.
 
-Activa la compresión integrada de respuestas `zstd` y `gzip` con `"compress"` en `http.middleware`. Pon `"compress"` antes de `"static"` para comprimir tanto archivos estáticos como respuestas de PHP:
+Activa la compresión integrada de respuestas `zstd` y `gzip` con `"compress"` en `http.middleware`:
 
 ```toml
 [http]
@@ -299,6 +305,9 @@ root = "public"
 forbid = [".php"]
 ```
 
+> [!TIP]
+> Pon `"compress"` antes de `"static"` en `http.middleware` para comprimir tanto archivos estáticos como respuestas de PHP.
+
 Verifica la compresión con `curl`:
 
 ```bash
@@ -309,7 +318,7 @@ curl -i -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:8000/app.js
 
 Consulta [La tabla `[http.compress]`](/es/docs/configuration/#http-compress), [Peticiones y respuestas HTTP](/es/docs/http/) y [Archivos estáticos](/es/docs/static-files/).
 
-### Binarios estáticos para Linux, imágenes Distroless y PHP 8.6 {#v0-10-0-distribution}
+### Binarios estáticos para Linux, imágenes Distroless y PHP 8.6 {#v0-10-0-distribution icon="download"}
 
 v0.10 añade compilaciones de PHP 8.6 y tarballs estáticos de un solo binario para Linux (`-static.tar.gz` para PHP 8.5 y 8.6). También distribuye imágenes de contenedor Distroless sin privilegios root sobre `gcr.io/distroless/cc-debian13:nonroot`. Las imágenes de contenedor se vuelven a compilar automáticamente cuando cambian las imágenes base de PHP o Distroless.
 

@@ -77,5 +77,8 @@ alert_warning = "警告"
 alert_caution = "危险"
 alert_important = "重要"
 
+badge_breaking = "破坏性变更"
+badge_major = "重要特性"
+
 footer_license = "MIT 许可证"
 footer_sponsor = "赞助"

@@ -7,15 +7,13 @@ This page lists important changes, migration steps, and working examples for eac
 
 ## v0.10.0 {#v0-10-0}
 
-Released on 2026-12-03. View the [v0.10.0 release](https://github.com/rapira-rs/rapira/releases/tag/v0.10.0) and the [full diff from v0.9.2](https://github.com/rapira-rs/rapira/compare/v0.9.2...v0.10.0).
-
 Rapira v0.10.0 moves to a single-process ZTS worker thread runtime and adds gRPC server streaming and remote descriptor URLs. It also introduces `rapira pack` with an in-memory `/app` VFS, built-in HTTP compression middleware, PHP 8.6, static Linux binaries, and Distroless container images.
 
-### Breaking changes and how to upgrade {#v0-10-0-breaking-changes}
+### Breaking changes and how to upgrade {#v0-10-0-breaking-changes icon="warning" badge="breaking"}
 
 Review every breaking change below before you upgrade from v0.9.
 
-#### 1. Update `rapira.toml` server and pool keys
+#### 1. Update `rapira.toml` server and pool keys {icon="warning"}
 
 Rapira rejects unknown keys at startup. Apply these renames and removals to `rapira.toml`:
 
@@ -61,17 +59,21 @@ workers = 4
 
 See [Configuration](/docs/configuration/) for every supported key.
 
-#### 2. Switch self-hosted PHP embeds to ZTS and check OPcache versions
+#### 2. Switch self-hosted PHP embeds to ZTS and check OPcache versions {icon="warning"}
 
 Rapira now runs PHP workers as threads inside one server process. Release binaries, packages, and container images already ship thread-safe (ZTS) PHP.
 
 - If you build PHP from source, configure it with `--enable-zts --disable-zend-signals --enable-embed=shared`. See [Build from source](/docs/intro/build-from-source/).
 - An NTS `libphp` build still runs, but it allows only one pool and clamps `workers` to `1`.
-- Running more than one worker across all pools with OPcache enabled requires PHP **8.4.29**, **8.5.14**, **8.6.1**, or later. On older patch releases, set total workers to `1` or set `opcache.enable = 0`.
+
+> [!WARNING]
+> **OPcache multi-worker requirement**
+>
+> Running more than one worker across all pools with OPcache enabled requires PHP **8.4.29**, **8.5.14**, **8.6.1**, or later. On older patch releases, set total workers to `1` or set `opcache.enable = 0`.
 
 See [Process model](/docs/process-model/) for how threads share the server process.
 
-#### 3. Update Dockerfiles for complete ZTS images and `redis` removal
+#### 3. Update Dockerfiles for complete ZTS images and `redis` removal {icon="warning"}
 
 `ghcr.io/rapira-rs/rapira:php8.x` is now a complete Debian Trixie image with ZTS PHP instead of a `scratch` payload for `COPY --from`. Rapira also removed the `redis` PHP extension because it is not safe under ZTS PHP.
 
@@ -84,9 +86,10 @@ COPY . /app
 CMD ["rapira", "serve", "/app/rapira.toml"]
 ```
 
-If your application used the `redis` extension, switch to a pure-PHP client such as Predis or build a ZTS-safe extension layer. See [Docker](/docs/intro/installation/#docker) and [Distroless](/docs/intro/installation/#distroless).
+> [!WARNING]
+> If your application used the `redis` extension, switch to a pure-PHP client such as Predis or build a ZTS-safe extension layer. See [Docker](/docs/intro/installation/#docker) and [Distroless](/docs/intro/installation/#distroless).
 
-#### 4. Remove deleted Prometheus metrics
+#### 4. Remove deleted Prometheus metrics {icon="warning"}
 
 Because workers now run as threads in one process, Rapira removed these per-process metric families from `/metrics`:
 
@@ -96,7 +99,7 @@ Because workers now run as threads in one process, Rapira removed these per-proc
 
 Remove these series from Prometheus dashboards and alert rules. Monitor process memory through container or host metrics instead. See [Metrics and health checks](/docs/observability/).
 
-#### 5. Do not retain `$call->getResponseMetadata()` past call finalization
+#### 5. Do not retain `$call->getResponseMetadata()` past call finalization {icon="warning"}
 
 In the gRPC plugin, `$call->getResponseMetadata()` now returns the call object itself (`UnaryCall` or `ServerStreamingCall`). Do not store that return value in a property or static variable across iterations.
 
@@ -107,13 +110,13 @@ $call->respond($payload);
 
 See [Metadata](/docs/grpc/#metadata).
 
-#### 6. Validate `Content-Length` headers in HTTP Dispatcher mode
+#### 6. Validate `Content-Length` headers in HTTP Dispatcher mode {icon="warning"}
 
 `Exchange::writeHead()` now throws `\ValueError` if `content-length` repeats or is not a non-negative integer. Remove duplicate `Content-Length` entries before calling `writeHead()`. See [Dispatcher mode](/docs/dispatcher/).
 
 ---
 
-### gRPC server streaming and remote descriptor sets {#v0-10-0-grpc}
+### gRPC server streaming and remote descriptor sets {#v0-10-0-grpc icon="stream" badge="major"}
 
 Rapira now serves server-streaming RPCs over gRPC, binary gRPC-Web, and Connect streaming. `GrpcDispatcher::receive()` returns either a `UnaryCall` or a `ServerStreamingCall`.
 
@@ -200,7 +203,7 @@ grpcurl -plaintext -H 'authorization: Bearer ci.deploy-token' -d '{"text":"hello
 
 See [Server-streaming calls](/docs/grpc/#server-streaming), [Load the descriptor set from a URL](/docs/grpc/#descriptor-set-url), and [Authentication](/docs/grpc/#authentication).
 
-### Packing applications with `rapira pack` and `/app` VFS {#v0-10-0-pack}
+### Packing applications with `rapira pack` and `/app` VFS {#v0-10-0-pack icon="package" badge="major"}
 
 `rapira pack` embeds your PHP application, `rapira.toml`, and an optional `php.ini` into a 64-bit Linux ELF or macOS Mach-O `rapira` binary.
 
@@ -218,7 +221,10 @@ rapira pack . -o dist/my-app --base ./rapira-v0.10.0-php8.6-linux-x86_64-static/
 ./dist/my-app
 ```
 
-On PHP 8.5 and PHP 8.6, the packed executable mounts your files read-only in memory at `/app` with no disk extraction. It supports PHP streams, `stat`, `glob`, `SplFileInfo`, `SplFileObject`, `opcache.preload`, `open_basedir`, static files, and `Exchange::sendFile()`.
+> [!NOTE]
+> **In-memory `/app` VFS requires PHP 8.5 or later**
+>
+> On PHP 8.5 and PHP 8.6, the packed executable mounts your files read-only in memory at `/app` with no disk extraction. It supports PHP streams, `stat`, `glob`, `SplFileInfo`, `SplFileObject`, `opcache.preload`, `open_basedir`, static files, and `Exchange::sendFile()`.
 
 On PHP 8.4, or when an application needs files on disk, extract the bundle once with `--extract-dir` or `RAPIRA_EXTRACT_DIR`:
 
@@ -228,7 +234,7 @@ On PHP 8.4, or when an application needs files on disk, extract the bundle once 
 
 See [Packing an application](/docs/packing/), [In-memory `/app` VFS](/docs/packing/#vfs), and [Extract to disk](/docs/packing/#extract-dir).
 
-### Single-process ZTS runtime and pool controls {#v0-10-0-runtime}
+### Single-process ZTS runtime and pool controls {#v0-10-0-runtime icon="layers" badge="major"}
 
 v0.10 adds per-pool environment variables, CPU execution clocks, boot failure backoff, live object inspection, and coordinated OPcache reloads.
 
@@ -278,11 +284,11 @@ kill -HUP "$(cat /run/rapira.pid)"
 
 See [Process model](/docs/process-model/), [The `[http.pool]` table](/docs/configuration/#http-pool), [The `[http.pool.env]` table](/docs/configuration/#http-pool-env), [Inspecting live objects](/docs/worker/#object-inspection), and [Exit codes](/docs/cli/#exit-codes).
 
-### HTTP compression middleware and I/O performance {#v0-10-0-http}
+### HTTP compression middleware and I/O performance {#v0-10-0-http icon="bolt"}
 
 HTTP connections now run on dedicated single-threaded `LocalSet` I/O shards with streaming multipart parsing and zero-copy raw body chunks.
 
-Enable built-in `zstd` and `gzip` response compression with `"compress"` in `http.middleware`. Put `"compress"` before `"static"` to compress both static files and PHP responses:
+Enable built-in `zstd` and `gzip` response compression with `"compress"` in `http.middleware`:
 
 ```toml
 [http]
@@ -299,6 +305,9 @@ root = "public"
 forbid = [".php"]
 ```
 
+> [!TIP]
+> Put `"compress"` before `"static"` in `http.middleware` to compress both static files and PHP responses.
+
 Verify compression with `curl`:
 
 ```bash
@@ -309,7 +318,7 @@ curl -i -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:8000/app.js
 
 See [The `[http.compress]` table](/docs/configuration/#http-compress), [HTTP requests and responses](/docs/http/), and [Static files](/docs/static-files/).
 
-### Static Linux binaries, Distroless images, and PHP 8.6 {#v0-10-0-distribution}
+### Static Linux binaries, Distroless images, and PHP 8.6 {#v0-10-0-distribution icon="download"}
 
 v0.10 adds PHP 8.6 builds and static single-binary Linux tarballs (`-static.tar.gz` for PHP 8.5 and 8.6). It also ships non-root Distroless container images on `gcr.io/distroless/cc-debian13:nonroot`. Container images rebuild automatically when upstream PHP or Distroless base images update.
 

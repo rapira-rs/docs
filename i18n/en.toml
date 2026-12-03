@@ -77,5 +77,8 @@ alert_warning = "Warning"
 alert_caution = "Danger"
 alert_important = "Important"
 
+badge_breaking = "Breaking"
+badge_major = "Major feature"
+
 footer_license = "MIT License"
 footer_sponsor = "Sponsor"

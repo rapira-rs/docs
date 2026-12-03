@@ -47,6 +47,22 @@ Use GitHub alert syntax for callouts. Start the block with `[!TIP]`, `[!NOTE]`, 
 > [!CAUTION]
 > Use a caution block for destructive actions or security risks.
 
+### Heading icons and badges
+
+Add Goldmark heading attributes to highlight important sections. Use `icon` for an inline SVG icon (`warning`, `package`, `layers`, `stream`, `bolt`, or `download`). Use `badge` for a section banner and pill (`breaking`, `major`, or a custom label).
+
+```markdown
+### Breaking changes {#example-breaking icon="warning" badge="breaking"}
+
+### New packing command {#example-major icon="package" badge="major"}
+
+#### Check this setting {icon="warning"}
+```
+
+#### Example warning item {icon="warning"}
+
+#### Example major feature {icon="package" badge="major"}
+
 ### Code blocks and tabs
 
 Use standard fenced code blocks with a language tag. Hugo highlights code at build time with Chroma CSS classes so every site theme styles code automatically.

@@ -1101,6 +1101,98 @@ svg {
   opacity: 1;
 }
 
+.prose .heading-marked {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.prose .heading-banner {
+  margin: 36px 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-left-color: var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.prose .heading-banner-breaking {
+  border-color: color-mix(in srgb, var(--warn) 35%, var(--border));
+  border-left-color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.prose .heading-banner-major {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.heading-icon {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.prose h4 .heading-icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+}
+
+.heading-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.heading-icon-warning {
+  color: var(--warn);
+}
+
+.heading-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.heading-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.heading-badge-breaking {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+  color: var(--text);
+}
+
+.heading-banner-breaking .heading-badge-breaking {
+  background: var(--bg);
+}
+
+.heading-badge-major {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 .prose p {
   margin: 0 0 16px;
 }
@@ -2180,6 +2272,12 @@ svg {
   }
   .prose table :not(pre) > code {
     white-space: normal;
+  }
+  .prose .heading-banner {
+    flex-wrap: wrap;
+  }
+  .prose .heading-banner .heading-text {
+    flex: 1 1 200px;
   }
 }
 

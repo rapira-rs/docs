@@ -47,6 +47,22 @@ static/blog/         # 博客封面图与配图
 > [!CAUTION]
 > 用于不可逆操作或安全风险。
 
+### 标题图标与徽章
+
+添加 Goldmark 标题属性以突出重要章节。使用 `icon` 添加行内 SVG 图标（`warning`、`package`、`layers`、`stream`、`bolt` 或 `download`）。使用 `badge` 显示章节横幅与徽章（`breaking`、`major` 或自定义文本）。
+
+```markdown
+### 破坏性变更 {#example-breaking icon="warning" badge="breaking"}
+
+### 新增打包命令 {#example-major icon="package" badge="major"}
+
+#### 检查此配置项 {icon="warning"}
+```
+
+#### 警告项示例 {icon="warning"}
+
+#### 重要特性示例 {icon="package" badge="major"}
+
 ### 代码块与标签页
 
 使用带语言标识的标准代码块。Hugo 在构建时通过 Chroma CSS 类完成语法高亮，因此所有站点主题都会自动适配代码配色。

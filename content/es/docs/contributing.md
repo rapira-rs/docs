@@ -47,6 +47,22 @@ Usa la sintaxis de alertas de GitHub: `[!TIP]`, `[!NOTE]`, `[!WARNING]` y `[!CAU
 > [!CAUTION]
 > Usa este bloque para acciones destructivas o riesgos de seguridad.
 
+### Iconos e insignias de encabezados
+
+Añade atributos de encabezado de Goldmark para destacar secciones importantes. Usa `icon` para un icono SVG en línea (`warning`, `package`, `layers`, `stream`, `bolt` o `download`). Usa `badge` para un banner de sección y una insignia (`breaking`, `major` o una etiqueta personalizada).
+
+```markdown
+### Cambios incompatibles {#example-breaking icon="warning" badge="breaking"}
+
+### Nuevo comando de empaquetado {#example-major icon="package" badge="major"}
+
+#### Comprueba esta opción {icon="warning"}
+```
+
+#### Ejemplo de aviso {icon="warning"}
+
+#### Ejemplo de función principal {icon="package" badge="major"}
+
 ### Bloques de código y pestañas
 
 Usa bloques de código estándar con su lenguaje. Hugo resalta el código al compilar mediante clases CSS de Chroma para que cada tema del sitio aplique sus propios colores automáticamente.

@@ -77,5 +77,8 @@ alert_warning = "Внимание"
 alert_caution = "Опасно"
 alert_important = "Важно"
 
+badge_breaking = "Несовместимо"
+badge_major = "Крупная функция"
+
 footer_license = "Лицензия MIT"
 footer_sponsor = "Спонсорам"

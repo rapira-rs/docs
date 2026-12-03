@@ -77,5 +77,8 @@ alert_warning = "Aviso"
 alert_caution = "Peligro"
 alert_important = "Importante"
 
+badge_breaking = "Incompatible"
+badge_major = "Función principal"
+
 footer_license = "Licencia MIT"
 footer_sponsor = "Patrocinar"
