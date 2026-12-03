@@ -1,37 +1,35 @@
 ---
 title: Build from source
-description: Requirements and instructions to compile Rapira on Linux and macOS.
+description: Requirements and instructions to compile Rapira on Linux, macOS, and Windows.
 ---
 
-Rapira compiles from source on Linux and macOS. A source build can support platforms and PHP extensions that the prebuilt binaries do not support. The build requires Rust, a C toolchain, and an embeddable PHP library. See [Installation](/docs/intro/installation) for prebuilt binaries.
+Compile Rapira from source on Linux, macOS, or Windows when prebuilt packages do not fit your environment. The build requires Rust, a C toolchain, `libclang`, and an embeddable ZTS PHP library.
 
 ## When to build from source
 
-- **No prebuilt binary supports the platform.** Examples include an uncommon CPU architecture.
-- **The distribution is older than the package requirements.** PHP 8.4 and PHP 8.5 binaries require glibc 2.34 and OpenSSL 3.0 or newer (Debian 12, Ubuntu 22.04, RHEL 9). PHP 8.6 binaries require glibc 2.34 and OpenSSL 3.3 or newer (Debian 13, Ubuntu 26.04, RHEL 9.7).
-- **The application requires other PHP extensions.** Release builds include SQLite, PostgreSQL through `pdo_pgsql` and `pgsql`, `bcmath`, `intl`, `sodium`, and `igbinary` on PHP 8.4 and PHP 8.5. See [Installation](/docs/intro/installation) for the complete extension list. Build with another PHP when the application requires extensions such as `pdo_mysql` or `gd`.
-- **You modify Rapira** or need a change that is not in a release.
+- **Unsupported platform:** Your CPU architecture or OS has no prebuilt artifact.
+- **Older host libraries:** Your Linux distribution does not meet the glibc or OpenSSL minimums in [Installation](/docs/intro/installation).
+- **Extra PHP extensions:** Your application needs extensions outside the [bundled set](/docs/intro/installation#the-bundled-php-runtime), such as `pdo_mysql` or `gd`.
+- **Local patches:** You modify Rapira or need an unreleased change.
 
 ## The toolchain
 
-The build requires these tools:
-
-- **Rust stable.** Install Rust through [rustup](https://rustup.rs/). `rust-toolchain.toml` selects the stable channel automatically. A Rust package from the distribution can have an older version.
-- **A C compiler.** The build compiles small C interface files against the PHP headers.
-- **libclang.** Bindgen uses it to create Zend API bindings during the build. The package is `libclang-dev` on Debian or Ubuntu, `clang-devel` on Fedora, and `clang` on Arch.
+- **Rust stable:** Install via [rustup](https://rustup.rs/). `rust-toolchain.toml` selects the stable channel automatically.
+- **C compiler:** Compiles Rapira's C interface against PHP headers. Use GCC or Clang on Linux, Xcode Command Line Tools on macOS, or Visual Studio C++ Build Tools on Windows.
+- **libclang:** Used by Bindgen to generate Zend API bindings. Install `libclang-dev` on Debian/Ubuntu, `clang-devel` on Fedora, `clang` on Arch, Xcode Command Line Tools on macOS, or LLVM (`clang.exe` and `libclang.dll`) on Windows.
 
 ## PHP with the embed SAPI
 
-Rapira links the PHP interpreter into its process and does not use a socket. Build thread-safe (ZTS) PHP 8.4, 8.5, or 8.6 with `--enable-zts --enable-embed=shared --disable-zend-signals`. This creates `libphp.so`, or `libphp.dylib` on macOS.
+Build thread-safe (ZTS) PHP 8.4, 8.5, or 8.6 with `--enable-zts --enable-embed=shared --disable-zend-signals`. These flags build `libphp.so` on Linux or `libphp.dylib` on macOS. Static Linux builds use `--enable-embed=static` (`libphp.a`). Windows builds produce `php8ts.dll` and `php8ts.lib`.
 
-Multiple workers with OPcache enabled require the [PHP thread-locking fix](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira checks for PHP 8.4.29, 8.5.14, or 8.6.1 or later in each minor version. On older patch releases (such as PHP 8.6.0), startup fails with exit code `1` whenever OPcache is enabled and total workers across all pools exceed `1`. Because PHP 8.5 and PHP 8.6 enable OPcache by default, build a fixed patch release, set total workers to `1`, or set `opcache.enable = 0` in `php.ini`.
+Multi-worker OPcache requires PHP 8.4.29, 8.5.14, 8.6.1, or newer. See [Choosing a PHP version](/docs/intro/installation#choosing-a-php-version) for details and workarounds.
 
 > [!NOTE]
-> **NTS PHP fallback**
+> **NTS PHP fallback (Linux and macOS only)**
 >
-> Distribution embed packages are usually non-thread-safe (NTS). A build linked to NTS PHP runs one pool with one worker. Rapira warns when `workers` is higher than `1` and refuses a second PHP pool.
+> Distribution embed packages are usually non-thread-safe (NTS). An NTS build runs one pool with one worker, warns if `workers` exceeds `1`, and rejects a second PHP pool. Windows builds require ZTS and reject NTS headers at compile time.
 
-Several distributions package an NTS embed SAPI:
+Install a Linux distribution NTS embed package only if one worker in one pool is enough:
 
 ```bash
 sudo apt install php8.4-dev libphp8.4-embed   # Debian/Ubuntu (deb.sury.org / ppa:ondrej)
@@ -42,23 +40,22 @@ sudo pacman -S php php-embed                  # Arch
 > [!WARNING]
 > **macOS has no packaged embed SAPI**
 >
-> The Homebrew `php` formula does not include the embed SAPI. Build PHP from source on macOS.
+> The Homebrew `php` formula omits the embed SAPI. Build PHP from source on macOS.
 
 ### Building PHP from source
 
-Build ZTS PHP from source for multiple workers or custom extensions.
+Build ZTS PHP from source for multiple workers or custom extensions. `.github/php-configure-flags.txt` lists the configure options for bundled extensions (`bcmath`, `intl`, `pdo_pgsql`, `pgsql`, `sodium`).
 
-`.github/php-configure-flags.txt` contains the configuration options for extensions bundled with PHP releases. These include `bcmath`, `intl`, `pdo_pgsql`, `pgsql`, and `sodium`.
+Install PHP build dependencies:
 
-Install the build dependencies on Debian or Ubuntu:
-
+{{< code-group >}}
+{{< code-tab label="Linux (Debian / Ubuntu)" >}}
 ```bash
 sudo apt-get update
 sudo apt-get install -y build-essential pkg-config curl git autoconf bison re2c libclang-dev llvm-dev libssl-dev libcurl4-openssl-dev libxml2-dev libonig-dev libsqlite3-dev zlib1g-dev libffi-dev libicu-dev libpq-dev libargon2-dev libreadline-dev libsodium-dev
 ```
-
-Install the build dependencies on macOS:
-
+{{< /code-tab >}}
+{{< code-tab label="macOS" >}}
 ```bash
 brew install autoconf bison re2c pkg-config openssl@3 curl oniguruma libxml2 sqlite libffi gettext icu4c libpq argon2 readline libsodium
 export PATH="$(brew --prefix bison)/bin:$PATH"
@@ -67,16 +64,27 @@ for lib in openssl@3 curl oniguruma libxml2 sqlite libffi icu4c libpq libsodium;
 done
 export PKG_CONFIG_PATH
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+# Install PowerShell 7, Visual Studio C++ Build Tools (MSVC + Windows SDK),
+# LLVM (clang.exe + libclang.dll), and CMake (for ARM64 PHP 8.4/8.5 dependencies).
+# Use the PHP build scripts in the Windows repository:
+.\ci\resolve-php.ps1
+.\ci\build-php.ps1
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-From the Rapira source directory, run the `php` target with a dedicated `php-src` checkout:
+On Linux and macOS, run `make php` from the Rapira source directory against a dedicated `php-src` checkout:
 
 ```bash
 make php PHP_SRC=/path/to/php-src
 ```
 
-The target builds ZTS PHP with the shared embed library and installs it under `$HOME/.local/share/php-zts`. It enables `sodium` in the prefix `etc/php/conf.d` directory. Set `PHP_PREFIX` to install to another location.
+This target builds ZTS PHP with the shared embed library under `$HOME/.local/share/php-zts` and enables `sodium` in `etc/php/conf.d`. Set `PHP_PREFIX` to install elsewhere.
 
-To build the core extension set directly in the `php-src` directory:
+To build directly inside `php-src`:
 
 ```bash
 export PHP_PREFIX="$HOME/.local/share/php-zts"
@@ -86,17 +94,17 @@ make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
 ```
 
-These commands do not build `igbinary`. On macOS, pass `--with-iconv="$(xcrun --show-sdk-path)/usr"` and `--with-gettext="$(brew --prefix gettext)"` to `./configure`, or run [the build script](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh). For the complete release extension set on PHP 8.4 and PHP 8.5, use [the build script](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh). It downloads the pinned `igbinary` archive, verifies its SHA-256 checksum, and passes `--enable-igbinary`. Rapira does not bundle `redis`.
+Direct `./configure` builds skip `igbinary`. On macOS, pass `--with-iconv="$(xcrun --show-sdk-path)/usr"` and `--with-gettext="$(brew --prefix gettext)"` to `./configure`. To match the exact release extension set (including verified `igbinary` on PHP 8.4 and PHP 8.5), run [`.github/build-php.sh`](https://github.com/rapira-rs/rapira/blob/main/.github/build-php.sh).
 
-### The plain `libphp.so` name
+### Plain `libphp.so` symlink on Debian and Ubuntu
 
-The build links `-lphp`. It searches `lib` and `lib64` under the PHP prefix. One of these directories must contain `libphp.so`, or `libphp.dylib` on macOS. Debian and Ubuntu provide only the versioned `libphp8.4.so`. Create a link with the required name in the prefix `lib` or `lib64` directory:
+The linker searches `lib` and `lib64` under the PHP prefix for `-lphp` (`libphp.so` on Linux, `libphp.dylib` on macOS). Debian and Ubuntu ship only versioned names such as `libphp8.4.so`. Create a `libphp.so` symlink:
 
 ```bash
-sudo ln -sf /usr/lib/libphp8.4.so /usr/lib/libphp.so        # Debian/Ubuntu
+sudo ln -sf /usr/lib/libphp8.4.so /usr/lib/libphp.so
 ```
 
-Without root access, put the link in a user directory. Configure the linker and loader to use it:
+Without root access, put the symlink in a user directory and point the linker and loader to it:
 
 ```bash
 mkdir -p ~/.local/phplib
@@ -107,8 +115,10 @@ export LD_LIBRARY_PATH="$HOME/.local/phplib:/usr/lib"
 
 ## Building Rapira
 
-After PHP installation, set `PHP_CONFIG` to the `php-config` of your installed PHP. Use `${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/php-config` for a source build, or `php-config` (or `php-config8.4`) for a distribution package. Then build Rapira with Cargo:
+Set `PHP_CONFIG` to your installed `php-config` on Linux or macOS (or pass your PHP devel/runtime paths to `dev.ps1` on Windows), then build:
 
+{{< code-group >}}
+{{< code-tab label="Linux" >}}
 ```bash
 git clone https://github.com/rapira-rs/rapira.git
 cd rapira
@@ -116,21 +126,38 @@ export PHP_CONFIG="${PHP_CONFIG:-${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/p
 PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
 PHP_LIB_DIR="$PHP_PREFIX_DIR/lib"
 [ -d "$PHP_PREFIX_DIR/lib64" ] && PHP_LIB_DIR="$PHP_PREFIX_DIR/lib64:$PHP_LIB_DIR"
-export LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" # Linux
+export LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg tokio_unstable"
 cargo build --release
 ```
+{{< /code-tab >}}
+{{< code-tab label="macOS" >}}
+```bash
+git clone https://github.com/rapira-rs/rapira.git
+cd rapira
+export PHP_CONFIG="${PHP_CONFIG:-${PHP_PREFIX:-$HOME/.local/share/php-zts}/bin/php-config}"
+cargo build --release
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+git clone https://github.com/rapira-rs/rapira-windows.git
+cd rapira-windows
+.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task build
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-The Tokio file reader uses io_uring on Linux when the kernel permits it. Keep `--cfg tokio_unstable` when you set `RUSTFLAGS`. The build writes the binary to `target/release/rapira`.
+Keep `--cfg tokio_unstable` in `RUSTFLAGS` on Linux so the Tokio file reader can use `io_uring` when the kernel allows it. Cargo writes the executable to `target/release/rapira` (or `rapira.exe` on Windows).
 
 > [!TIP]
-> Run `make test` to validate the build configuration. It finds `libphp.so` or `libphp.dylib` through `PHP_CONFIG` and passes `--cfg tokio_unstable` automatically.
+> Run `make test` on Linux or macOS (or `.\dev.ps1 -Devel ... -Runtime ... -Task test` on Windows) to validate your build configuration.
 
-## Running the binary you built
+## Running the binary
 
-Rapira loads `libphp.so`, or `libphp.dylib`, when the process starts. A library in a standard system directory needs no extra configuration. For another directory, configure the loader. The loaded library must have the same PHP minor version as the PHP that `php-config` selected for the build. Otherwise, Rapira stops at boot with an error.
+Rapira loads its PHP library at startup (`libphp.so`, `libphp.dylib`, or `php8ts.dll`). If the library sits outside a standard search path, set the dynamic loader path. The runtime library must match the PHP minor version used at compile time, or Rapira exits at startup.
 
-Use the `worker.php` from [Quickstart](/docs/intro/quickstart). Create `rapira.toml` next to it:
+Create `rapira.toml` next to `worker.php` from [Quickstart](/docs/intro/quickstart):
 
 ```toml
 [http]
@@ -141,28 +168,33 @@ entrypoint = "worker.php"
 mode = "worker"
 ```
 
+Start the compiled server:
+
+{{< code-group >}}
+{{< code-tab label="Linux" >}}
 ```bash
 PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
 PHP_LIB_DIR="$PHP_PREFIX_DIR/lib"
 [ -d "$PHP_PREFIX_DIR/lib64" ] && PHP_LIB_DIR="$PHP_PREFIX_DIR/lib64:$PHP_LIB_DIR"
-LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml         # Linux
-DYLD_LIBRARY_PATH="$PHP_LIB_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml   # macOS
+LD_LIBRARY_PATH="$PHP_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml
 ```
+{{< /code-tab >}}
+{{< code-tab label="macOS" >}}
+```bash
+PHP_PREFIX_DIR="$("$PHP_CONFIG" --prefix)"
+DYLD_LIBRARY_PATH="$PHP_PREFIX_DIR/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" ./target/release/rapira serve /path/to/app/rapira.toml
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+$env:Path = "$env:PHP_RUNTIME;$env:Path"
+.\target\release\rapira.exe serve C:\app\rapira.toml
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-> [!TIP]
-> **OPcache on PHP 8.4**
->
-> PHP 8.4 builds OPcache as a separate `opcache.so` file. Set `zend_extension` to its absolute path in `php.ini` to load it. PHP 8.5 and PHP 8.6 include OPcache in `libphp`.
+On PHP 8.4, load `opcache.so` via `zend_extension` in `php.ini`. See [php.ini](/docs/intro/installation#php-ini).
 
-The result has the same functions as a packaged server. See [Quickstart](/docs/intro/quickstart), [CLI](/docs/cli), and [Configuration](/docs/configuration).
+## Contributing to Rapira
 
-## Working on Rapira itself
-
-`make test` runs the unit tests and the end-to-end tests. `make stubs` regenerates each `*_arginfo.h` header from the `*.stub.php` file next to it under `crates/`. It uses PHP's `gen_stub.php`. Set `GEN_STUB` when `make` cannot find that file. For each pull request, CI runs the build, the tests, `cargo fmt`, Clippy, and coverage.
-
-- `make test_unit` runs workspace unit tests.
-- `make test_e2e` builds the server and runs the binary-based end-to-end tests serially. `make test` runs both suites in order.
-- `make coverage` writes unit and end-to-end coverage to `lcov.info`. It requires `cargo-llvm-cov` and the `llvm-tools-preview` Rust component.
-- `make grpc_fixtures` regenerates gRPC descriptor fixtures. It uses Go by default. Set `BUF=/path/to/buf` to use an installed Buf executable.
-
-See the [core contributor guide](https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md) for test placement, lint commands, and fuzz commands. The fuzz workflow runs each target for 60 seconds on pull requests and 30 minutes twice weekly.
+Run `make test` (`make test_unit` and `make test_e2e`) on Linux or macOS, or `.\dev.ps1 -Task test` on Windows. See [CONTRIBUTING.md](https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md) for stub generation (`make stubs`), coverage, gRPC fixtures, lint checks, and fuzz targets.

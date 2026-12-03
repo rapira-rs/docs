@@ -3,11 +3,11 @@ title: "Contributing to the docs"
 description: "How to edit, translate, and build the Rapira documentation site."
 ---
 
-The Rapira documentation site uses Hugo and Pagefind. Every page is a static HTML file with plain CSS and minimal JavaScript.
+The Rapira documentation site uses Hugo and Pagefind to produce static HTML with plain CSS and minimal JavaScript.
 
 ## Repository layout
 
-Content files live under `content/` with one directory per locale: `en`, `ru`, `es`, `zh`, and `pl`.
+Content files live under `content/` with one directory per locale (`en`, `ru`, `es`, `zh`, and `pl`):
 
 ```text
 content/en/docs/     # English documentation (canonical)
@@ -31,7 +31,7 @@ Write English documentation in ASD-STE100 Simplified Technical English. Use acti
 
 ### Callouts
 
-Use GitHub alert syntax for callouts. Start the block with `[!TIP]`, `[!NOTE]`, `[!WARNING]`, or `[!CAUTION]`. Add a bold first line when the callout needs a title.
+Use GitHub alert syntax (`[!TIP]`, `[!NOTE]`, `[!WARNING]`, or `[!CAUTION]`). Add a bold first line when a callout needs a title:
 
 > [!TIP]
 > **Specific title**
@@ -49,7 +49,7 @@ Use GitHub alert syntax for callouts. Start the block with `[!TIP]`, `[!NOTE]`, 
 
 ### Heading icons and badges
 
-Add Goldmark heading attributes to highlight important sections. Use `icon` for an inline SVG icon (`warning`, `package`, `layers`, `stream`, `bolt`, or `download`). Use `badge` for a section banner and pill (`breaking`, `major`, or a custom label).
+Add Goldmark heading attributes to highlight important sections. Use `icon` for an inline SVG icon (`warning`, `package`, `layers`, `stream`, `bolt`, or `download`). Use `badge` for a section banner and pill (`breaking`, `major`, or a custom label):
 
 ```markdown
 ### Breaking changes {#example-breaking icon="warning" badge="breaking"}
@@ -65,7 +65,7 @@ Add Goldmark heading attributes to highlight important sections. Use `icon` for 
 
 ### Code blocks and tabs
 
-Use standard fenced code blocks with a language tag. Hugo highlights code at build time with Chroma CSS classes so every site theme styles code automatically.
+Use fenced code blocks with a language tag. Hugo highlights code at build time with Chroma CSS classes so every theme styles code automatically:
 
 ```rust
 fn main() {
@@ -73,37 +73,42 @@ fn main() {
 }
 ```
 
-Use the `code-group` and `code-tab` shortcodes to show alternative commands for one task:
+Use `code-group` and `code-tab` shortcodes for platform-specific or alternative commands:
 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -fsSL https://rapira.rs/install.sh | sh
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64.tar.gz
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-brew install rapira-rs/tap/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-macos-aarch64.tar.gz
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+irm https://rapira.rs/install.ps1 | iex
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
 ### Diagrams
 
-Use inline SVG shortcodes styled with theme CSS variables so diagrams adapt to all site themes without client-side rendering libraries.
+Use inline SVG shortcodes with theme CSS variables. Diagrams adapt to all site themes without client-side rendering libraries:
 
 {{< build-diagram >}}
 
 ### Collapsible FAQ items
 
-Use `<details class="faq-item">` inside `<section class="faq-section">` for optional questions at the end of a section.
+Use `<details class="faq-item">` inside `<section class="faq-section">` for optional questions at the end of a section:
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Does the site require Node.js to build?</summary>
 <div class="faq-answer">
 
-No. The site builds with Hugo Extended, Pagefind, and Python 3 for release metadata.
+No. Hugo Extended, Pagefind, and Python 3 build the site.
 
 </div>
 </details>
@@ -111,7 +116,7 @@ No. The site builds with Hugo Extended, Pagefind, and Python 3 for release metad
 
 ### Tables
 
-Use standard GitHub Flavored Markdown tables.
+Use standard GitHub Flavored Markdown tables:
 
 | Feature | Tool |
 | --- | --- |
@@ -122,12 +127,12 @@ Use standard GitHub Flavored Markdown tables.
 ## Adding a page
 
 1. Create the Markdown file under `content/en/docs/` and each translation directory.
-2. Add the page entry to `data/nav.toml` and its translated sidebar label to each `i18n/<lang>.toml` file.
+2. Add the page entry to `data/nav.toml`. Add its translated sidebar label to each `i18n/<lang>.toml` file.
 3. Link internal pages with clean paths such as `/docs/configuration/`. The build fails on broken internal links.
 
 ## Adding a blog post
 
-Create the English post as `content/en/blog/<slug>.md` and add matching translations under `ru`, `es`, `zh`, and `pl`. Place images in `static/blog/<slug>/`. Hugo resizes blog list thumbnails automatically during the build.
+Create the English post as `content/en/blog/<slug>.md`. Add matching translations under `content/ru/blog/`, `content/es/blog/`, `content/zh/blog/`, and `content/pl/blog/`. Store images in `static/blog/<slug>/`; Hugo resizes blog list thumbnails automatically during the build:
 
 ```yaml
 ---
@@ -139,15 +144,16 @@ image: /blog/<slug>/preview.jpg
 ---
 ```
 
-Set optional `imageDark` when a cover image has a separate dark-theme variant.
+Set `imageDark` when a cover image has a separate dark-theme variant.
 
 ## Building locally
 
-Install Hugo Extended (`v0.171.0` or newer) and `pagefind_extended`.
+Install Hugo Extended (`v0.171.0` or newer), `pagefind_extended`, and `lychee`:
 
 ```bash
-python3 scripts/fetch-releases.py   # Fetch GitHub releases and star count into data/releases.json.
-hugo server                         # Start the local development server with live reload.
-hugo --gc --minify                  # Build the static site into public/.
-pagefind_extended --site public     # Build multilingual search indexes in public/pagefind/.
+python3 scripts/fetch-releases.py                   # Fetch GitHub releases and star count into data/releases.json.
+hugo server                                         # Start the local development server with live reload.
+hugo --gc --minify                                  # Build the static site into public/.
+pagefind_extended --site public                     # Build multilingual search indexes in public/pagefind/.
+lychee --offline --root-dir "$PWD/public" public    # Verify all generated links and anchors.
 ```

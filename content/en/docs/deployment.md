@@ -1,19 +1,17 @@
 ---
 title: Running in production
-description: A production systemd unit, configuration layout, reverse proxy, reload process, JSON logs, health checks, metrics, and worker replacement.
+description: Production Linux systemd unit, configuration layout, reverse proxy, zero-downtime reloads, JSON logs, health checks, metrics, and worker recycling.
 ---
 
-Production deployments must keep Rapira available after restarts and code changes. They start Rapira during system initialization and restart it after failures. They also reload code without dropped requests and keep logs. This page describes a systemd unit, a reverse proxy, health checks, metrics, and persistent worker settings.
+This guide shows a production Linux deployment using systemd, a reverse proxy, JSON logs, health probes, and worker recycling. Install Rapira first as described in [Installation](/docs/intro/installation).
 
-Rapira does not define a deployment layout. It does not require a specific configuration path or process supervisor. This page establishes the convention that the other documentation uses. Install the binary first, as described in [Installation](/docs/intro/installation).
+For containers, use `ghcr.io/rapira-rs/rapira` or non-root Distroless tags (`php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless`) with `--read-only --tmpfs /tmp:rw,mode=1777`. Always pass `--init` so an init process reaps exited child processes. Use your container runtime's restart policy instead of systemd. See [Docker](/docs/intro/installation#docker) and [Distroless images](/docs/intro/installation#distroless).
 
-Rapira is also available as the `ghcr.io/rapira-rs/rapira` container image. The image contains PHP, and you add your application to it. Smaller non-root Distroless images (`php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless`) omit the shell and package manager and run cleanly with `--read-only --tmpfs /tmp:rw,mode=1777`. Start the container with `--init` so that an init process removes exited child processes. A container uses the restart policy of its runtime instead of the systemd unit. The other configuration settings do not change. See [Docker](/docs/intro/installation#docker) and [Distroless images](/docs/intro/installation#distroless) for more information.
+## Systemd unit
 
-## A systemd unit
+Rapira replaces php-fpm. Systemd monitors the single `rapira` process directly without a separate process manager.
 
-Rapira can replace php-fpm. One server process manages all listeners and PHP worker threads. Each pool runs a fixed number of workers, set by `workers`. Systemd monitors that single server process. A separate process manager is not necessary.
-
-The `.deb` and `.rpm` packages install the binary and the embedded PHP runtime. They do not install a service unit or `php.ini`. These files contain site-specific settings. Package updates must not replace them. See [Installation](/docs/intro/installation) for the installed files.
+The `.deb` and `.rpm` packages install `/usr/bin/rapira` and its embedded PHP runtime without a service unit or `php.ini`. See [Installation](/docs/intro/installation).
 
 Create `/etc/systemd/system/rapira.service`:
 
@@ -36,51 +34,44 @@ Environment=PHPRC=/etc/rapira
 WantedBy=multi-user.target
 ```
 
-Reload the systemd configuration:
+Reload systemd and start the service:
 
 ```bash
 sudo systemctl daemon-reload
-```
-
-Enable Rapira with `--now`:
-
-```bash
 sudo systemctl enable --now rapira
 ```
 
-The unit uses these settings:
+Key unit settings:
 
-- `Type=exec`: Rapira runs in the **foreground**, so `$MAINPID` identifies the server process.
-- `ExecReload`: `systemctl reload rapira` sends `SIGUSR2` to the server. This signal starts the reload process described below.
-- `KillMode=mixed`: systemd sends `SIGTERM` only to Rapira so `proc_open()` child processes keep running while Rapira drains. After Rapira exits or `TimeoutStopSec` expires, systemd sends `SIGKILL` to remaining processes.
-- `Restart=on-failure`: systemd restarts Rapira after a failure. It does not restart Rapira after a normal stop.
-- `RuntimeDirectory=rapira`: systemd creates `/run/rapira` during start and removes it during stop. The examples below put the pidfile and Unix socket in this directory.
-- `Environment=PHPRC`: PHP uses this directory to find `php.ini`.
+- `Type=exec`: Rapira runs in the foreground, so `$MAINPID` is the server process.
+- `ExecReload`: `systemctl reload rapira` sends `SIGUSR2` for a zero-downtime reload.
+- `KillMode=mixed`: Sends `SIGTERM` only to Rapira so `proc_open()` children keep running during drain, then sends `SIGKILL` after Rapira exits or `TimeoutStopSec` expires.
+- `Restart=on-failure`: Restarts after crashes without restarting after normal stops.
+- `RuntimeDirectory=rapira`: Creates `/run/rapira` on start and removes it on stop (used below for the pidfile and Unix socket).
+- `Environment=PHPRC`: Points PHP to `/etc/rapira/php.ini`.
 
-Set memory and CPU limits on the service unit or container, for example `MemoryMax=` and `CPUQuota=`.
+Set `MemoryMax=` and `CPUQuota=` on the unit (or container limits) to bound server resources.
 
 > [!TIP]
 > **Running as a non-root user**
 >
-> Add `User=` and `Group=` to the `[Service]` block. Systemd gives that account ownership of `RuntimeDirectory`. The account can then create the pidfile and Unix socket in `/run/rapira/`. It usually cannot create files directly in `/run`.
+> Set `User=` and `Group=` under `[Service]`. Systemd grants that user ownership of `/run/rapira/` (`RuntimeDirectory`) so it can create pidfiles and Unix sockets without write access to `/run`.
 
-Two applications on one host require separate configuration files, units, and listen addresses. A systemd template unit such as `rapira@.service` can define them. Each instance initializes PHP and creates its own worker pools.
+To run multiple applications on one host, use a template unit such as `rapira@.service` with separate configuration files and listen addresses.
 
 ## Configuration paths
 
-This guide uses `/etc/rapira/rapira.toml` for Rapira settings. It puts `php.ini` in the same directory and sets `PHPRC=/etc/rapira`. An unpacked `rapira` binary does not contain these paths; the `CONFIG` argument accepts any file path, and PHP uses `PHPRC` to find its configuration. To embed `rapira.toml`, an optional `php.ini`, and the application directory inside the executable, see [Packing an application](/docs/packing). Use different paths when the system configuration requires them.
+This layout places `rapira.toml` and `php.ini` in `/etc/rapira/` and sets `PHPRC=/etc/rapira`. An unpacked `rapira` binary has no compiled-in config path; pass any file to `rapira serve` and set `PHPRC` so PHP finds `php.ini`. See [Packing an application](/docs/packing) to embed config and code into one executable.
 
-Rapira can run without a `php.ini`. Its defaults write PHP diagnostics to the log instead of HTTP responses. Create `/etc/rapira/php.ini` to configure OPcache, a memory limit, or a time zone. See [Logging](/docs/logging) for diagnostic settings.
+Rapira runs without `php.ini` and defaults to logging PHP errors rather than printing them in responses. Create `/etc/rapira/php.ini` to configure OPcache, `memory_limit`, or time zones. On PHP 8.4, load `opcache.so` via `zend_extension` (PHP 8.5 and PHP 8.6 bundle OPcache in `libphp`; see [php.ini](/docs/intro/installation#php-ini)).
 
-On PHP 8.4, OPcache is a separate `opcache.so` file. Load it with a `zend_extension` line in `php.ini`, as described in [php.ini](/docs/intro/installation#php-ini). PHP 8.5 and PHP 8.6 include OPcache in `libphp`.
+Relative paths (`entrypoint`, `server.pidfile`, relative `unix:` sockets) resolve against the directory containing `rapira.toml`. When `rapira.toml` lives in `/etc/rapira/` outside the application directory, use an absolute `entrypoint` path.
 
-A relative `http.pool.entrypoint` uses the **configuration file directory** as its base. In this layout, `entrypoint = "index.php"` means `/etc/rapira/index.php`. Use an absolute entry point path in production. `server.pidfile` and relative `unix:` listen paths use the same resolution rule.
-
-Each classic request and each Worker or Dispatcher app instance starts in the resolved entry point directory. PHP file operations with relative paths use that thread-local directory. PHP does not search the working directory for `php.ini`, so set `PHPRC`. On ZTS, `proc_open()` without a `$cwd` argument starts the child in the server's `WorkingDirectory=`; pass `getcwd()` as `$cwd` to use the app directory. See [Configuration](/docs/configuration) for all keys and defaults.
+Each Classic request and each Worker or Dispatcher app instance starts in the resolved entry script directory, and PHP file operations use that thread-local directory. Calling `proc_open()` without `$cwd` starts children in the systemd `WorkingDirectory=`. Pass `getcwd()` as `$cwd` to use the application directory. See [Configuration](/docs/configuration).
 
 ## Reverse proxy
 
-Rapira accepts plain HTTP and does not provide TLS settings. A [TLS termination proxy](https://en.wikipedia.org/wiki/TLS_termination_proxy) accepts HTTPS from a client, decrypts the connection, and sends plain HTTP to Rapira. Use nginx, Caddy, HAProxy, or a cloud load balancer for this task. Connect the proxy to Rapira through loopback or a Unix socket. A public Rapira address also uses plain HTTP.
+Rapira accepts plain HTTP and does not terminate TLS. Put a [TLS termination proxy](https://en.wikipedia.org/wiki/TLS_termination_proxy) (nginx, Caddy, HAProxy, or a cloud load balancer) in front of Rapira over loopback or a Unix socket:
 
 ```toml
 [http]
@@ -88,23 +79,23 @@ listen = "127.0.0.1:8000"
 # listen = "unix:/run/rapira/rapira.sock"
 ```
 
-Rapira creates the Unix socket with mode `0666`. Any process that can access the runtime directory can connect to the socket. Rapira does not configure the socket mode. Use directory permissions to restrict access. For this unit, set `RuntimeDirectoryMode=0750`. Set `Group=` to a group that includes the proxy account.
+Rapira creates Unix sockets with mode `0666`. Restrict access through directory permissions: set `RuntimeDirectoryMode=0750` and set `Group=` to a group containing the proxy user.
 
-Forward fields with hyphens, such as `X-Forwarded-For`. Do not use names such as `X_Forwarded_For`. In Classic and Worker modes, a name with `_` or `.` can map to the same `$_SERVER` key as the name with hyphens. In these modes, Rapira always removes each name with a character other than an ASCII letter, a digit, or a hyphen. The [HTTP page](/docs/http) explains the mapping.
+Use hyphenated proxy headers such as `X-Forwarded-For`, never underscores (`X_Forwarded_For`). In Classic and Worker modes, Rapira strips request headers containing characters other than ASCII letters, digits, and hyphens. See [Header names and `$_SERVER` keys](/docs/http).
 
-Rapira can serve static assets with the [static file middleware](/docs/static-files). The proxy does not need a second copy of the document root. A proxy or CDN can serve the assets instead.
+Serve static files with the [static file middleware](/docs/static-files), a reverse proxy, or a CDN.
 
-## Zero-downtime deploys
+## Zero-downtime deploys {#zero-downtime-deploys}
 
-Deploy the new code. Then reload Rapira:
+Deploy new code, then reload Rapira:
 
 ```bash
 sudo systemctl reload rapira
 ```
 
-This command sends `SIGUSR2` to the server. Each worker recycles its app on the same thread, and the new app serves later requests. No connection closes, and no request is lost. See [Process model](/docs/process-model#a-reload-restarts-the-apps) for more information.
+`SIGUSR2` recycles every app instance in place without closing listeners or dropping requests. See [A reload restarts the apps](/docs/process-model#a-reload-restarts-the-apps).
 
-Send the signal directly when systemd does not manage the process. Set `server.pidfile` to record the server process identifier. Create the pidfile directory before you start Rapira. Alternatively, select a directory that exists. The server does not start if it cannot write the file.
+Without systemd, configure `server.pidfile` in an existing directory (startup fails if the directory is missing) and send `SIGUSR2` directly:
 
 ```toml
 [server]
@@ -116,26 +107,25 @@ stop_timeout_secs = 30
 kill -USR2 "$(cat /run/rapira/rapira.pid)"
 ```
 
-Rapira removes the pidfile on normal shutdown and on direct host exits (`70`, `101`, `124`, `130`). A file that remains indicates `SIGKILL`, a fatal crash signal, or a system failure; the next start overwrites it.
+Rapira removes the pidfile on normal shutdown and direct host exits (`70`, `101`, `124`, `130`). A leftover pidfile indicates `SIGKILL`, a crash signal, or a power loss; the next start overwrites it.
 
-`stop_timeout_secs` limits the total shutdown wait (default `30` seconds). Open connections drain for `stop_timeout_secs` minus five seconds, or half the stop timeout if it is below ten seconds. Set systemd `TimeoutStopSec` above `stop_timeout_secs`.
+`stop_timeout_secs` (default `30` s) limits total shutdown (drain gets `stop_timeout_secs - 5` s, or half when below `10` s). Set systemd `TimeoutStopSec` higher than `stop_timeout_secs`.
 
-A deployment can put each application version in its own directory and switch a symbolic link in the entry point path to the new directory. A reload after the switch moves every worker of every pool to the new version: the code, the working directory, and the default sendfile root. Reload Rapira immediately after the switch. Before the reload, an app that recycles for another cause, for example after `max_requests`, starts in the new version. Thus, the pool runs two versions until the reload.
-
-A reload empties OPcache, so it also loads the new PHP code when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` is set. One worker resets OPcache while peers wait, and later requests compile their files again.
+For symlinked release directories, switch the symlink and reload immediately. Workers resolve the new target and update their working directory and default sendfile root. They also reset OPcache with `opcache.validate_timestamps = 0` unless `opcache.file_cache` or `opcache.restrict_api` is set. Before the reload runs, a worker that recycles for another reason (such as `max_requests`) starts on the new release. The pool temporarily runs two versions until the reload completes.
 
 > [!WARNING]
-> **What a reload does not do**
+> **What a reload does not reload**
 >
-> A reload recycles the apps but does not restart the server process. Rapira keeps the binary and the settings from `rapira.toml` and `php.ini`. It also keeps the gRPC descriptor set and the `[grpc.auth]` tokens file. A reload does not download a descriptor set from its URL again. In a packed binary running from the in-memory `/app` VFS, the embedded `/app` bundle is also immutable. Restart Rapira after you change one of these files or replace a packed binary. Also restart it after you change a file that `opcache.preload` loads. PHP loads these files one time when the server starts.
+> A reload recycles PHP apps without restarting the server process. Restart Rapira after changing any of these:
 >
-> When `opcache.restrict_api` is set, a reload does not empty OPcache. With this setting and `opcache.validate_timestamps = 0`, restart Rapira after each deployment.
->
-> With `opcache.file_cache` and `opcache.validate_timestamps = 0`, a reload and a restart do not load the new code of a changed file. A reload empties only the shared memory of OPcache. OPcache then reads the old script from the file cache and does not check the file time. After you replace the files, empty the `opcache.file_cache` directory. Then reload or restart Rapira. As an alternative, deploy each release to a new directory, so that each changed file gets a new path.
+> - The `rapira` binary, an embedded `/app` VFS bundle, `rapira.toml`, or `php.ini`.
+> - `grpc.descriptor_set` (file or URL), `[grpc.auth]` tokens file, or `opcache.preload` scripts.
+> - PHP code when `opcache.validate_timestamps = 0` and you set `opcache.restrict_api`.
+> - PHP code when `opcache.validate_timestamps = 0` and you enable `opcache.file_cache`. Clear the file cache directory before reloading or restarting, or deploy each release to a new directory.
 
 ## Logs
 
-Rapira writes filtered log records to **stderr**. Systemd sends stderr to the journal. Use JSON format for stderr in production:
+Rapira writes logs to **stderr**, which systemd captures in journald. Use JSON format in production:
 
 ```toml
 [log]
@@ -143,17 +133,17 @@ level = "info"
 format = "json"
 ```
 
-Each line contains one object with `timestamp`, `level`, `target`, and `fields`. The `fields` object contains `message` and other event fields. The timestamp uses RFC 3339 UTC. Rapira escapes newline characters in messages. Journald sends the object to log collectors without changes.
+Each line is one JSON object (`timestamp` in RFC 3339 UTC, `level`, `target`, `fields`) with newlines escaped:
 
 ```bash
 journalctl -u rapira -f
 ```
 
-Configure a log collector to read the unit journal. Alternatively, send Rapira stderr directly to the collector. The collector can parse each record as JSON without regular expressions. See [Logging](/docs/logging) for target levels and the `RUST_LOG` override.
+Read the journal with your log collector, or send Rapira stderr directly to the collector. See [Logging](/docs/logging).
 
 ## Health checks and metrics
 
-Add an `[observability]` table to serve health probes and Prometheus metrics. Rapira runs this listener on a separate thread without PHP. `GET /livez` shows that the server runs. `GET /readyz` shows that each PHP pool has an idle or active worker. `GET /metrics` returns the metrics in the Prometheus text format.
+Enable `[observability]` to expose `/livez`, `/readyz`, and Prometheus `/metrics` on a separate non-PHP thread:
 
 ```toml
 [observability]
@@ -164,11 +154,11 @@ listen = "127.0.0.1:9180"
 [observability.probes]
 ```
 
-The endpoints have no authentication and no TLS. Use a loopback address or a Unix socket. See [Metrics and health checks](/docs/observability) for status codes, probe examples, and the metric reference.
+Bind `[observability]` to loopback or a Unix socket because it has no authentication or TLS. See [Metrics and health checks](/docs/observability).
 
 ## Recycling and request timeouts
 
-In [Worker and Dispatcher modes](/docs/execution-modes), a worker keeps application state between requests. Thus, a memory leak can increase memory use over time. Use these settings to limit the effect:
+In [Worker and Dispatcher modes](/docs/execution-modes), set recycling and watchdog limits on `[http.pool]` and `[grpc.pool]`:
 
 ```toml
 [http.pool]
@@ -176,10 +166,6 @@ max_requests = 500
 request_terminate_timeout_secs = 30
 ```
 
-The `[grpc.pool]` table accepts the same keys.
+`max_requests` recycles each app instance after a randomized count (up to `1.5 × max_requests`) to free leaked PHP memory without dropping requests. It does not free native C or extension leaks, and Classic mode ignores it. `request_terminate_timeout_secs` interrupts stuck PHP units and exits `124` if every worker stays blocked past the 5-second grace period.
 
-`max_requests` recycles the app on a worker thread after the specified unit count. Listeners, connections, and the pool queue stay, so no request is lost. Rapira adds a random count of up to half the limit for each worker to prevent simultaneous recycles. The recycle frees the PHP memory of the app. It does not free memory that an extension or a C library leaks outside PHP. Classic mode ignores this setting.
-
-`request_terminate_timeout_secs` sets a wall-clock watchdog limit for one unit. At the limit, the watchdog interrupts PHP and wakes a blocked response write. Native I/O can continue waiting, so set timeouts on sockets and database calls. After five more seconds, Rapira logs a still-blocked worker once while other workers keep serving. Rapira exits with code `124` only if every worker in one pool stays blocked after the grace period.
-
-Set `memory_limit` in `php.ini` and set container or systemd memory limits for the Rapira process. See [Process model](/docs/process-model) for pool sizing, boot failure retries, `SIGRTMAX`, and `execution_clock`.
+Set `memory_limit` in `php.ini`. Also set container or systemd memory limits for the Rapira process. See [Process model](/docs/process-model).

@@ -1,61 +1,41 @@
 ---
 title: 安装
-description: "通过 deb、RPM 或压缩包安装 Rapira。校验文件的校验和。确认随附的 libphp 构建。"
+description: 在 Linux、macOS、Windows 或 Docker 上安装 Rapira，验证校验和并配置 php.ini。
 ---
 
-每个 Linux 或 macOS 软件包或压缩包都包含 `rapira` 二进制文件及其线程安全（ZTS）`libphp` 解释器库。服务器将此库加载到自己的进程中。这些软件包和压缩包不包含 `php` 命令、php-fpm 或 ini 目录。Rapira 不需要系统安装 PHP。Windows ZIP 文件请参阅 [Windows](#windows)。
+每个 Rapira 软件包或归档文件都随附 `rapira` 可执行文件和嵌入式的线程安全（ZTS）PHP 运行时。Rapira 将 PHP 直接加载到其进程中，无需系统安装 PHP。软件包和归档文件不包含 `php` CLI 命令或 `php-fpm`。
 
 <section class="faq-section">
 <details class="faq-item">
-<summary><code>libphp</code> 是什么，它与 PHP 命令有什么不同？</summary>
+<summary>什么是 <code>libphp</code>，为什么 Rapira 要随附 PHP？</summary>
 <div class="faq-answer">
 
-PHP 为其引擎构建多种接口。这些接口叫服务器应用程序编程接口，即 SAPI。每种 SAPI 都使用 Zend 引擎和扩展，但程序接口不同：
+PHP 可以构建多种服务器应用程序编程接口（SAPI）。`cli` 生成 `php`，`fpm` 生成 `php-fpm`，`embed` 生成共享库（`libphp.so`、`libphp.dylib` 或 `php8ts.dll`）。Rapira 使用 embed SAPI，以便服务器直接控制请求生命周期，而无需 FastCGI 或 socket。
 
-| SAPI | 产出什么 | 由谁控制 |
-| --- | --- | --- |
-| CLI | `php` 命令 | PHP：它启动、运行脚本、退出。 |
-| FPM | `php-fpm` | PHP：它监听 socket 并维护 worker 池。 |
-| embed | `libphp.so` | 宿主程序：它像调用其他库一样调用解释器。 |
-
-Rapira 包含 embed SAPI，因为请求由服务器控制。`php` 命令使用另一种 SAPI，所以产物不包含它。
-
-</div>
-</details>
-<details class="faq-item">
-<summary>为什么 Rapira 包含自己的 <code>libphp</code>？</summary>
-<div class="faq-answer">
-
-PHP 必须使用 `--enable-embed=shared` 才能生成 `libphp.so`。很少有发行版提供这种构建。Fedora 和 RHEL 提供 `php-embedded`，Arch 提供 `php-embed`。deb.sury.org 为 Debian 和 Ubuntu 提供 `libphpX.Y-embed`。
-
-这些软件包的 PHP 版本和扩展集是固定的。Homebrew PHP 不包含 embed SAPI。因此，每个 Rapira 发布都从 PHP 官方源码包构建 `libphp`，并将它与二进制文件一起提供。
-
-</div>
-</details>
-<details class="faq-item">
-<summary>「PHP 在 Rapira 进程内运行」是什么意思？</summary>
-<div class="faq-answer">
-
-初始化期间，`rapira` 进程将 `libphp` 加载到其地址空间。Rapira 在同一进程中调用 PHP 函数。它不使用 socket、FastCGI 或请求序列化。此库仍是二进制文件旁的独立文件。因此，不要只移动二进制文件而不移动此库。请参阅 [Linux 与 macOS 压缩包](#linux-与-macos-压缩包)。
+大多数操作系统都不提供线程安全（ZTS）的 PHP embed 构建。Homebrew PHP 不包含 embed SAPI，而发行版软件包（例如 `libphpX.Y-embed`、`php-embedded` 和 `php-embed`）通常是非线程安全（NTS）的。每次 Rapira 发布都会从 PHP 官方源码归档构建 ZTS PHP 并随二进制文件一起打包。
 
 </div>
 </details>
 </section>
 
-## 选择 PHP 版本
+## 选择 PHP 版本 {#choosing-a-php-version}
 
-每个下载文件名都包含 `php8.4`、`php8.5` 或 `php8.6`。此文本表示其 `libphp` 的 PHP 次版本。请选择 8.5 或 8.6，除非应用的某个依赖项需要 8.4。
+每个发布文件名都包含 `php8.4`、`php8.5` 或 `php8.6`。除非应用需要 PHP 8.4 或 PHP 8.5（例如 `igbinary`），否则请选择 `php8.6`。
 
-启用 OPcache 的多 worker 运行需要 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。Rapira 会检查各个次版本中是否为 PHP 8.4.29、8.5.14、8.6.1 或更高版本。在较旧的补丁发布（例如 PHP 8.6.0）上，只要启用了 OPcache 且所有线程池的 worker 总数超过 `1`，启动就会失败并以退出码 `1` 退出。由于 PHP 8.5 和 PHP 8.6 默认启用 OPcache，请升级到包含修复的补丁发布、将 worker 总数设为 `1`，或在 `php.ini` 中设置 `opcache.enable = 0`。
+启用 OPcache 运行多个 worker 需要来自 PHP 8.4.29、8.5.14 或 8.6.1 及更高版本的 [PHP 线程锁修复](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347)。在较旧的补丁版本（例如 PHP 8.6.0）上，当 OPcache 启用且 worker 超过 1 个时，Linux 和 macOS 构建会以退出码 `1` 退出。由于 PHP 8.5 和 PHP 8.6 默认启用 OPcache，在未包含修复的补丁版本上请采取以下任一措施：
 
-Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。Composer、`bin/console` 和 `artisan` 继续使用系统的 PHP CLI。
+- 升级到 PHP 8.4.29、8.5.14、8.6.1 或更高版本。
+- 将所有线程池的 worker 总数设为 `1`。
+- 在 `php.ini` 中设置 `opcache.enable = 0`。
+
+Rapira 不会使用或修改系统已安装的 PHP、`php-fpm` 或 Homebrew PHP。Composer、`bin/console` 和 `artisan` 继续使用系统的 PHP CLI。
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>为什么每个 PHP 版本都有自己的 Rapira 构建？</summary>
+<summary>为什么每个 PHP 次版本都有独立的 Rapira 构建？</summary>
 <div class="faq-answer">
 
-产物中的 `libphp` 是构建的一部分，不能替换。`rapira` 二进制文件链接到一个特定的库。PHP ABI 在次版本之间会变化。因此，一个 Rapira 构建只支持一个 PHP 次版本。文件名标明此版本。你不需要安装 PHP，也不需要配置 `php-config`。
+PHP 二进制接口（ABI）会在次版本之间发生变化。每个 `rapira` 二进制文件都链接到一个 PHP 次版本，不能跨次版本替换运行时。
 
 </div>
 </details>
@@ -63,7 +43,7 @@ Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。
 <summary>如何切换 PHP 次版本？</summary>
 <div class="faq-answer">
 
-安装另一个 PHP 版本的软件包。包管理器会替换已安装的 Rapira 软件包。两个软件包使用相同的路径。它们声明 `provides`、`conflicts` 和 `replaces`，RPM 中为 `obsoletes`。压缩包安装使用不同的目录，可以同时存在。从各自的路径启动每个版本。
+使用 `.deb` 或 `.rpm` 软件包时，只需安装目标 PHP 版本的软件包，包管理器会自动替换之前的 Rapira 软件包。所有版本共享相同路径，并声明了 `provides`、`conflicts` 和 `replaces`（RPM 中为 `obsoletes`）。归档安装位于不同目录中，可在同一主机上共存。
 
 </div>
 </details>
@@ -71,101 +51,71 @@ Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。
 
 ## 发布产物
 
-[Rapira 发布页](https://github.com/rapira-rs/rapira/releases)包含 Linux 和 macOS 发布文件。[Rapira Windows 发布页](https://github.com/rapira-rs/rapira-windows/releases)包含 Windows 发布文件。使用[下载页](/zh/download)选择操作系统、架构、PHP 版本和包格式。下载页还显示 SHA-256 值。每个 `php8.5` 产物都有对应的 `php8.4` 和 `php8.6` 产物。
+使用[下载页](/zh/download/)选择操作系统、架构、PHP 版本和包格式，并复制 SHA-256 校验和。
 
-在 Linux 上，如需标准文件路径和自动安装库依赖项，请使用软件包。如需单个目录、容器镜像、部署产物或无 root 权限的安装，请使用压缩包。带标签的发布还提供适用于 PHP 8.5 和 PHP 8.6 的[静态 Linux 二进制文件](#static-linux)，不需要 `lib/rapira/` 目录。标准 Linux 压缩包还需要系统库。库列表请参阅 [Linux 与 macOS 压缩包](#linux-与-macos-压缩包)。
+- **Linux：**`.deb`、`.rpm`、动态 `.tar.gz` 和[静态 Linux 二进制文件](#static-linux)（`-static.tar.gz`，仅限 PHP 8.5 和 PHP 8.6）。
+- **macOS：**适用于 macOS 26 或更高版本的 Apple Silicon（`aarch64`）`.tar.gz` 归档文件。
+- **Windows：**适用于 `x86_64`（Windows 10、Windows 11、Windows Server）和 `arm64`（Windows 11）的 PowerShell 安装脚本和 `.zip` 归档文件。
 
-安装前，请用 `rapira-v0.10.0-SHA256SUMS.txt` 检查文件。请参阅[验证校验和](#验证校验和)。
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>为什么必须在安装前验证校验和？</summary>
-<div class="faq-answer">
-
-`.deb` 和 `.rpm` 软件包以 root 身份运行安装脚本。被更改的软件包可能以 root 权限执行不需要的代码。校验和验证可以在安装前发现被更改的软件包。
-
-</div>
-</details>
-</section>
+安装前，请根据对应的 `SHA256SUMS.txt` 文件校验每个下载文件。请参阅[验证校验和](#verifying-checksums)。
 
 ## Debian 与 Ubuntu
 
-下载 `.deb` 文件。使用 `apt` 按路径安装：
+下载 `.deb` 软件包并使用 `apt` 安装：
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5_0.10.0-1_amd64.deb
-sudo apt install ./rapira-php8.5_0.10.0-1_amd64.deb
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.6_0.10.0-1_amd64.deb
+sudo apt install ./rapira-php8.6_0.10.0-1_amd64.deb
 rapira --version
 ```
 
-软件包安装服务器，但不安装服务单元、配置文件或 ini 目录。如需配置 systemd，请参阅[生产环境部署](/zh/docs/deployment)。
+该软件包安装 `/usr/bin/rapira`、`/usr/lib/rapira/libphp.so`（以及所需的库和 PHP 8.4 上的 `opcache.so`）以及 `/usr/share/doc/rapira/` 下的文档。它不会安装 systemd 单元、`rapira.toml` 或 `php.ini`。systemd 配置请参阅[生产环境部署](/zh/docs/deployment)。
 
-PHP 8.4 和 PHP 8.5 软件包需要 glibc 2.34 和 OpenSSL 3.0 或更新版本，例如 **Debian 12 和 Ubuntu 22.04**。PHP 8.6 软件包需要 OpenSSL 3.3 或更新版本，例如 **Debian 13 和 Ubuntu 26.04**。在 Debian 12 和 Ubuntu 24.04 上请使用 PHP 8.4 或 PHP 8.5，或者更新 OpenSSL。
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>为什么文件路径以 <code>./</code> 开头？</summary>
-<div class="faq-answer">
-
-开头的 `./` 告诉 apt 使用本地文件，而不是仓库中的软件包名。
-
-</div>
-</details>
-<details class="faq-item">
-<summary>软件包安装哪些文件？</summary>
-<div class="faq-answer">
-
-软件包安装 `/usr/bin/rapira`、`/usr/lib/rapira/libphp.so`，并将 `libphp.so` 所需的库安装到 `/usr/lib/rapira/`。在 PHP 8.4 上，它还安装 `/usr/lib/rapira/opcache.so`。许可证和 README 安装在 `/usr/share/doc/rapira/` 中。
-
-</div>
-</details>
-</section>
+PHP 8.4 和 PHP 8.5 软件包需要 glibc 2.34 及 OpenSSL 3.0 或更高版本（Debian 12、Ubuntu 22.04、Ubuntu 24.04）。PHP 8.6 软件包需要 glibc 2.34 及 OpenSSL 3.3 或更高版本（Debian 13、Ubuntu 26.04）。在 Debian 12 或 Ubuntu 24.04 上，请安装 PHP 8.4 或 PHP 8.5 软件包，或使用[静态 Linux 二进制文件](#static-linux)。
 
 ## RHEL、Rocky 与 Fedora
 
-使用 `dnf` 安装 RPM：
+下载 `.rpm` 软件包并使用 `dnf` 安装：
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5-0.10.0-1.x86_64.rpm
-sudo dnf install ./rapira-php8.5-0.10.0-1.x86_64.rpm
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.6-0.10.0-1.x86_64.rpm
+sudo dnf install ./rapira-php8.6-0.10.0-1.x86_64.rpm
 rapira --version
 ```
 
-PHP 8.4 和 PHP 8.5 RPM 需要 glibc 2.34 和 OpenSSL 3.0 或更新版本，例如 **RHEL 9**、Rocky 9、AlmaLinux 9 和 Fedora。PHP 8.6 RPM 需要 OpenSSL 3.3 以及 **RHEL 9.7** 或更新版本。
+PHP 8.4 和 PHP 8.5 RPM 需要 glibc 2.34 及 OpenSSL 3.0 或更高版本（RHEL 9、Rocky 9、AlmaLinux 9、Fedora）。PHP 8.6 RPM 需要 OpenSSL 3.3 及 RHEL 9.7 或更高版本。
 
-## Linux 与 macOS 压缩包
+## Linux、macOS 与 Windows 压缩包
 
-压缩包解压为一个目录，此目录包含整个服务器：
+每个归档文件都会解压到一个自包含目录：
 
-```text
-rapira-v0.10.0-php8.5-linux-x86_64/
-├── bin/rapira
-├── lib/rapira/
-├── share/php/PHP_VERSION.txt
-├── README.md
-└── LICENSE
-```
+- **Linux 和 macOS（`.tar.gz`）：**`bin/rapira`、`lib/rapira/`（`libphp.so` 或 `libphp.dylib`、运行时库以及 PHP 8.4 上的 `opcache.so`）、`share/php/PHP_VERSION.txt`、`README.md` 和 `LICENSE`。
+- **Windows（`.zip`）：**`rapira.exe`、`php8ts.dll`、运行时 DLL、`ext\`、`php.ini`、`PHP_VERSION.txt`、`README.md` 和 `LICENSE`。
 
-在 Linux 上，`lib/rapira` 包含 `libphp.so` 及其所需的库。在 PHP 8.4 上，Linux 和 macOS 的 `lib/rapira` 还包含 `opcache.so`。
-
-将目录移到其长期位置。在 `PATH` 中为二进制文件添加符号链接：
+按平台安装 Rapira：
 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
-tar xzf rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
-sudo mv rapira-v0.10.0-php8.5-linux-x86_64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64.tar.gz
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64.tar.gz
+sudo mv rapira-v0.10.0-php8.6-linux-x86_64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
-tar xzf rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
-sudo mv rapira-v0.10.0-php8.5-macos-aarch64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-macos-aarch64.tar.gz
+tar xzf rapira-v0.10.0-php8.6-macos-aarch64.tar.gz
+sudo mv rapira-v0.10.0-php8.6-macos-aarch64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
+rapira --version
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+irm https://rapira.rs/install.ps1 | iex
 rapira --version
 ```
 {{< /code-tab >}}
@@ -173,9 +123,9 @@ rapira --version
 
 ### 静态 Linux 二进制文件 {#static-linux}
 
-带标签的发布还提供适用于 PHP 8.5 和 PHP 8.6、架构为 `x86_64` 和 `aarch64` 的静态 Linux 归档文件（`-static.tar.gz`）。每个归档文件将 `libphp.a` 及其扩展库链接到单个 `rapira` 二进制文件中，没有 `lib/rapira/` 目录。nightly 构建不包含静态归档文件。
+带标签的发布包含适用于 PHP 8.5 和 PHP 8.6、架构为 `x86_64` 和 `aarch64` 的静态 Linux 归档文件（`-static.tar.gz`）。每个归档文件将 `libphp.a` 及其扩展库链接到单个 `rapira` 可执行文件中，没有 `lib/rapira/` 目录。nightly 构建不包含静态归档文件。
 
-下载、解压并将二进制文件安装到 `PATH` 中的任意位置：
+将静态二进制文件安装到 `PATH`：
 
 ```bash
 curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
@@ -184,48 +134,85 @@ sudo install -m 0755 rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira /usr/l
 rapira --version
 ```
 
-静态二进制文件要求主机上的 glibc 为 2.34 或更新版本。它会导出 PHP 符号，以便外部 `dlopen()` 扩展仍可加载。当未设置 `SSL_CERT_FILE` 和 `SSL_CERT_DIR` 时，Rapira 会在启动时探测标准的系统 CA 证书包路径。将静态二进制文件与 [`rapira pack`](/zh/docs/packing) 结合使用，即可为你的 PHP 应用构建单个自包含的可执行文件。
+静态二进制文件要求 glibc 2.34 或更高版本，并且不要求主机 OpenSSL 版本匹配。它会导出 PHP 符号，以便外部 `dlopen()` 扩展仍可加载。如果未设置 `SSL_CERT_FILE` 或 `SSL_CERT_DIR`，Rapira 会在启动时探测标准的系统 CA 证书包路径。将静态二进制文件与 [`rapira pack`](/zh/docs/packing) 结合使用，即可为你的 PHP 应用构建单个自包含的可执行文件。
 
-### 无 root 权限安装
+### 无 root 或管理员权限安装
 
-如果没有 root 权限，请将整个目录保存在你的主目录中。在 `~/.local/bin` 中创建符号链接：
+将完整的解压目录保存在用户目录中，并将二进制文件添加到用户的 `PATH`：
 
+{{< code-group >}}
+{{< code-tab label="Linux" >}}
 ```bash
 mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
-mv rapira-v0.10.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
+mv rapira-v0.10.0-php8.6-linux-x86_64 "$HOME/.local/opt/rapira"
 ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 "$HOME/.local/bin/rapira" --version
 ```
+{{< /code-tab >}}
+{{< code-tab label="macOS" >}}
+```bash
+mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
+mv rapira-v0.10.0-php8.6-macos-aarch64 "$HOME/.local/opt/rapira"
+ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
+"$HOME/.local/bin/rapira" --version
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+# 安装到 %LOCALAPPDATA%\Programs\Rapira 并更新当前用户的 PATH，无需管理员权限。
+irm https://rapira.rs/install.ps1 | iex
+rapira --version
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-在 macOS 上，请把源目录名换成解压后的 macOS 目录名。如果 shell 尚未包含此目录，请将 `$HOME/.local/bin` 添加到 `PATH`。
+在 Linux 或 macOS 上，如果 shell 尚未包含 `$HOME/.local/bin`，请将其添加到 `PATH`。
 
 > [!WARNING]
-> 二进制文件使用相对路径查找其解释器。请整体移动完整的目录。不要只把 `bin/rapira` 复制到 `/usr/local/bin/`。请按上面的示例使用符号链接。
+> 动态构建相对于可执行文件定位随附的 PHP 库。请保持解压目录完整。在 Linux 和 macOS 上，请创建指向 `bin/rapira` 的符号链接，而不要把 `bin/rapira` 复制到 `/usr/local/bin/`。
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>为什么符号链接可以，复制二进制文件却不行？</summary>
+<summary>为什么符号链接可用，而复制 <code>bin/rapira</code> 会失败？</summary>
 <div class="faq-answer">
 
-二进制文件包含指向解释器的**相对 rpath**。Linux 使用 `$ORIGIN/../lib/rapira`，macOS 使用 `@loader_path/../lib/rapira`。加载器先解析符号链接，再解析 rpath。因此，rpath 从二进制文件的实际位置开始。`/usr/local/bin` 中的副本旁边没有 `lib/rapira` 目录，所以找不到解释器。
+动态二进制文件嵌入了相对 rpath（Linux 为 `$ORIGIN/../lib/rapira`，macOS 为 `@loader_path/../lib/rapira`）。加载器先解析符号链接，再解析 rpath，因此二进制文件能找到旁边的 `lib/rapira` 目录。复制到 `/usr/local/bin` 的二进制文件旁边没有 `lib/rapira` 目录，因此无法加载 `libphp`。
 
 </div>
 </details>
 <details class="faq-item">
-<summary>压缩包需要哪些系统库？</summary>
+<summary>动态归档文件需要哪些系统库？</summary>
 <div class="faq-answer">
 
-在 macOS 上，`lib/rapira` 包含 `libphp.dylib` 和所有必需的非系统库。该目录包含完整的运行依赖。
-
-在 Linux 上，`lib/rapira` 包含 `libphp.so` 和其构建所用的库，例如 ICU、libxml2、SQLite、Oniguruma 和 libpq。系统必须提供 OpenSSL 3.0（PHP 8.6 需要 OpenSSL 3.3 或更新版本）、libcurl、zlib 和 libstdc++。deb 和 RPM 软件包将这些库、glibc 和 libgcc 声明为依赖项。
+- **Linux：**`lib/rapira/` 包含 `libphp.so`、ICU、libxml2、SQLite、Oniguruma 和 libpq。主机必须提供 OpenSSL 3.0（PHP 8.6 需要 OpenSSL 3.3+）、libcurl、zlib 和 libstdc++。`.deb` 和 `.rpm` 软件包会自动声明这些依赖项。
+- **macOS：**`lib/rapira/` 包含 `libphp.dylib` 和所有非系统库。
+- **Windows：**安装与你的架构（`x64` 或 `ARM64`）匹配的 [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)。
 
 </div>
 </details>
 </section>
 
-## 验证校验和
+## Windows 详情 {#windows}
 
-每个 Linux 和 macOS 发布都有一个校验和文件，覆盖所有发布文件。只验证已下载的文件。在 Linux 上，使用 `--ignore-missing`。在 macOS 上，使用 `grep` 将所选的行传给 `shasum`：
+PowerShell 安装程序适用于 Windows PowerShell 5.1 和 PowerShell 7：
+
+```powershell
+irm https://rapira.rs/install.ps1 | iex
+```
+
+安装程序会检测架构（`x86_64` 或 `arm64`）、下载最新稳定版并验证 SHA-256 校验和。它会将文件包解压到 `%LOCALAPPDATA%\Programs\Rapira`，在 `php.ini` 中配置 `extension_dir`，并将该文件夹添加到用户的 `PATH`。如果目标目录已存在，安装会失败。
+
+安装后可从任意目录运行 Rapira：
+
+```powershell
+rapira serve C:\app\rapira.toml
+```
+
+如需选择特定 PHP 版本（`8.4`、`8.5` 或 `8.6`）或其他安装目录，请下载 `install.ps1` 并传入 `-PhpVersion` 或 `-InstallDirectory`。如果从[下载页](/zh/download/)手动解压 Windows `.zip` 归档文件，请将 `rapira.exe`、`php8ts.dll`、运行时 DLL、`ext\` 和 `php.ini` 放在同一个文件夹中。从该文件夹运行 `.\rapira.exe`，或者在 `php.ini` 中将 `extension_dir` 设为 `ext` 的绝对路径。
+
+## 验证校验和 {#verifying-checksums}
+
+安装前请根据发布校验和文件验证下载的文件：
 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
@@ -237,24 +224,30 @@ sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
 {{< code-tab label="macOS" >}}
 ```bash
 curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
-grep rapira-v0.10.0-php8.5-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
+grep rapira-v0.10.0-php8.6-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+# 将文件名和哈希替换为你从下载页获取的归档文件。
+Get-FileHash .\rapira-v0.10.0-php8.6-windows-x86_64.zip -Algorithm SHA256
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
-## Docker
+## Docker {#docker}
 
-`ghcr.io/rapira-rs/rapira` 容器镜像基于 Debian Trixie，包含 Rapira、线程安全（ZTS）PHP 和常用的 PHP 扩展。请将你的应用添加到镜像中：
+`ghcr.io/rapira-rs/rapira` 镜像基于 Debian Trixie 上的[官方 PHP 镜像](https://hub.docker.com/_/php)构建：`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`。官方 PHP 8.6 CLI 镜像已包含 ZTS 和 embed 库。请直接在该镜像之上添加你的应用：
 
 > [!NOTE]
-> **从 v0.9 升级？** 该镜像现在是一个完整的 Debian Trixie ZTS PHP 镜像，而不再是用于 `COPY --from` 的 `scratch` 产物镜像。它也不再包含 `redis` 扩展。请参阅[破坏性变更与升级指南](/zh/docs/releases/#v0-10-0-breaking-changes)。
+> **从 v0.9 升级？** 该镜像现在是一个完整的 Debian Trixie ZTS PHP 镜像，而不再是用于 `COPY --from` 的 `scratch` 产物镜像。请参阅[破坏性变更与升级指南](/zh/docs/releases/#v0-10-0-breaking-changes)。
 
 ```dockerfile
-FROM ghcr.io/rapira-rs/rapira:php8.5
+FROM ghcr.io/rapira-rs/rapira:php8.6
 COPY . /app
 ```
 
-镜像启动 `rapira serve /app/rapira.toml`。请使用 `docker run --init` 运行容器，以便 init 进程回收已退出的子进程。应用目录包含一个 `rapira.toml`：
+容器启动 `rapira serve /app/rapira.toml`。请使用 `docker run --init` 启动容器，以便 init 进程回收已退出的子进程。将 `rapira.toml` 放在 `/app` 中：
 
 ```toml
 [http]
@@ -265,46 +258,44 @@ entrypoint = "/app/public/index.php"
 mode = "classic"
 ```
 
-镜像包含 `/usr/local/bin/rapira`，以及位于 `/usr/local` 的 PHP，其中包括 `/usr/local/lib/libphp.so`。环境变量 `PHP_VERSION` 记录 PHP 的补丁版本。在 PHP 8.4 上，OPcache 是独立的 `opcache.so`，并附带一个启用它的 INI 文件。在 PHP 8.5 和 PHP 8.6 上，OPcache 是 `libphp.so` 的一部分。
+镜像包含 `/usr/local/bin/rapira`、位于 `/usr/local` 下的 PHP 以及 `/usr/local/lib/libphp.so`。`PHP_VERSION` 保存准确的 PHP 补丁版本。在 PHP 8.4 上，OPcache 作为 `opcache.so` 分发并附带启用它的 INI 文件；在 PHP 8.5 和 PHP 8.6 上，OPcache 直接内置于 `libphp.so` 中。
 
 所有镜像都包含 `bcmath`、`intl`、`mbstring`、`pdo_pgsql`、`pgsql` 和 `sodium`。PHP 8.4 和 PHP 8.5 镜像还包含 `igbinary`。Rapira 不随附 `redis` 扩展。
 
-镜像保留了官方 PHP 镜像的辅助命令：`docker-php-ext-install`、`docker-php-ext-enable`、`docker-php-ext-configure`、`docker-php-source` 和 `docker-php-entrypoint`。使用 `docker-php-ext-install` 向镜像添加扩展时，请使用兼容 ZTS 的扩展：
+标准镜像保留官方 PHP 辅助脚本：`docker-php-ext-install`、`docker-php-ext-enable`、`docker-php-ext-configure`、`docker-php-source` 和 `docker-php-entrypoint`。请仅安装兼容 ZTS 的扩展：
 
 ```dockerfile
-FROM ghcr.io/rapira-rs/rapira:php8.5
+FROM ghcr.io/rapira-rs/rapira:php8.6
 RUN docker-php-ext-install pdo_mysql
 COPY . /app
 ```
 
-PHP 8.6 镜像没有 `pecl` 和 `pear` 命令，这与官方 PHP 8.6 镜像相同。
+PHP 8.6 镜像不含 `pecl` 和 `pear`，与官方 PHP 8.6 镜像保持一致。
 
-每个标签都标明其 PHP 次版本。这些标签支持 amd64 和 arm64：
+每个标签都标明其 PHP 次版本，并支持 `amd64` 和 `arm64`：
 
-| 标签 | 指向什么 |
+| 标签 | 目标 |
 | --- | --- |
-| `X.Y.Z-php8.4`、`X.Y.Z-php8.5`、`X.Y.Z-php8.6` | 一个发布。对于最新的发布，PHP 更新会将此标签移到新的构建。 |
-| `X.Y-php8.4`、`X.Y-php8.5`、`X.Y-php8.6` | 该 `X.Y` 版本的最新稳定发布。 |
-| `php8.4`、`php8.5`、`php8.6` | 最新的稳定发布。 |
-| `nightly-php8.4`、`nightly-php8.5`、`nightly-php8.6` | 最新的 nightly 构建。 |
-| `X.Y.Z-php8.4-distroless`、`X.Y.Z-php8.5-distroless`、`X.Y.Z-php8.6-distroless` | 基于 Distroless Debian 13（`nonroot`）的一个发布。 |
-| `X.Y-php8.4-distroless`、`X.Y-php8.5-distroless`、`X.Y-php8.6-distroless` | 该 `X.Y` 版本的最新稳定 Distroless 发布。 |
-| `php8.4-distroless`、`php8.5-distroless`、`php8.6-distroless` | 最新的稳定 Distroless 发布。 |
-| `nightly-php8.4-distroless`、`nightly-php8.5-distroless`、`nightly-php8.6-distroless` | 最新的 nightly Distroless 构建。 |
+| `X.Y.Z-php8.4`、`X.Y.Z-php8.5`、`X.Y.Z-php8.6` | 单个版本发布。对于最新版本，上游 PHP 更新会将该标签移动到新构建。 |
+| `X.Y-php8.4`、`X.Y-php8.5`、`X.Y-php8.6` | 对应 `X.Y` 系列的最新稳定版。 |
+| `php8.4`、`php8.5`、`php8.6` | 最新稳定版。 |
+| `nightly-php8.4`、`nightly-php8.5`、`nightly-php8.6` | 最新 nightly 构建。 |
+| `X.Y.Z-php8.4-distroless`、`X.Y.Z-php8.5-distroless`、`X.Y.Z-php8.6-distroless` | 基于 Distroless Debian 13（`nonroot`）的单个版本发布。 |
+| `X.Y-php8.4-distroless`、`X.Y-php8.5-distroless`、`X.Y-php8.6-distroless` | 对应 `X.Y` 系列的最新稳定 Distroless 版本。 |
+| `php8.4-distroless`、`php8.5-distroless`、`php8.6-distroless` | 最新稳定 Distroless 版本。 |
+| `nightly-php8.4-distroless`、`nightly-php8.5-distroless`、`nightly-php8.6-distroless` | 最新 nightly Distroless 构建。 |
 
-registry 还包含特定架构的标签，例如 `X.Y.Z-php8.5-amd64`、`X.Y.Z-php8.5-arm64`、`X.Y.Z-php8.5-distroless-amd64` 和 `X.Y.Z-php8.5-distroless-arm64`。
+registry 还发布特定架构的标签，例如 `X.Y.Z-php8.6-amd64`、`X.Y.Z-php8.6-arm64`、`X.Y.Z-php8.6-distroless-amd64` 和 `X.Y.Z-php8.6-distroless-arm64`。由于每个构建都链接到单个 PHP 次版本 ABI，因此没有 `latest` 标签。
 
-没有 `latest` 标签。每个 Rapira 构建使用一个 PHP 次版本的头文件。Rapira 不会使用其他 PHP 次版本的 `libphp.so` 启动。因此，每个标签都标明其包含的 PHP 次版本。
+### 基础镜像与自动更新 {#base-images}
 
-### 基础镜像
-
-Rapira 基于 Debian Trixie 上的[官方 PHP 镜像](https://hub.docker.com/_/php)构建标准镜像：`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`。官方 PHP 8.6 CLI 镜像包含 ZTS 和 embed 库。
+标准镜像基于[官方 PHP 镜像](https://hub.docker.com/_/php)（`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`）构建。Distroless 镜像使用 `gcr.io/distroless/cc-debian13:nonroot`。GitHub Actions 工作流会监控这些上游摘要。当基础镜像更新时，CI 会在该摘要上重新构建最新的 Rapira 发布并移动对应标签。无需发布新版 Rapira，镜像即可获得 PHP 补丁与 Debian 修复。
 
 ### Distroless 镜像 {#distroless}
 
 `-distroless` 标签使用 `gcr.io/distroless/cc-debian13:nonroot` 作为最终阶段。每个镜像都包含 `/usr/local/bin/rapira`、`/usr/local/lib/libphp.so`、与标准镜像相同的随附 PHP 扩展、`/usr/local/etc/php/conf.d`、CA 证书（`/etc/ssl/certs/ca-certificates.crt`）以及时区数据。容器以 UID `65532`（`nonroot`）运行，工作目录为 `WORKDIR /app`，并启动 `rapira serve /app/rapira.toml`。
 
-Distroless 镜像不包含 `/bin/sh`、`apt`、`php` CLI 命令和 `docker-php-ext-install`。请在多阶段 Dockerfile 中构建依赖项、Composer 包和框架缓存，然后将应用复制到 Distroless 镜像中：
+Distroless 镜像不包含 `/bin/sh`、`apt`、`php` CLI 和 `docker-php-ext-install`。请在 builder 阶段构建依赖项、Composer 包和框架缓存，再将应用复制到 Distroless 镜像中：
 
 ```dockerfile
 FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
@@ -316,74 +307,80 @@ FROM ghcr.io/rapira-rs/rapira:php8.6-distroless
 COPY --from=builder /app /app
 ```
 
-使用只读根文件系统和可写的 `/tmp` 挂载运行容器：
+使用只读根文件系统和可写 `/tmp` 挂载运行容器：
 
 ```bash
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
 
-如果应用需要写入日志、session 或缓存等运行时文件，请将这些路径挂载为可写，或改用外部存储和 `stderr` 日志。如果不使用 `--read-only` 运行，请使用 `COPY --from=builder --chown=65532:65532` 将可写目录的所有权授予 UID `65532`。
+为日志、session 或缓存等运行时文件挂载可写路径，或将其输出到 `stderr` 和外部存储。如果不使用 `--read-only` 运行，请通过 `COPY --from=builder --chown=65532:65532` 将可写目录的所有权授予 UID `65532`。
 
-Dispatcher 模式默认在 `/tmp` 下暂存 multipart 上传文件，因此 `/tmp` 必须可写，除非 `http.uploads.dir` 指向另一个可写挂载目录。由于没有 `/bin/sh`，PHP 的 `exec()`、`shell_exec()`、`system()`、`passthru()`、`popen()` 以及字符串形式的 `proc_open()` 会因 `ENOENT` 而失败；直接启动可执行文件时，请使用数组形式的 `proc_open()`。
+Dispatcher 模式默认将 multipart 上传暂存到 `/tmp` 下，因此除非 `http.uploads.dir` 指向其他路径，否则 `/tmp` 必须保持可写。由于 Distroless 不含 `/bin/sh`，PHP 的 `exec()`、`shell_exec()`、`system()`、`passthru()`、`popen()` 和字符串形式的 `proc_open()` 会因 `ENOENT` 失败。请使用数组形式的 `proc_open()` 直接运行可执行文件。
 
-在 PHP 8.5 和 PHP 8.6 上，你也可以在构建阶段运行 `rapira pack`，并仅将打包后的二进制文件复制到 Distroless 镜像中，使最终镜像中无需 `/app` 目录。请参阅[打包应用](/zh/docs/packing)。
-
-### PHP 发布后的更新
-
-一个 GitHub Actions workflow 每 15 分钟检查一次各个官方 PHP 镜像和 `gcr.io/distroless/cc-debian13:nonroot` 的摘要。当基础镜像发生变化时，workflow 会在该镜像上重新构建最新的 Rapira 发布，并移动其标签。因此，镜像无需新的 Rapira 发布即可获得 PHP 补丁发布和 Debian 软件包修复。
+在 PHP 8.5 和 PHP 8.6 上，你可以在 builder 阶段运行 `rapira pack`，然后仅将打包后的二进制文件复制到 Distroless 镜像中，无需 `/app` 目录。请参阅[打包应用](/zh/docs/packing)。
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>nightly 标签指向什么？</summary>
 <div class="faq-answer">
 
-`main` 上每次成功的 CI 运行都会从该提交构建镜像。此构建获得一个不可变的标签 `X.Y.Z-nightly.<short-sha>-php8.5`。`X.Y.Z` 是仓库版本。`<short-sha>` 是提交标识符的前七个字符。`nightly-php8.5` 标签指向此构建。registry 保留最新的十个 nightly 构建。
+`main` 分支上每次成功的 CI 运行都会发布不可变标签 `X.Y.Z-nightly.<short-sha>-php8.6`，其中 `<short-sha>` 为 7 位提交 SHA。`nightly-php8.6` 指向该构建。registry 保留最新的 10 个 nightly 构建。
 
 </div>
 </details>
 </section>
 
-## libphp 构建
+## 随附的 PHP 运行时 {#the-bundled-php-runtime}
 
-Linux 和 macOS 发布的软件包和压缩包使用以 `--disable-all` 构建的 `libphp`，并启用以下固定扩展：
+发布软件包和归档文件使用 `--disable-all` 及以下扩展集构建 PHP：
 
-- **运行时基础**：session、filter、mbstring、iconv、ctype、tokenizer、fileinfo、phar、posix。
-- **OPcache**，以及启用了 JIT 的 PCRE。在 PHP 8.4 上，OPcache 是独立的 `opcache.so` 文件。请参阅 [php.ini](#php-ini)。
-- **网络与压缩**：openssl、curl、zlib、sockets、ftp。
-- **XML**：libxml、dom、xml、simplexml、xmlreader、xmlwriter。
-- **数据库**：带 `pdo_sqlite` 和 `pdo_pgsql` 的 PDO，以及 `sqlite3` 和 `pgsql`。
-- **十进制运算和国际化**：bcmath 和 intl。
-- **序列化**：在 PHP 8.4 和 PHP 8.5 上包含 igbinary。Rapira 不随附 `redis` 扩展。
-- **密码学**：sodium。
-- **共享内存与 System V IPC**：shmop、sysvmsg、sysvsem、sysvshm。
-- **日期、图像元数据与翻译**：calendar、exif、gettext。
-- **外部函数接口**：ffi。
-- **必要的 PHP 组件**：Core、standard、SPL、date、json、hash、random、Reflection。
+- **运行时基础：**`session`、`filter`、`mbstring`、`iconv`、`ctype`、`tokenizer`、`fileinfo`、`phar` 和 `posix`（Linux 和 macOS）。
+- **OPcache 和 PCRE：**在 Linux 和 macOS 上启用 JIT。在 PHP 8.4 上，OPcache 作为独立的 `opcache.so`（Windows 上为 `php_opcache.dll`）分发。请参阅 [php.ini](#php-ini)。
+- **网络与压缩：**`openssl`、`curl`、`zlib`、`sockets`、`ftp`。
+- **XML：**`libxml`、`dom`、`xml`、`simplexml`、`xmlreader`、`xmlwriter`。
+- **数据库：**`PDO`、`pdo_sqlite`、`pdo_pgsql`、`sqlite3`、`pgsql`。
+- **数学和国际化：**`bcmath`、`intl`。
+- **序列化：**在 PHP 8.4 和 PHP 8.5 上包含 `igbinary`。Rapira 不随附 `redis`。
+- **密码学：**`sodium`。
+- **共享内存和 IPC（Linux 和 macOS）：**`shmop`、`sysvmsg`、`sysvsem`、`sysvshm`。
+- **日期、图像元数据和翻译：**`calendar`、`exif`、`gettext`。
+- **外部函数接口：**`ffi`。
+- **核心 PHP 组件：**`Core`、`standard`、`SPL`、`date`、`json`、`hash`、`random`、`Reflection`。
 
-如需 `pdo_mysql`、APCu 或 Imagick 等其他扩展，请用所需选项构建 `libphp`。然后使用该库编译 Rapira。请参阅[从源码构建](/zh/docs/intro/build-from-source)。
+如需 `pdo_mysql`、APCu 或 Imagick 等其他扩展，请使用这些扩展构建 PHP 并针对其编译 Rapira。请参阅[从源码构建](/zh/docs/intro/build-from-source)。
 
-每个产物使用其 PHP 8.4、PHP 8.5 或 PHP 8.6 系列中的一个补丁发布。压缩包的 `share/php/PHP_VERSION.txt` 包含确切版本。在运行的服务器上，`PHP_VERSION` 和 `phpinfo()` 会报告此版本。设置 `[observability.metrics]` 后，`rapira_build_info` 指标的 `php_version` 标签也会报告此版本。请参阅[指标与健康检查](/zh/docs/observability)。`rapira --version` 只显示 Rapira 版本。
+可在 `PHP_VERSION.txt` 中、通过 `PHP_VERSION` 或 `phpinfo()`，或在启用 `[observability.metrics]` 时通过 `rapira_build_info` 的 `php_version` 标签查看准确的 PHP 补丁版本。`rapira --version` 仅打印 Rapira 版本。
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>为什么在 PHP 8.4 上 <code>PHP_SAPI</code> 返回 <code>fastcgi</code>？</summary>
 <div class="faq-answer">
 
-在 PHP 8.4 上，OPcache 只对固定列表中的 SAPI 名称启动。Rapira 将 SAPI 注册为 `fastcgi` 以启用 OPcache。PHP 8.5 和 PHP 8.6 删除了此列表，所以 `PHP_SAPI` 和 `php_sapi_name()` 返回 `rapira`。在所有版本中，`phpinfo()` 的 *Server API* 行都显示 `Rapira`。检查 `PHP_SAPI` 的代码必须接受这两个值。
+PHP 8.4 将 OPcache 启动限制在固定 SAPI 名称列表中，因此 Rapira 在 PHP 8.4 上注册为 `fastcgi`。PHP 8.5 和 PHP 8.6 移除了该限制，因此 `PHP_SAPI` 和 `php_sapi_name()` 返回 `rapira`。`phpinfo()` 在所有版本上都将 *Server API* 报告为 `Rapira`。如果代码检查 `PHP_SAPI`，请同时接受这两个值。
 
 </div>
 </details>
 </section>
 
-## php.ini
+## php.ini {#php-ini}
 
-Linux 和 macOS 软件包和压缩包不包含 `php.ini`，Rapira 也不会创建此文件。没有此文件时，PHP 使用其内置默认值。Rapira 更改其中两个值：它设置 `display_errors=0` 和 `log_errors=1`。`php.ini` 中的值会覆盖这两个设置。请参阅[日志](/zh/docs/logging)。将 `PHPRC` 设置为一个文件或搜索目录：
+Linux 和 macOS 软件包及归档文件不包含 `php.ini`；除 `display_errors=0` 和 `log_errors=1` 外，PHP 使用内置默认值（请参阅[日志](/zh/docs/logging)）。Windows 归档文件包含启用随附 DLL 扩展的 `php.ini`。`php.ini` 中的设置会覆盖 Rapira 的默认值。将 `PHPRC` 指向文件或目录：
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
 PHPRC=/etc/rapira/php.ini rapira serve /etc/rapira/rapira.toml
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+$env:PHPRC = "C:\app\php.ini"
+rapira serve C:\app\rapira.toml
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-在 PHP 8.4 上，OPcache 是 `lib/rapira` 中独立的 `opcache.so` 文件。PHP 不会自动加载此文件。请将其绝对路径添加到 `php.ini`：
+在 Linux 和 macOS 上使用 PHP 8.4 时，OPcache 是独立的 `opcache.so` 文件，PHP 不会自动加载。请在 `php.ini` 中添加其绝对路径：
 
 ```ini
 ; deb 或 RPM 软件包
@@ -392,61 +389,35 @@ zend_extension=/usr/lib/rapira/opcache.so
 ;zend_extension=/opt/rapira/lib/rapira/opcache.so
 ```
 
-在 PHP 8.5 和 PHP 8.6 上，OPcache 是 `libphp` 的一部分。不需要此行。
+PHP 8.5 和 PHP 8.6 已将 OPcache 内置在 `libphp` 中，因此请省略该行。
 
-除非 `PHPRC` 已设置且非空，否则打包的可执行文件会忽略主机 `php.ini` 文件和 `PHP_INI_SCAN_DIR`。请向 `rapira pack` 传入 `--php-ini` 以嵌入应用的 `php.ini`。请参阅[打包应用](/zh/docs/packing#php-ini-opcache)。
+除非设置了非空的 `PHPRC` 值，否则打包后的可执行文件会忽略主机 `php.ini` 文件和 `PHP_INI_SCAN_DIR`。请向 `rapira pack` 传入 `--php-ini` 以嵌入应用 `php.ini`。请参阅[打包应用](/zh/docs/packing#php-ini-opcache)。
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>PHP 自己会在哪里查找 <code>php.ini</code>？</summary>
+<summary>PHP 默认在哪些位置查找 <code>php.ini</code>？</summary>
 <div class="faq-answer">
 
-PHP 先检查 `PHPRC`。然后检查 PHP 构建时设置的默认路径。在[静态 Linux 二进制文件](#static-linux)上，该默认路径为 `/etc/rapira/php` 和 `/etc/rapira/php/conf.d`。在动态构建上，该构建路径通常在目标系统上不存在。Rapira 不从当前目录读取 `php.ini`。
+PHP 先检查 `PHPRC`，然后检查其编译时默认路径。在[静态 Linux 二进制文件](#static-linux)上，默认路径为 `/etc/rapira/php` 和 `/etc/rapira/php/conf.d`。在 Windows 上，PHP 检查包含 `rapira.exe` 的目录。在动态 Linux 和 macOS 构建上，构建时路径通常在目标主机上不存在。Rapira 不会从当前工作目录读取 `php.ini`。
 
 </div>
 </details>
 <details class="faq-item">
-<summary>为什么文件叫 <code>php.ini</code>，而不是 <code>php-rapira.ini</code>？</summary>
+<summary>为什么文件命名为 <code>php.ini</code> 而不是 <code>php-rapira.ini</code>？</summary>
 <div class="faq-answer">
 
-PHP 先检查 `php-<sapi-name>.ini`，然后检查 `php.ini`。SAPI 名称在 8.4 上是 `fastcgi`，在 8.5 和 8.6 上是 `rapira`。普通的 `php.ini` 支持所有版本。
+PHP 先检查 `php-<sapi-name>.ini`，然后检查 `php.ini`。由于 PHP 8.4 上的 SAPI 名称是 `fastcgi`，而 PHP 8.5 和 PHP 8.6 上是 `rapira`，因此使用普通的 `php.ini` 可兼容所有 PHP 版本。
 
 </div>
 </details>
 </section>
 
-## 分发
+## 平台支持与更新
 
-GitHub Releases 包含压缩包、软件包和校验和文件。`ghcr.io/rapira-rs/rapira` 包含容器镜像。目前还没有 apt 或 yum 仓库。要更新软件包，请下载并安装新版本。包管理器会替换已安装的版本。
+生产部署请使用 Linux。macOS 和 Windows 构建用于本地开发。
 
-要更新压缩包，请将新目录解压到旧目录旁边。然后更改符号链接。如果可能需要恢复，请保留之前的目录。
-
-`main` 上每次成功的 CI 运行都会将压缩包和一个校验和文件上传到 GitHub Releases 上的 `nightly` 预发布，但发布提交除外。此预发布不包含 `.deb` 或 `.rpm` 软件包。nightly 构建不是发布。nightly 容器标签请参阅 [Docker](#docker)。[下载页](/zh/download)提供 nightly 构建的链接。
-
-macOS 构建支持 **Apple Silicon** 和 **macOS 26 或更新版本**。最低版本是构建该发布的 GitHub `macos-latest` runner 的 macOS 主版本。macOS 构建使用 ad hoc 签名，没有 Developer ID，也没有公证。首次运行前，macOS 可能会请求确认。没有 Intel 版本。
-
-## Windows {#windows}
-
-[rapira-rs/rapira-windows](https://github.com/rapira-rs/rapira-windows) 提供用于本地开发的 Windows 版本。生产环境请使用 Linux 或 macOS。
-
-x64 构建支持 Windows 10、Windows 11 和 Windows Server。ARM64 构建支持 Windows 11。请安装对应架构的 [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)。
-
-在 Windows PowerShell 5.1 或 PowerShell 7 中运行以下命令：
-
-```powershell
-irm https://rapira.rs/install.ps1 | iex
-```
-
-安装程序会选择你的架构，并下载带有 PHP 8.5 的最新稳定版本。它会验证 SHA256 校验和。它会将完整软件包安装到 `%LOCALAPPDATA%\Programs\Rapira`，并将该目录添加到用户和当前 PowerShell 的 `PATH`。如果目标目录已存在，安装程序会拒绝安装。安装 Rapira 不需要管理员权限。
-
-从任意目录运行 Rapira：
-
-```powershell
-rapira serve C:\app\rapira.toml
-```
-
-有关 PHP 8.4、其他安装目录、配置和扩展的信息，请参阅 [Windows README](https://github.com/rapira-rs/rapira-windows/blob/main/README.md)。
-
-你也可以从 [Windows 发布页面](https://github.com/rapira-rs/rapira-windows/releases)下载 ZIP。使用对应的 `rapira-v<VERSION>-windows-<x86_64|arm64>-SHA256SUMS.txt` 文件验证它。将完整 ZIP 解压到一个目录中。将 `rapira.exe`、匹配的 ZTS PHP 运行时、扩展 DLL 和 `php.ini` 保留在一起。从该目录运行 `.\rapira.exe`。
-
-安装二进制文件后，[快速开始](/zh/docs/intro/quickstart)说明如何处理第一个请求。
+- **Linux 软件包：**尚无 `apt` 或 `yum` 软件源。请下载并安装新的 `.deb` 或 `.rpm` 文件进行就地升级。
+- **归档文件：**将新版本解压到旧目录旁边并切换符号链接，保留上一个目录以便回滚。
+- **Nightly 构建：**`main` 分支上成功的 CI 运行会将归档文件和校验和上传到 `nightly` 预发布（不包含 `.deb`、`.rpm` 或静态 Linux 归档文件）。nightly 归档链接见[下载页](/zh/download/)，nightly 容器标签见 [Docker](#docker)。
+- **macOS：**支持 **macOS 26 或更高版本**上的 **Apple Silicon**（`aarch64`），不提供 Intel 构建。二进制文件采用未经公证的 ad hoc 签名，因此首次运行时 macOS 可能会提示确认。
+- **Windows：**支持 Windows 10、Windows 11 和 Windows Server 上的 `x86_64`，以及 Windows 11 上的 `arm64`。需要安装 [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)。

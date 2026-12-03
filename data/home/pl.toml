@@ -7,7 +7,7 @@ link = "/pl/docs/http/"
 link_text = "Żądania i odpowiedzi HTTP"
 paragraphs = [
   "PHP nie zawiera produkcyjnego serwera HTTP. Jego wbudowany serwer to narzędzie deweloperskie. php-fpm wymaga osobnego serwera WWW, na przykład nginx.",
-  "Rapira zawiera serwer HTTP, który używa biblioteki Rusta [hyper](https://hyper.rs). Hyper czyta każde żądanie i zapisuje odpowiedź od Rapiry."
+  "Rapira zawiera serwer HTTP, który używa biblioteki Rusta [hyper](https://hyper.rs) do odczytu żądań i zapisu odpowiedzi."
 ]
 
   [[http_section.tags]]
@@ -46,7 +46,7 @@ title = "Rust wywołuje PHP bezpośrednio"
 link = "/pl/docs/process-model/"
 link_text = "Model procesów"
 paragraphs = [
-  "Rapira używa Rusta, a PHP używa C. Rust wywołuje funkcje C bezpośrednio. Dlatego Rust może bezpośrednio wywołać funkcję PHP. Rapira osadza interpreter w procesie serwera. Bezpośrednie wiązania sterują inicjalizacją interpretera i obsługą żądań.",
+  "Rapira używa Rusta, a PHP używa C. Ponieważ Rust wywołuje funkcje C bezpośrednio, Rapira osadza interpreter PHP w procesie serwera. Bezpośrednie wiązania sterują inicjalizacją interpretera i obsługą żądań.",
   "Rapira nie używa FastCGI, Goridge ani CGO. Nie serializuje żądań i nie wysyła ich do innego procesu. W trybach Classic i Worker Rapira wypełnia zmienne superglobalne bezpośrednio."
 ]
 
@@ -66,13 +66,13 @@ paragraphs = [
   id = "cgo"
   name = "CGO"
   users = ["FrankenPHP"]
-  body = "Proces serwera zawiera interpreter PHP. Jednak jego host w Go nie może bezpośrednio wywoływać kodu C. CGO obsługuje każde wywołanie między tymi dwoma językami."
+  body = "Proces serwera zawiera interpreter PHP, ale jego host w Go nie może bezpośrednio wywoływać kodu C. CGO tłumaczy każde wywołanie między tymi dwoma językami."
 
   [[interop_section.tabs]]
   id = "cabi"
   name = "C ABI"
   users = ["Rapira"]
-  body = "ABI określa, jak języki kompilowane wywołują się nawzajem. Rust obsługuje C ABI bezpośrednio. Rust i C używają tych samych instrukcji maszynowych dla tych wywołań."
+  body = "ABI określa, jak języki kompilowane wywołują się nawzajem. Rust obsługuje C ABI bezpośrednio. Rust i C używają tej samej konwencji wywołań dla tych wywołań."
 
 [sponsors]
 title = "Sponsorzy"

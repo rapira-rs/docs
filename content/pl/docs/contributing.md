@@ -3,53 +3,53 @@ title: "Współtworzenie dokumentacji"
 description: "Jak edytować, tłumaczyć i budować stronę dokumentacji Rapiry."
 ---
 
-Strona dokumentacji Rapiry korzysta z Hugo i Pagefind. Każda strona to statyczny plik HTML ze zwykłym CSS i minimalną ilością JavaScriptu.
+Strona dokumentacji Rapiry wykorzystuje Hugo oraz Pagefind do generowania statycznego HTML ze zwykłym CSS i minimalną ilością JavaScriptu.
 
 ## Struktura repozytorium
 
-Pliki z treścią znajdują się w `content/`, w osobnym katalogu dla każdego języka: `en`, `ru`, `es`, `zh` i `pl`.
+Pliki treści znajdują się w `content/`, po jednym katalogu na wersję językową (`en`, `ru`, `es`, `zh` i `pl`):
 
 ```text
-content/en/docs/     # Dokumentacja angielska (źródłowa)
-content/en/blog/     # Wpisy blogowe po angielsku
+content/en/docs/     # Dokumentacja angielska (kanoniczna)
+content/en/blog/     # Wpisy bloga po angielsku
 content/ru/          # Tłumaczenie rosyjskie
 content/es/          # Tłumaczenie hiszpańskie
 content/zh/          # Tłumaczenie chińskie
 content/pl/          # Tłumaczenie polskie
-data/nav.toml        # Wspólna kolejność paska bocznego
+data/nav.toml        # Wspólna kolejność paska bocznego dla wszystkich języków
 i18n/                # Przetłumaczone etykiety nawigacji i interfejsu
-static/blog/         # Obrazy i okładki wpisów
+static/blog/         # Obrazy okładek i ilustracje bloga
 ```
 
-Wersja angielska jest źródłowa. Wprowadzaj zmiany treści w wersji angielskiej oraz we wszystkich czterech tłumaczeniach. Nie tłumacz identyfikatorów, flag CLI, kluczy konfiguracji ani działającego kodu.
+Wersja angielska jest źródłem kanonicznym. Wprowadzaj aktualizacje treści w wersji angielskiej i we wszystkich czterech tłumaczeniach. Zachowuj identyfikatory, flagi CLI, klucze konfiguracji i kod funkcjonalny bez tłumaczenia.
 
 ## Styl pisania
 
-Dokumentację angielską pisz w ASD-STE100 Simplified Technical English. Używaj strony czynnej i krótkich zdań. Nie łam ręcznie wierszy wewnątrz akapitu i oddzielaj akapity jedną pustą linią.
+Pisz angielską dokumentację w ASD-STE100 Simplified Technical English. Używaj strony czynnej i krótkich zdań. Nie łam twardo tekstu wewnątrz akapitu. Oddzielaj akapity jedną pustą linią.
 
 ## Funkcje Markdown
 
 ### Bloki wyróżnione
 
-Używaj składni alertów GitHuba: `[!TIP]`, `[!NOTE]`, `[!WARNING]` i `[!CAUTION]`. Gdy blok potrzebuje tytułu, dodaj pogrubioną pierwszą linię.
+Używaj składni alertów GitHuba (`[!TIP]`, `[!NOTE]`, `[!WARNING]` lub `[!CAUTION]`). Dodaj pogrubioną pierwszą linię, gdy blok potrzebuje tytułu:
 
 > [!TIP]
 > **Konkretny tytuł**
 >
-> Umieszczaj praktyczne wskazówki w bloku porady.
+> Umieszczaj praktyczne wskazówki wewnątrz bloku tip.
 
 > [!NOTE]
-> Używaj bloku informacji dla dodatkowego kontekstu.
+> Używaj bloku note dla dodatkowego kontekstu.
 
 > [!WARNING]
-> Ostrzegaj przed zmianami niezgodnymi wstecz lub ryzykiem operacyjnym.
+> Ostrzegaj czytelnika przed zmianami niezgodnymi wstecz lub ryzykiem operacyjnym.
 
 > [!CAUTION]
-> Używaj tego bloku przy operacjach destrukcyjnych i zagrożeniach bezpieczeństwa.
+> Używaj bloku caution przy akcjach niszczących lub zagrożeniach bezpieczeństwa.
 
 ### Ikony i odznaki nagłówków
 
-Dodawaj atrybuty nagłówków Goldmark, aby wyróżniać ważne sekcje. Użyj `icon`, aby dodać wbudowaną ikonę SVG (`warning`, `package`, `layers`, `stream`, `bolt` lub `download`). Użyj `badge`, aby dodać baner sekcji i etykietę (`breaking`, `major` lub własny tekst).
+Dodawaj atrybuty nagłówków Goldmark, aby wyróżniać ważne sekcje. Użyj `icon` dla wbudowanej ikony SVG (`warning`, `package`, `layers`, `stream`, `bolt` lub `download`). Użyj `badge` dla banera sekcji i plakietki (`breaking`, `major` lub własna etykieta):
 
 ```markdown
 ### Zmiany niezgodne wstecz {#example-breaking icon="warning" badge="breaking"}
@@ -59,13 +59,13 @@ Dodawaj atrybuty nagłówków Goldmark, aby wyróżniać ważne sekcje. Użyj `i
 #### Sprawdź to ustawienie {icon="warning"}
 ```
 
-#### Przykładowe ostrzeżenie {icon="warning"}
+#### Przykładowy element ostrzeżenia {icon="warning"}
 
 #### Przykładowa główna funkcja {icon="package" badge="major"}
 
 ### Bloki kodu i zakładki
 
-Używaj standardowych bloków kodu z nazwą języka. Hugo koloruje kod podczas budowania za pomocą klas CSS Chroma, więc każdy motyw strony automatycznie dopasowuje kolory składni.
+Używaj bloków kodu z nazwą języka. Hugo podświetla kod w czasie budowania klasami CSS Chroma, więc każdy motyw automatycznie styluje kod:
 
 ```rust
 fn main() {
@@ -73,37 +73,42 @@ fn main() {
 }
 ```
 
-Do alternatywnych poleceń jednego zadania używaj shortcode'ów `code-group` i `code-tab`:
+Używaj shortcode'ów `code-group` i `code-tab` dla poleceń zależnych od platformy lub alternatywnych:
 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -fsSL https://rapira.rs/install.sh | sh
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64.tar.gz
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-brew install rapira-rs/tap/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-macos-aarch64.tar.gz
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+irm https://rapira.rs/install.ps1 | iex
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
 ### Diagramy
 
-Używaj wbudowanych shortcode'ów SVG stylowanych zmiennymi CSS motywu, aby diagramy działały we wszystkich motywach bez bibliotek JS po stronie klienta.
+Używaj wbudowanych shortcode'ów SVG ze zmiennymi CSS motywu. Diagramy dopasowują się do wszystkich motywów strony bez bibliotek renderujących po stronie klienta:
 
 {{< build-diagram write="Markdown" build="Hugo + Pagefind" site="Statyczna strona" rss="Kanał RSS" >}}
 
 ### Rozwijane pytania (FAQ)
 
-Używaj `<details class="faq-item">` wewnątrz `<section class="faq-section">` dla dodatkowych pytań na końcu sekcji.
+Używaj `<details class="faq-item">` wewnątrz `<section class="faq-section">` dla opcjonalnych pytań na końcu sekcji:
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Czy budowanie strony wymaga Node.js?</summary>
+<summary>Czy strona wymaga Node.js do budowania?</summary>
 <div class="faq-answer">
 
-Nie. Stronę budują Hugo Extended, Pagefind oraz Python 3 do pobierania danych o wydaniach.
+Nie. Stronę budują Hugo Extended, Pagefind oraz Python 3.
 
 </div>
 </details>
@@ -111,43 +116,44 @@ Nie. Stronę budują Hugo Extended, Pagefind oraz Python 3 do pobierania danych 
 
 ### Tabele
 
-Używaj standardowych tabel GitHub Flavored Markdown.
+Używaj standardowych tabel GitHub Flavored Markdown:
 
 | Funkcja | Narzędzie |
 | --- | --- |
 | Generowanie strony statycznej | Hugo Extended |
 | Wyszukiwanie wielojęzyczne | Pagefind Extended |
-| Kolorowanie składni | Klasy CSS Chroma |
+| Podświetlanie składni | Klasy CSS Chroma |
 
 ## Dodawanie strony
 
 1. Utwórz plik Markdown w `content/en/docs/` oraz w katalogu każdego tłumaczenia.
-2. Dodaj wpis w `data/nav.toml` oraz przetłumaczoną etykietę w każdym pliku `i18n/<lang>.toml`.
-3. Używaj czystych linków wewnętrznych, na przykład `/pl/docs/configuration/`. Uszkodzone linki wewnętrzne przerywają budowanie.
+2. Dodaj wpis strony do `data/nav.toml`. Dodaj jej przetłumaczoną etykietę paska bocznego do każdego pliku `i18n/<lang>.toml`.
+3. Linkuj wewnętrzne strony czystymi ścieżkami, takimi jak `/pl/docs/configuration/`. Budowanie kończy się błędem przy uszkodzonych linkach wewnętrznych.
 
 ## Dodawanie wpisu na blog
 
-Utwórz wpis angielski jako `content/en/blog/<slug>.md` i dodaj tłumaczenia w `ru`, `es`, `zh` oraz `pl`. Zapisuj obrazy w `static/blog/<slug>/`. Hugo generuje miniatury listy bloga automatycznie podczas budowania.
+Utwórz wpis angielski jako `content/en/blog/<slug>.md`. Dodaj pasujące tłumaczenia w `content/ru/blog/`, `content/es/blog/`, `content/zh/blog/` oraz `content/pl/blog/`. Przechowuj obrazy w `static/blog/<slug>/`; Hugo automatycznie skaluje miniatury listy bloga podczas budowania:
 
 ```yaml
 ---
 title: "Tytuł wpisu"
 date: 2026-01-01
-description: "Krótki opis dla listy bloga i RSS."
+description: "Krótkie podsumowanie dla listy bloga i RSS."
 author: Rapira Team
 image: /blog/<slug>/preview.jpg
 ---
 ```
 
-Opcjonalnie ustaw `imageDark`, jeśli okładka ma osobny wariant dla ciemnych motywów.
+Ustaw `imageDark`, gdy obraz okładki ma osobny wariant dla ciemnego motywu.
 
 ## Budowanie lokalne
 
-Zainstaluj Hugo Extended (`v0.171.0` lub nowszy) oraz `pagefind_extended`.
+Zainstaluj Hugo Extended (`v0.171.0` lub nowszy), `pagefind_extended` i `lychee`:
 
 ```bash
-python3 scripts/fetch-releases.py   # Pobierz dane wydań GitHub i liczbę gwiazdek do data/releases.json.
-hugo server                         # Uruchom lokalny serwer deweloperski.
-hugo --gc --minify                  # Zbuduj statyczną stronę w public/.
-pagefind_extended --site public     # Wygeneruj indeksy wyszukiwania w public/pagefind/.
+python3 scripts/fetch-releases.py                   # Pobierz wydania GitHuba i liczbę gwiazdek do data/releases.json.
+hugo server                                         # Uruchom lokalny serwer deweloperski z przeładowaniem na żywo.
+hugo --gc --minify                                  # Zbuduj statyczną stronę do public/.
+pagefind_extended --site public                     # Zbuduj wielojęzyczne indeksy wyszukiwania w public/pagefind/.
+lychee --offline --root-dir "$PWD/public" public    # Zweryfikuj wszystkie wygenerowane linki i kotwice.
 ```

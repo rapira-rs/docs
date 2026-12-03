@@ -6,6 +6,11 @@ author: Rapira Team
 image: /blog/php-docker-images/preview.jpg
 ---
 
+> [!NOTE]
+> **Rapira v0.10 更新说明**
+>
+> Rapira v0.10 已迁移至线程安全（ZTS）PHP worker 线程。标准 `ghcr.io/rapira-rs/rapira` 镜像现直接基于[官方 PHP 镜像](https://hub.docker.com/_/php)（`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`）构建。请参阅 [Docker](/zh/docs/intro/installation/#docker)。独立的 `ghcr.io/rapira-rs/php` NTS 和 ZTS 基础镜像现维护在 [`rapira-rs/docker`](https://github.com/rapira-rs/docker) 中。
+
 从 PHP 8.6 开始，[PHP 官方 Dockerfile](https://github.com/docker-library/php/pull/1686) 为所有镜像启用 Zend 线程安全（ZTS）。Rapira 需要非线程安全（NTS）版本的 PHP。我们将改用自己维护的 Dockerfile，以 PHP CLI 在 Debian Trixie 上的官方 Dockerfile 为基础，从 `php-src` 已签名的发布标签构建这两种镜像。
 
 ## PHP 基础镜像

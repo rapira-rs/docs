@@ -1,13 +1,13 @@
 ---
 title: Pliki statyczne
-description: "Serwowanie plików, zanim żądanie dotrze do PHP: klucze [http.static], reguły middleware i współdzielony cache plików w pamięci."
+description: "Serwowanie plików, zanim żądanie dotrze do PHP, w tym klucze [http.static], reguły middleware i współdzielona pamięć podręczna plików w pamięci."
 ---
 
-Middleware plików statycznych serwuje pliki z katalogu, zanim żądanie dotrze do PHP. Odpowiada na żądanie, którego ścieżka wskazuje plik w jego katalogu głównym. Każde inne żądanie wysyła bez zmian do PHP.
+Middleware plików statycznych serwuje pasujące pliki `GET` i `HEAD` bezpośrednio z katalogu przed uruchomieniem PHP. Każde inne żądanie przechodzi do PHP bez zmian.
 
-## Konfiguracja middleware
+## Włączanie middleware
 
-Dwa fragmenty `rapira.toml` włączają middleware. Dodaj `static` do listy `middleware` w sekcji `[http]`. Następnie dodaj tabelę `[http.static]`, która ustawia katalog plików.
+Dodaj `"static"` do `http.middleware` i zdefiniuj `[http.static]`:
 
 ```toml
 [http]
@@ -15,108 +15,65 @@ middleware = ["static"]
 
 [http.static]
 root = "public"     # Wymagany. Ścieżki względne używają katalogu tego pliku.
-forbid = [".php"]   # Opcjonalny. Ta lista zastępuje wartość domyślną.
+forbid = [".php"]   # Opcjonalny. Zastępuje domyślną listę.
 ```
 
-`middleware` trzyma łańcuch middleware w kolejności listy. Wbudowane nazwy to `"static"` i `"compress"`.
-
-`root` określa katalog z plikami do serwowania. Nie ma wartości domyślnej, więc tabela musi go ustawić. Ścieżka względna używa katalogu pliku konfiguracyjnego jako bazy, tak samo jak `http.pool.entrypoint`.
-
-`forbid` zawiera przyrostki nazw plików, których middleware nie serwuje. Domyślna wartość to `[".php"]`. Jawna lista zastępuje tę wartość. Na przykład `forbid = [".php", ".env"]` blokuje oba przyrostki.
+`middleware` działa od warstwy zewnętrznej do wewnętrznej (`"static"` i `"compress"` są wbudowane). `root` nie ma wartości domyślnej i rozwiązuje ścieżki względne względem katalogu `rapira.toml`. `forbid` ma domyślną wartość `[".php"]`, a jawna lista zastępuje domyślną (na przykład `forbid = [".php", ".env"]`).
 
 > [!CAUTION]
-> Wartość `forbid = []` zezwala na wszystkie pliki w katalogu głównym, w tym na pliki źródłowe PHP. Nie używaj tej wartości dla publicznego katalogu głównego. Może ujawnić kod aplikacji i osadzone sekrety.
+> Ustawienie `forbid = []` pozwala serwować każdy plik w `root`, w tym pliki źródłowe PHP. Nigdy nie ustawiaj `forbid = []` dla publicznego katalogu głównego WWW.
 
-Każdy wpis zaczyna się kropką i ma co najmniej dwa znaki. Nie może zawierać `/` ani białych znaków. Nieprawidłowy wpis zatrzymuje inicjalizację serwera.
+Każdy wpis `forbid` musi zaczynać się od `.`, mieć co najmniej dwa znaki i nie zawierać `/` ani białych znaków. Nieprawidłowe wpisy powodują błąd startu. Zobacz [Konfiguracja](/pl/docs/configuration).
 
-Pozostałe klucze pliku konfiguracyjnego opisuje [Konfiguracja](/pl/docs/configuration).
+## Walidacja przy starcie
 
-## Walidacja przy inicjalizacji
-
-Serwer sprawdza katalog główny, zanim przyjmie żądania. Katalog główny musi istnieć i być katalogiem. Konto serwera musi mieć dla niego prawo przeszukiwania. Dla katalogu głównego `/app` wewnątrz aktywnego VFS w pamięci Rapira weryfikuje katalog VFS bezpośrednio. Nieudana kontrola zatrzymuje inicjalizację i wskazuje ścieżkę.
-
-Oba fragmenty konfiguracji muszą występować razem. Wpis `"static"` w middleware wymaga tabeli `[http.static]`, a tabela wymaga wpisu. Rapira odrzuca też powtórzone i nieznane nazwy middleware.
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>Dlaczego serwer sprawdza katalog główny dwa razy?</summary>
-<div class="faq-answer">
-
-Pierwsza kontrola czyta metadane katalogu głównego. Potwierdza, że ścieżka istnieje i jest katalogiem. Druga kontrola rozwiązuje `.` wewnątrz katalogu głównego. Sprawdza prawo przeszukiwania, którego wymaga dostęp do plików.
-
-Prawa przeszukiwania i odczytu katalogu używają innych bitów. Dlatego pierwsza kontrola może przejść, a druga zakończyć się błędem. Wymagane prawa opisuje [`stat`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/stat.html).
-
-</div>
-</details>
-</section>
+Przy starcie Rapira sprawdza, czy `root` istnieje, jest katalogiem i przyznaje uprawnienie przeszukiwania kontu serwera (lub istnieje wewnątrz `/app` w trybie VFS). Wpis `"static"` w `http.middleware` wymaga `[http.static]`, a `[http.static]` wymaga `"static"` w `http.middleware`. Rapira odrzuca duplikaty i nieznane nazwy middleware.
 
 ## Reguły serwowania
 
-Middleware bierze żądanie pod uwagę tylko wtedy, gdy metodą jest `GET` albo `HEAD`. Każda inna metoda idzie do PHP.
+Middleware analizuje wyłącznie żądania `GET` i `HEAD`, a wszystkie inne metody przekazuje do PHP. Obowiązują te reguły ścieżek:
 
-Middleware stosuje te reguły ścieżki:
+- Każdy segment zaczynający się od `.` trafia do PHP, więc `/.env`, `/.git/config` i `/../outside.txt` nigdy nie są serwowane jako pliki statyczne.
+- `forbid` sprawdza zdekodowaną procentowo ścieżkę bez rozróżniania wielkości liter ASCII (`/index.php`, `/index%2Ephp` i `/Upper.PHP` wszystkie trafiają do PHP). Na Windowsie middleware dodatkowo usuwa końcowe kropki i spacje podczas sprawdzania `forbid` oraz odrzuca segmenty `\`, `:` i `~<cyfra>`.
+- Ścieżki, których kodowanie procentowe nie jest poprawnym UTF-8 (takie jak `/%FF.css`), trafiają do PHP.
+- Adresy URL katalogów trafiają do PHP, ponieważ PHP zarządza routingiem; middleware nigdy nie serwuje `index.html`.
+- Brakujące pliki, błędy uprawnień i nieprawidłowe nazwy plików (zbyt długie lub zawierające NUL) trafiają do PHP.
+- Dowiązania symboliczne, których kanoniczny cel wykracza poza `root`, przechodzi przez segment zaczynający się od kropki albo pasuje do przyrostka z `forbid`, trafiają do PHP. Dotyczy to dysku hosta i VFS `/app`.
+- Każdy inny błąd odczytu zwraca `500` bez wywoływania PHP i loguje wpis na celu `http`.
 
-- Ścieżka z segmentem, który zaczyna się od `.`, idzie do PHP. Dlatego `/.env`, `/.git/config` i `/../outside.txt` nie mają dostępu do plików.
-- Kontrola `forbid` działa na ścieżce po dekodowaniu procentowym i nie rozróżnia wielkości liter. Gdy `.php` jest zabronione, `/index.php`, `/index%2Ephp` i `/Upper.PHP` idą do PHP.
-- Ścieżka z kodowaniem procentowym, które nie dekoduje się do UTF-8, idzie do PHP. Na przykład `/%FF.css` idzie do PHP.
-- URL katalogu idzie do PHP. Middleware nie serwuje pliku indeksu.
-- Brak pliku, błąd uprawnień lub nieprawidłowa nazwa pliku powoduje, że żądanie idzie do PHP. Nieprawidłowa nazwa pliku jest za długa lub zawiera bajt NUL.
-- Dowiązanie symboliczne, którego kanoniczny cel wykracza poza skonfigurowany katalog główny, przechodzi przez segment zaczynający się od kropki albo pasuje do przyrostka z `forbid`, trafia do PHP. Ta zasada obowiązuje zarówno na dysku hosta, jak i w VFS `/app`.
-- Każdy inny błąd odczytu zwraca `500`. PHP nie otrzymuje żądania, a Rapira zapisuje błąd w logu z celem `http`.
+Żądania przepuszczone dalej docierają do PHP bez zmian. Zobacz [Żądania i odpowiedzi HTTP](/pl/docs/http).
 
-Żądanie, które idzie do PHP, dociera bez zmian. Co PHP z niego czyta, opisuje strona [Żądania i odpowiedzi HTTP](/pl/docs/http).
+## Nagłówki odpowiedzi
 
-<section class="faq-section">
-<details class="faq-item">
-<summary>Dlaczego URL katalogu nie dostaje w odpowiedzi <code>index.html</code>?</summary>
-<div class="faq-answer">
+Odpowiedź pliku statycznego ustawia te nagłówki (odpowiedź `500` z middleware je pomija):
 
-PHP kontroluje przestrzeń adresów, więc URL katalogu jest trasą aplikacji. Automatyczny plik indeksu utworzyłby dwie możliwe odpowiedzi. System plików mógłby zwrócić jedną odpowiedź, a router aplikacji inną. Skrypt wejściowy nie otrzymałby żądań dla `/`.
+- **`Content-Type`:** wyprowadzany z rozszerzenia pliku, domyślnie `application/octet-stream`.
+- **`ETag` i `Last-Modified`:** wyprowadzane z czasu modyfikacji i długości (`ETag`), pomijane przy braku czasu modyfikacji lub spoza lat 1970 do 9999.
+- **Żądania warunkowe:** pasujący `If-None-Match` (lub `If-Modified-Since`, gdy brak `If-None-Match`) zwraca `304 Not Modified` z `ETag`, `Last-Modified` i bez treści. Niespełniony `If-Match` lub `If-Unmodified-Since` zwraca `412 Precondition Failed`.
+- **Zakresy bajtów:** ustawia `Accept-Ranges: bytes`. Poprawne żądania pojedynczego zakresu zwracają `206 Partial Content` z `Content-Range`. Nieprawidłowe lub niespełnialne pojedyncze zakresy zwracają `416 Range Not Satisfiable` bez wywoływania PHP. Dla żądań wielozakresowych Rapira ignoruje `Range` i zwraca `200 OK` z pełnym plikiem.
 
-</div>
-</details>
-</section>
+Middleware nie ustawia `Cache-Control`; w razie potrzeby skonfiguruj go na swoim reverse proxy.
 
-## Pola odpowiedzi
+## Pamięć podręczna plików
 
-Pola opisane niżej występują w odpowiedzi, która serwuje plik. Odpowiedź `500` z middleware ich nie zawiera.
+Wszystkie shardy I/O HTTP współdzielą jedną stałą pamięć podręczną plików w pamięci:
 
-Middleware ustawia `Content-Type` na podstawie rozszerzenia pliku. Nazwa bez znanego rozszerzenia dostaje `application/octet-stream`.
+- Czas ważności wpisu (TTL): `1` sekunda.
+- Maksymalny rozmiar pliku w pamięci podręcznej: `256` KiB (większe pliki są strumieniowane z dysku przy każdym żądaniu).
+- Całkowita pojemność pamięci podręcznej: `16` MiB.
 
-Odpowiedź zawiera pola `ETag` i `Last-Modified`. Middleware tworzy `Last-Modified` z czasu modyfikacji pliku. Tworzy `ETag` z czasu modyfikacji i długości pliku. Plik bez czasu modyfikacji nie dostaje żadnego z tych pól. Czas modyfikacji przed rokiem 1970 lub po roku 9999 jest traktowany jak brak czasu modyfikacji.
+Po jednej sekundzie kolejne żądanie wykonuje `stat`, aby sprawdzić numer urządzenia, i-węzeł, czas modyfikacji i długość. Jeśli się zgadzają, Rapira zachowuje buforowane bajty; w przeciwnym razie ładuje plik ponownie. Usunięte pliki przestają być serwowane w ciągu jednej sekundy. Gdy pamięć podręczna jest pełna, najpierw usuwa wygasłe wpisy, a jeśli nadal jest pełna, pomija buforowanie nowych plików. Restart Rapiry czyści pamięć podręczną; przeładowanie ją zachowuje.
 
-Middleware zwraca `304 Not Modified`, gdy `If-None-Match` pasuje do `ETag`. Żądanie bez `If-None-Match` dostaje `304 Not Modified`, gdy czas modyfikacji pliku nie jest późniejszy niż czas z `If-Modified-Since`. Ta odpowiedź zawiera tylko `ETag` i `Last-Modified`. Nie ma treści.
+Przechowuj `root` na lokalnym dysku, ponieważ `stat` i `open` wykonują się w wątku sharda I/O obsługującego połączenie, a wolny nośnik opóźnia inne połączenia w tym shardzie.
 
-Odpowiedź zawiera też `Accept-Ranges: bytes`. Żądanie z `Range` może dostać `206 Partial Content` i pole `Content-Range`. Rapira zwraca `416 Range Not Satisfiable` dla nieprawidłowego zakresu lub dla więcej niż jednego zakresu. PHP nie otrzymuje tego żądania.
-
-Niespełniony warunek `If-Match` lub `If-Unmodified-Since` zwraca `412 Precondition Failed`.
-
-Middleware nie ustawia `Cache-Control`. Ustaw to pole w reverse proxy, gdy klienci go potrzebują.
-
-## Cache plików
-
-Serwer utrzymuje jeden współdzielony cache plików w pamięci dla wszystkich shardów I/O HTTP. Cache nie jest konfigurowalny. Używa tych stałych wartości:
-
-- Wpis cache'u jest ważny przez jedną sekundę.
-- Cache nie przechowuje pliku większego niż 256 KiB. Taki plik przy każdym żądaniu idzie strumieniem z dysku.
-- Współdzielony cache przechowuje łącznie najwyżej 16 MiB.
-
-Po jednej sekundzie następne żądanie pliku wykonuje na nim `stat`. Rapira zachowuje wpis, gdy numer urządzenia, numer i-węzła, czas modyfikacji i długość są takie same. W przeciwnym razie odczytuje plik ponownie. Rapira przestaje serwować usunięty plik najpóźniej po jednej sekundzie.
-
-Pełny cache nadal serwuje swoje wpisy. Najpierw usuwa wygasłe wpisy. Jeśli nadal jest pełny, nie zapisuje nowego pliku.
-
-Restart Rapiry czyści cache. Przeładowanie zachowuje cache, ponieważ proces serwera pozostaje.
-
-Katalog główny musi używać lokalnego nośnika. Middleware wykonuje `stat` i `open` w wątku sharda I/O, który obsługuje połączenie. Wolny system plików opóźnia inne połączenia w tym shardzie.
-
-Gdy `http.static.root` wskazuje ścieżkę pod `/app` w spakowanym pliku binarnym działającym z VFS w pamięci, middleware omija dyskową pamięć podręczną plików i serwuje niezmienne bajty VFS bezpośrednio z pamięci. Czas ważności 1 sekundy, limit 256 KiB na plik, łączny limit 16 MiB oraz zasada lokalnego nośnika dotyczą tylko katalogów głównych na dysku hosta. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
+Gdy `http.static.root` wskazuje katalog pod `/app` w trybie VFS, middleware serwuje niezmienne bajty VFS bezpośrednio z pamięci. Omija dyskową pamięć podręczną plików, więc jednosekundowy TTL, limit 256 KiB, limit 16 MiB oraz zasada dysku lokalnego nie obowiązują. Zobacz [VFS `/app` w pamięci](/pl/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Dlaczego cache nie wykrywa mojego zmienionego pliku?</summary>
+<summary>Dlaczego pamięć podręczna nie wykryła mojego zmienionego pliku?</summary>
 <div class="faq-answer">
 
-Cache porównuje numer urządzenia, numer i-węzła, czas modyfikacji i długość pliku. Nie wykrywa zmiany pliku w miejscu, która zachowuje czas modyfikacji i długość. `ETag` zawiera tylko czas modyfikacji i długość. Gdy zmiana nazwy zastępuje plik nowym plikiem o tych samych dwóch wartościach, klient, który sprawdza aktualność swojej kopii, zachowuje starą kopię. Zmiana uprawnień też zachowuje wpis. Aby usunąć wpis, usuń plik, zmień jego czas modyfikacji lub uruchom Rapirę ponownie.
+Pamięć podręczna porównuje numer urządzenia, numer i-węzła, czas modyfikacji i długość pliku. Pomija edycję w miejscu zachowującą czas modyfikacji i długość. Ponieważ `ETag` używa wyłącznie czasu modyfikacji i długości, klienci sprawdzający ważność zachowują swoją kopię po zmianie nazwy o zgodnych metadanych. Zmiany samych uprawnień również zachowują wpis w pamięci podręcznej. Usuń plik, zaktualizuj jego czas modyfikacji albo zrestartuj Rapirę, aby usunąć wpis.
 
 </div>
 </details>

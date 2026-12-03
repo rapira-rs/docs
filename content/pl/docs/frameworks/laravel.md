@@ -1,46 +1,32 @@
 ---
 title: Laravel
-description: "Uruchamianie Laravela w trybach Classic, Worker i Dispatcher z mostem rapira/laravel opartym na Laravel Octane."
+description: Uruchamianie Laravela w trybach Classic, Worker i Dispatcher z mostem rapira/laravel opartym na Laravel Octane.
 ---
 
-Pakiet [`rapira/laravel`](https://github.com/rapira-rs/laravel) łączy Laravela z Rapirą. Jeden skrypt wejściowy obsługuje wszystkie trzy [tryby wykonania](/pl/docs/execution-modes). Klucz `mode` w `rapira.toml` wybiera tryb. Kod aplikacji się nie zmienia.
+Pakiet [`rapira/laravel`](https://github.com/rapira-rs/laravel) integruje Laravela z Rapirą. Jeden skrypt wejściowy obsługuje wszystkie trzy [tryby wykonania](/pl/docs/execution-modes) wybierane przez `http.pool.mode` bez zmian w kodzie aplikacji.
 
-W trybach Worker i Dispatcher aplikacja inicjalizuje się raz i pozostaje w pamięci. Most używa workera [Laravel Octane](https://laravel.com/docs/octane), aby resetować stan aplikacji między żądaniami. Octane jest zależnością pakietu. Nie uruchamiasz `octane:start`, ponieważ Rapira zastępuje serwer Octane.
-
-> [!NOTE]
-> **Zweryfikowano na**
->
-> - **rapira/laravel 0.1.1**
-> - **laravel/framework v13.34.0** i **laravel/octane v2.20.0**
-> - **PHP 8.5**: SAPI embed
->
-> Testy mostu wysyłają prawdziwe żądania HTTP do aplikacji Laravel w każdym z trzech trybów. Testy obejmują trasowanie, stronę 404, wyjątki w trasach, izolację konfiguracji między żądaniami, sesje, ciasteczka, dane formularzy, odpowiedzi strumieniowe i pobieranie plików.
+W trybach Worker i Dispatcher aplikacja uruchamia się raz i pozostaje w pamięci, podczas gdy worker [Laravel Octane](https://laravel.com/docs/octane) resetuje stan żądania między żądaniami. Octane jest instalowany jako zależność; nie uruchamiaj `octane:start`, ponieważ Rapira zastępuje serwer Octane.
 
 ## Wymagania
 
-- PHP 8.4 lub nowszy.
+- PHP 8.4 lub nowsze.
 - Laravel 11, 12 lub 13.
 - Rapira 0.9 lub nowsza. Zobacz [Instalacja](/pl/docs/intro/installation).
 
-Rapira dostarcza PHP jako bibliotekę, a nie jako polecenie `php`. Zainstaluj PHP CLI dla Composera i `artisan`. Rapira nie używa ani nie zmienia tego CLI.
+Composer oraz `artisan` wymagają systemowego PHP CLI, ponieważ pakiety Rapiry dołączają `libphp` bez polecenia `php`.
 
-Nowy projekt `laravel/laravel` używa SQLite oraz sterowników sesji, cache'u i kolejek opartych na bazie danych, więc wymaga `pdo_sqlite`. Wydania Rapiry zawierają `pdo_sqlite`. Pełną listę rozszerzeń zawiera [Instalacja](/pl/docs/intro/installation). Jeśli kompilujesz PHP, włącz rozszerzenia, których potrzebują twoje sterowniki. Zobacz [Budowanie ze źródeł](/pl/docs/intro/build-from-source).
+Świeża aplikacja `laravel/laravel` wymaga `pdo_sqlite` (dołączonego we wszystkich wydaniach Rapiry). Jeśli [budujesz ze źródeł](/pl/docs/intro/build-from-source), włącz rozszerzenia wymagane przez swoje sterowniki.
 
 ## Instalacja
 
-Zainstaluj pakiet:
+Zainstaluj most i opublikuj `worker.php` oraz `rapira.toml`:
 
-```bash
+```sh
 composer require rapira/laravel
-```
-
-Laravel automatycznie wykrywa dostawcę usług (service provider) pakietu. Opublikuj skrypt wejściowy i początkową konfigurację serwera w katalogu głównym projektu:
-
-```bash
 php artisan vendor:publish --tag=rapira
 ```
 
-Polecenie tworzy dwa pliki. `worker.php` to skrypt wejściowy dla wszystkich trybów:
+`worker.php` obsługuje wszystkie trzy tryby:
 
 ```php
 <?php
@@ -54,7 +40,7 @@ require __DIR__ . '/vendor/autoload.php';
 (new Runner(__DIR__))->run();
 ```
 
-Argument `Runner` to katalog główny aplikacji, czyli katalog, który zawiera `bootstrap/app.php`. `rapira.toml` konfiguruje serwer:
+Przekaż katalog główny aplikacji (katalog zawierający `bootstrap/app.php`) do `Runner`. Początkowy `rapira.toml` konfiguruje tryb Dispatcher:
 
 ```toml
 [http]
@@ -72,17 +58,15 @@ mode = "dispatcher"
 
 Uruchom serwer:
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-Serwer działa na pierwszym planie, a aplikacja jest dostępna pod adresem `http://127.0.0.1:8000/`. Naciśnij `Ctrl-C`, aby zatrzymać serwer.
-
-Względny `entrypoint` używa katalogu pliku konfiguracyjnego jako bazy. Wszystkie klucze i wartości domyślne opisuje [Konfiguracja](/pl/docs/configuration).
+Serwer nasłuchuje pod adresem `http://127.0.0.1:8000/`. Naciśnij `Ctrl-C`, aby go zatrzymać. Względne ścieżki `entrypoint` rozwiązują się względem katalogu zawierającego `rapira.toml`; zobacz [Konfiguracja](/pl/docs/configuration).
 
 ## Tryby wykonania
 
-`Runner` odczytuje tryb przy starcie workera i uruchamia odpowiednią pętlę. Aby zmienić tryb, zmień `http.pool.mode`. Zachowaj ten sam `worker.php`.
+Zmieniaj `http.pool.mode` bez edycji `worker.php`:
 
 | Tryb | Czas życia aplikacji | Źródło żądania |
 | --- | --- | --- |
@@ -90,90 +74,66 @@ Względny `entrypoint` używa katalogu pliku konfiguracyjnego jako bazy. Wszystk
 | `worker` | Cykl aplikacji w wątku workera | Zmienne superglobalne wypełniane przez Rapirę |
 | `dispatcher` | Cykl aplikacji w wątku workera | Obiekty `Rapira\Http\Exchange` |
 
-**Tryb Classic** uruchamia ten sam cykl życia co `public/index.php` Laravela. Most wczytuje `bootstrap/app.php`, obsługuje żądanie, wysyła odpowiedź i wywołuje `terminate()`. Plik trybu konserwacji `storage/framework/maintenance.php` działa tak samo jak w `public/index.php`. Po żądaniu nie pozostaje żaden stan. Zobacz [tryb Classic](/pl/docs/classic).
+- **Tryb Classic** odwzorowuje `public/index.php` (wczytuje `bootstrap/app.php`, obsługuje żądanie, wysyła odpowiedź, wywołuje `terminate()`, respektuje `storage/framework/maintenance.php`) i usuwa stan po każdym żądaniu. Zobacz [Tryb Classic](/pl/docs/classic).
+- **Tryb Worker** utrzymuje jedną instancję aplikacji na wątek workera, przechwytuje zmienne superglobalne przez `Request::capture()` i zapisuje odpowiedzi przez `header()` oraz bufory wyjścia. Zobacz [Tryb Worker](/pl/docs/worker).
+- **Tryb Dispatcher** (domyślny) odbiera obiekty `Rapira\Http\Exchange` z [dyspozytora](/pl/docs/dispatcher) HTTP, buduje `Illuminate\Http\Request` i zapisuje bezpośrednio do obiektu wymiany.
 
-**Tryb Worker** utrzymuje jedną aplikację w każdym wątku workera. Rapira wypełnia zmienne superglobalne dla każdego żądania, a most tworzy żądanie przez `Request::capture()`. Odpowiedź wychodzi przez `header()` i wyjście, jak w trybie Classic. Zobacz [tryb Worker](/pl/docs/worker).
-
-**Tryb Dispatcher** utrzymuje jedną aplikację w każdym wątku workera. Most otrzymuje każde żądanie jako obiekt exchange od [dyspozytora](/pl/docs/dispatcher) HTTP. Tworzy z niego `Illuminate\Http\Request` i zapisuje odpowiedź z powrotem do obiektu exchange. Ten tryb jest domyślny.
-
-We wszystkich trybach każdy worker obsługuje jedno żądanie naraz. Octane resetuje aplikację dla każdego żądania, więc dwa żądania nie mogą jednocześnie współdzielić jednej aplikacji.
+Każdy wątek workera obsługuje jedno żądanie naraz, a Octane resetuje stan aplikacji po każdym żądaniu.
 
 ### Zmienne superglobalne w trybie Dispatcher
 
-W trybie Dispatcher Rapira nie wypełnia `$_GET`, `$_POST`, `$_COOKIE`, `$_FILES` ani wartości żądania w `$_SERVER`. Most również ich nie wypełnia. Kod Laravela, który czyta obiekt `Request`, nie potrzebuje tych zmiennych. Sesje i ciasteczka Laravela także działają przez obiekty `Request` i `Response`.
+W trybie Dispatcher ani Rapira, ani most nie wypełniają `$_GET`, `$_POST`, `$_COOKIE`, `$_FILES` ani kluczy żądania w `$_SERVER`. Standardowe interfejsy Laravela dla `Request`, `Response`, sesji i ciasteczek działają bez zmiennych superglobalnych.
 
-Użyj trybu Worker, jeśli aplikacja lub pakiet wykonuje jedną z tych operacji:
+Przełącz się na tryb Worker, jeśli Twoja aplikacja lub pakiet czyta zmienne superglobalne bezpośrednio, wysyła nagłówki przez `header()`/`setcookie()` lub wywołuje natywne `session_start()`.
 
-- Czyta zmienne superglobalne bezpośrednio.
-- Wysyła nagłówki przez `header()` lub `setcookie()`.
-- Używa natywnych sesji PHP (`session_start()`).
-
-Most wypełnia wartości serwera w obiekcie `Request` tak, jakby żądanie obsłużył `public/index.php`. `SCRIPT_NAME` to `/index.php`, a `DOCUMENT_ROOT` to katalog `public/`. Nazwy nagłówków są mapowane na klucze `HTTP_*` według tych samych reguł co w trybie Worker.
+Most ustawia `SCRIPT_NAME` na `/index.php` oraz `DOCUMENT_ROOT` na `public/`. Mapuje nagłówki na klucze `HTTP_*` w `Request` tak, jakby żądanie obsłużył `public/index.php`.
 
 ## Stan między żądaniami
 
-W trybach Worker i Dispatcher worker Octane inicjalizuje aplikację raz dla każdej instancji aplikacji. Dla każdego żądania Octane klonuje aplikację do piaskownicy (sandbox). Następnie uruchamia swoje listenery, które resetują znany stan żądania. Na przykład zmiana konfiguracji w jednym żądaniu nie pojawia się w następnym żądaniu. Testy mostu potwierdzają to zachowanie w obu trybach.
+W trybach Worker i Dispatcher Octane uruchamia aplikację raz na instancję aplikacji i klonuje ją do piaskownicy dla pojedynczego żądania. Następnie Octane uruchamia listenery `warm` i `flush`, aby zresetować stan żądania. Opublikuj `config/octane.php`, aby dostosować listenery:
 
-Konfiguracja Octane kontroluje te listenery. Klucz `warm` zawiera listę serwisów do inicjalizacji przed pierwszym żądaniem. Klucz `flush` zawiera listę serwisów do usunięcia po każdym żądaniu. Octane używa swojej domyślnej konfiguracji, jeśli aplikacja nie ma `config/octane.php`. Aby zmienić konfigurację, opublikuj plik:
-
-```bash
+```sh
 php artisan vendor:publish --tag=octane-config
 ```
 
-Klucz `server` i ustawienia specyficzne dla serwera w tym pliku nie dotyczą Rapiry. Skonfiguruj serwer w `rapira.toml`.
+Klucze specyficzne dla serwera w `config/octane.php` nie obowiązują; konfiguruj Rapirę w `rapira.toml`.
 
-Octane nie resetuje właściwości statycznych, zmiennych globalnych ani singletonów, które przechowują referencję do żądania lub kontenera. Kod aplikacji i pakiety muszą być bezpieczne dla trwałego workera. Zobacz [Dependency injection and Octane](https://laravel.com/docs/octane#dependency-injection-and-octane) w dokumentacji Laravela. Stan, który pozostaje w workerze, opisuje strona [Integracja z frameworkami](/pl/docs/frameworks/).
+Octane nie resetuje właściwości statycznych, zmiennych globalnych ani singletonów przechowujących referencje do żądania lub kontenera. Zobacz [Dependency injection and Octane](https://laravel.com/docs/octane#dependency-injection-and-octane) oraz [Integracja z frameworkami](/pl/docs/frameworks/). `Octane::concurrently()` działa w Rapirze sekwencyjnie, a magazyn cache Swoole w Octane i `Octane::table()` są niedostępne.
 
-`Octane::concurrently()` uruchamia swoje zadania jedno po drugim. Magazyn cache Octane i `Octane::table()` wymagają Swoole. Nie są dostępne w Rapirze.
+## Routing i adresy URL
 
-## Trasy i adresy URL
+Rapira kieruje każde niestatyczne żądanie do `worker.php`. Wygenerowane adresy URL są bezwzględne i nigdy nie zawierają `worker.php` ani `index.php`.
 
-Rapira nie mapuje adresów URL na skrypty PHP. Każde żądanie uruchamia skrypt wejściowy, a Laravel trasuje ścieżkę żądania. Wygenerowane adresy są bezwzględne i nie zawierają ani `worker.php`, ani `index.php`. Nie wymagają nadpisywania `$_SERVER` ani zmian konfiguracji tras lub adresów URL.
+Początkowy `rapira.toml` serwuje `public/` przez [middleware plików statycznych](/pl/docs/static-files); zamiast tego zasoby może serwować CDN lub reverse proxy. Trasa `/up` Laravela zwraca `200`, albo użyj sond `/livez` i `/readyz` Rapiry (zobacz [Metryki i kontrole stanu](/pl/docs/observability)).
 
-Początkowy `rapira.toml` włącza [middleware plików statycznych](/pl/docs/static-files) dla `public/`. Middleware odpowiada na żądania, które pasują do plików w `public/`. Wszystkie pozostałe żądania trafiają do Laravela. Zamiast tego zasoby może serwować CDN lub reverse proxy.
-
-Wbudowana trasa `/up` zwraca `200`. Load balancer lub kontener może jej użyć do kontroli stanu. Rapira może też serwować `/livez` i `/readyz` pod osobnym adresem. Zobacz [Metryki i kontrole stanu](/pl/docs/observability).
-
-Rapira przyjmuje tylko nieszyfrowany HTTP, więc Laravel widzi każde żądanie jako `http`, także gdy żądanie ma nagłówek `X-Forwarded-Proto`. Gdy [proxy kończy TLS](/pl/docs/deployment), skonfiguruj w Laravelu [zaufane proxy](https://laravel.com/docs/requests#configuring-trusted-proxies). Bez tej konfiguracji `url()` tworzy odnośniki `http://`.
+Ponieważ Rapira przyjmuje wyłącznie nieszyfrowany HTTP, Laravel widzi `http`, nawet gdy obecny jest `X-Forwarded-Proto`. Skonfiguruj [zaufane proxy](https://laravel.com/docs/requests#configuring-trusted-proxies) Laravela za [proxy TLS](/pl/docs/deployment).
 
 ## Sesje, CSRF i formularze
 
-Sesje Laravela używają ciasteczka sesji i skonfigurowanego sterownika sesji. Każdy klient otrzymuje osobną sesję. CSRF nie wymaga konfiguracji Rapiry, ponieważ token jest w sesji.
+Sesje Laravela i tokeny CSRF działają przez skonfigurowany sterownik sesji bez dodatkowych ustawień Rapiry. Dane formularzy z zagnieżdżonymi polami oraz przesyłanie plików działają we wszystkich trzech trybach. W trybie Dispatcher most parsuje treści formularzy dla `POST`, `PUT`, `PATCH` i `DELETE`.
 
-Testy mostu obejmują dane formularzy z zagnieżdżonymi polami i przesyłanie plików. W trybie Dispatcher most parsuje treść formularzy dla `POST`, `PUT`, `PATCH` i `DELETE`, tak jak robi to `Request::createFromGlobals()`.
-
-`http.max_body_size_mb` ogranicza treść żądania przed uruchomieniem PHP, a wartość domyślna to 8 MiB. Rapira zwraca `413` dla większej treści, a Laravel nie otrzymuje żądania. Aby przyjmować większe pliki, zwiększ tę wartość. Zwiększ też `post_max_size` i `upload_max_filesize` w php.ini. Zobacz [Treść żądania](/pl/docs/http#tresc-zadania).
+`http.max_body_size_mb` ogranicza całkowitą treść żądania przed uruchomieniem PHP (domyślnie `8` MiB; większe treści otrzymują `413`). W trybie Dispatcher dostosuj także limity [`[http.uploads]`](/pl/docs/configuration#the-http-uploads-table), takie jak `max_file_size_mb` (domyślnie `2` MiB). W trybach Classic i Worker zwiększ `post_max_size` i `upload_max_filesize` w `php.ini`. Zobacz [Treść żądania](/pl/docs/http#request-bodies).
 
 ## Odpowiedzi
 
-Most wysyła wszystkie typy odpowiedzi Laravela:
+Most obsługuje odpowiedzi buforowane, odpowiedzi strumieniowe (`response()->stream()` z `ob_flush()`/`flush()`) oraz odpowiedzi plikowe (`response()->download()` / `response()->file()`, wysyłane przez `Exchange::sendFile()` w trybie Dispatcher z rezerwą w PHP). Wyjście kontrolera z `echo` wypisuje się przed treścią odpowiedzi.
 
-- **Odpowiedzi buforowane** wychodzą razem z nagłówkami i ciasteczkami.
-- **Odpowiedzi strumieniowe** (`response()->stream()`) wychodzą w częściach. Callback może wywołać `ob_flush()` lub `flush()`, aby wysłać bieżącą część.
-- **Odpowiedzi plikowe** (`response()->download()` i `response()->file()`) wychodzą razem z nagłówkami. W trybie Dispatcher most przekazuje ścieżkę pliku Rapirze, a Rapira czyta plik. Jeśli Rapira nie może wysłać pliku, PHP przesyła go strumieniowo.
-
-Wyjście, które kontroler wypisuje przez `echo`, wychodzi przed treścią odpowiedzi.
-
-W trybach Classic i Worker most wywołuje [`rapira_finish_request()`](/pl/docs/http) po odpowiedzi. Klient otrzymuje odpowiedź, zanim uruchomią się terminable middleware i sprzątanie Octane.
+W trybach Classic i Worker most wywołuje [`rapira_finish_request()`](/pl/docs/http#finishing-the-response-early) po wysłaniu odpowiedzi. Middleware terminable i sprzątanie Octane wykonują się wtedy po odebraniu treści przez klienta.
 
 ## Błędy
 
-Laravel obsługuje wyjątek w trasie i zwraca swoją zwykłą odpowiedź `500`. Ten sam worker obsługuje następne żądanie.
+Wyjątki tras zwracają odpowiedź `500` Laravela i utrzymują działanie workera. Jeśli wyjątek wydostanie się poza kernel HTTP (na przykład z callbacku strumieniowego), Octane raportuje go i zwraca `500` jako zwykły tekst (ze szczegółami wyłącznie wtedy, gdy `app.debug` wynosi `true`). Następnie Octane wychodzi z pętli workera, aby Rapira czysto zrestartowała aplikację w tym samym wątku.
 
-Wyjątek może wydostać się poza kernel HTTP Laravela, na przykład z callbacku odpowiedzi strumieniowej. Wtedy Octane zgłasza wyjątek przez handler wyjątków Laravela. Klient otrzymuje odpowiedź `500` w postaci zwykłego tekstu, jeśli nagłówki odpowiedzi nie zostały jeszcze wysłane. Odpowiedź zawiera szczegóły wyjątku tylko wtedy, gdy `app.debug` ma wartość `true`.
+## Produkcja
 
-Po takim wyjątku stan aplikacji może być niepoprawny. Octane zatrzymuje pętlę workera, a most kończy swoją pętlę. Następnie Rapira ponownie uruchamia skrypt wejściowy w tym samym wątku workera i ponownie inicjalizuje aplikację.
+Rozgrzej pamięci podręczne Laravela przed uruchomieniem Rapiry:
 
-## Środowisko produkcyjne
-
-Utwórz cache frameworka przed uruchomieniem serwera:
-
-```bash
+```sh
 php artisan config:cache
 php artisan route:cache
 ```
 
-Worker może z czasem zwiększać zużycie pamięci. Ustaw limit żądań dla aplikacji:
+Skonfiguruj liczbę workerów i recykling w `rapira.toml`:
 
 ```toml
 [http.pool]
@@ -183,24 +143,24 @@ workers = 4
 max_requests = 500
 ```
 
-`max_requests` uruchamia ponownie aplikację po losowej liczbie żądań większej niż ta wartość, ale nie większej niż 1,5 tej wartości. Ogranicza wpływ wycieku pamięci, ale go nie naprawia. Zobacz [Model procesów](/pl/docs/process-model).
+`max_requests` poddaje recyklingowi każdą instancję aplikacji po skonfigurowanej liczbie, aby ograniczać wzrost pamięci. Zobacz [Model procesów](/pl/docs/process-model).
 
-W trybach Worker i Dispatcher kod aplikacji pozostaje w pamięci. Po wdrożeniu wyślij `SIGUSR2` do serwera, aby przeładować aplikacje. To przeładowanie opróżnia OPcache, więc wczytuje nowy kod także przy `opcache.validate_timestamps = 0`, chyba że ustawiono `opcache.file_cache` lub `opcache.restrict_api`. Gdy ustawiono `opcache.restrict_api`, uruchom Rapirę ponownie po każdym wdrożeniu. Uruchom Rapirę ponownie po zmianie pliku, który wczytuje `opcache.preload`. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
+Po wdrożeniu wyślij `SIGUSR2`, aby przeładować aplikacje i zresetować OPcache. Reguły restartu dla `opcache.file_cache`, `opcache.restrict_api` i `opcache.preload` opisuje [Wdrożenia bez przestoju](/pl/docs/deployment#zero-downtime-deploys).
 
-Gdy uruchamiasz Laravela w [kontenerze Distroless](/pl/docs/intro/installation#distroless) w trybie tylko do odczytu, ustaw `LOG_CHANNEL=stderr` przed uruchomieniem `php artisan config:cache` oraz uruchom `php artisan view:cache`. Skonfiguruj zewnętrzne sterowniki sesji, cache'u i kolejek (lub zapisywalną zewnętrzną bazę danych dla sterowników opartych na bazie danych), aby Laravel nie zapisywał danych w SQLite. Zamontuj `/tmp` z prawem zapisu. Kontrola stanu `/up` Laravela kompiluje niezapisany w cache'u widok Blade z pakietu vendor za pomocą `tempnam()`, więc wymaga punktu montowania `/app/storage/framework/views` z prawem zapisu. Pusty system plików `tmpfs` w tej ścieżce ukrywa widoki z etapu budowania, a Laravel kompiluje widoki przy pierwszym użyciu. Aby zachować widoki skompilowane na etapie budowania jako tylko do odczytu bez tego montowania, użyj sond `/livez` i `/readyz` Rapiry albo trasy kontroli stanu bez Blade. Jeśli używasz sterowników sesji lub cache'u opartych na plikach, zamontuj `/app/storage` z prawem zapisu.
+W [kontenerze Distroless](/pl/docs/intro/installation#distroless) tylko do odczytu ustaw `LOG_CHANNEL=stderr` przed uruchomieniem `php artisan config:cache`. Uruchom także `php artisan view:cache`. Używaj zewnętrznych sterowników sesji, pamięci podręcznej i kolejek (lub zapisywalnej zewnętrznej bazy danych) zamiast SQLite. Zamontuj `/tmp` z prawem zapisu w czasie działania.
+
+Kontrola stanu `/up` Laravela kompiluje niescache'owany widok Blade z katalogu vendor za pomocą `tempnam()`, co wymaga zapisywalnego punktu montowania `/app/storage/framework/views`. Ponieważ pusty `tmpfs` ukrywa widoki skompilowane podczas budowania, użyj sond `/livez` i `/readyz` Rapiry albo trasy kontroli stanu bez Blade, aby zachować widoki tylko do odczytu. Jeśli używasz sterowników sesji lub pamięci podręcznej opartych na plikach, zamontuj `/app/storage` z prawem zapisu.
 
 ## Programowanie
 
-W trybach Worker i Dispatcher każdy worker inicjalizuje aplikację raz. Po każdej zmianie kodu uruchom Rapirę ponownie, aby wczytać nowy kod PHP.
-
-Możesz też użyć trybu Classic podczas programowania. Ustaw `mode = "classic"` w `rapira.toml` i zachowaj `entrypoint = "worker.php"`. Tryb Classic inicjalizuje aplikację przy każdym żądaniu, więc zapisane zmiany działają od razu.
+W trybach Worker i Dispatcher zrestartuj Rapirę po zmianach w kodzie PHP. Aby automatycznie przeładowywać kod podczas programowania, ustaw `mode = "classic"` pod `[http.pool]`, zachowując `entrypoint = "worker.php"`.
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Czy mogę uruchomić Laravela w trybie Classic bez mostu?</summary>
 <div class="faq-answer">
 
-Tak. Ustaw `entrypoint = "public/index.php"` i `mode = "classic"`. Wtedy każde żądanie uruchamia standardowy `public/index.php`, jak w php-fpm. Tryby Worker i Dispatcher wymagają mostu.
+Tak. Ustaw `entrypoint = "public/index.php"` i `mode = "classic"` pod `[http.pool]`, aby uruchomić standardowy skrypt wejściowy Laravela bez `rapira/laravel`. Tryby Worker i Dispatcher wymagają mostu.
 
 </div>
 </details>

@@ -3,13 +3,11 @@ title: Режим Dispatcher
 description: "Цикл HTTP-диспетчера Rapira, API Request и Exchange, загрузки файлов, sendFile() и исключения диспетчера."
 ---
 
-Режим Dispatcher сохраняет PHP-приложение активным в каждом потоке воркера между запросами, как [режим Worker](/ru/docs/worker). Скрипт инициализирует приложение один раз, а затем получает каждый запрос вызовом API. Rapira не заполняет суперглобальные переменные для запроса. Скрипт читает объект запроса и записывает ответ вызовами методов.
-
-Эта страница - руководство по программированию для HTTP-диспетчера. Сравнение режимов приведено в разделе [Режимы выполнения](/ru/docs/execution-modes). Пул gRPC тоже использует режим Dispatcher. API вызовов gRPC описан в разделе [gRPC](/ru/docs/grpc).
+Режим Dispatcher сохраняет PHP-приложение инициализированным между запросами, как [режим Worker](/ru/docs/worker/), но передаёт каждый запрос как объект через `\Rapira\get_dispatcher()->receive()` вместо заполнения суперглобальных переменных. Это руководство охватывает HTTP-диспетчер; API вызовов gRPC описан в [gRPC](/ru/docs/grpc/), а сравнение всех режимов - в [Режимах выполнения](/ru/docs/execution-modes/).
 
 ## Цикл получения
 
-Скрипт инициализирует приложение и получает диспетчер. Затем он получает запросы в цикле, пока Rapira не закроет диспетчер.
+Инициализируйте приложение, получите диспетчер и выполняйте цикл, пока Rapira не закроет его:
 
 ```php
 <?php
@@ -20,31 +18,31 @@ use Rapira\LogLevel;
 
 require __DIR__ . '/vendor/autoload.php';
 
-$app = new App(); // The worker creates this object once and reuses it.
+$app = new App(); // Воркер создаёт этот объект один раз и использует его повторно.
 $dispatcher = \Rapira\get_dispatcher();
 
 while (true) {
     try {
         $exchange = $dispatcher->receive();
     } catch (ClosedException) {
-        break; // No more requests arrive for this worker.
+        break; // Для этого воркера больше не будет запросов.
     }
 
     try {
         $body = $app->handle($exchange->getRequest());
         $exchange->writeHead(200, ['content-type' => ['text/plain']]);
-        $exchange->writeBody($body); // $eos is true by default, so this call ends the response.
+        $exchange->writeBody($body); // $eos по умолчанию true, поэтому этот вызов завершает ответ.
     } catch (WorkDiscardedException) {
-        // The client left before the response ended.
+        // Клиент отключился до завершения ответа.
     } catch (\Throwable $e) {
         \Rapira\log('request failed', LogLevel::Error, ['exception' => $e]);
     }
 
-    unset($exchange); // If the response did not end, Rapira sends 500 or cuts the response.
+    unset($exchange); // Если ответ не завершён, Rapira отправит 500 или оборвёт ответ.
 }
 ```
 
-Режим по умолчанию - Dispatcher. Задайте его явно в таблице `[http.pool]` файла `rapira.toml`:
+Режим по умолчанию - Dispatcher. Задайте его явно в `[http.pool]` файла `rapira.toml`:
 
 ```toml
 [http]
@@ -55,52 +53,52 @@ entrypoint = "app/worker.php"
 mode = "dispatcher"
 ```
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-Остальные ключи пула описаны в разделе [Конфигурация](/ru/docs/configuration#http-pool).
+Все ключи пула описаны в разделе [Конфигурация](/ru/docs/configuration/#http-pool).
 
 ## Получение запроса
 
-В HTTP-воркере `\Rapira\get_dispatcher()` возвращает `Rapira\Http\HttpDispatcher`. В режимах Classic и Worker функция бросает `Rapira\Exception\NoDispatcherError`. Используйте `\Rapira\get_mode()`, чтобы проверить режим в скрипте, который поддерживает несколько режимов.
+`\Rapira\get_dispatcher()` возвращает `Rapira\Http\HttpDispatcher` в пуле HTTP. В режимах Classic и Worker функция выбрасывает `Rapira\Exception\NoDispatcherError`. Используйте `\Rapira\get_mode()` в скриптах, поддерживающих несколько режимов.
 
 | Метод | Поведение |
 | --- | --- |
-| `receive(int $timeout = -1): Exchange` | Ожидает следующий запрос. Тайм-аут задаётся в микросекундах. `-1` ожидает без ограничения, а `0` не ожидает. По истечении тайм-аута метод бросает `Rapira\Exception\TimeoutException`. |
-| `tryReceive(): ?Exchange` | Возвращает следующий запрос или `null`, если запросов в очереди нет. Метод не ожидает. |
-| `getInfo(): HttpDispatcherInfo` | Возвращает `pendingCount()`, число запросов в очереди этого воркера, и `activeCount()`, который равен `0` или `1`. |
-| `name(): string` | Возвращает `http`. |
+| `receive(int $timeout = -1): Exchange` | Ожидает следующий запрос. Таймаут задаётся в микросекундах (`-1` ждёт бесконечно, `0` возвращается немедленно). Выбрасывает `Rapira\Exception\TimeoutException` по таймауту. |
+| `tryReceive(): ?Exchange` | Возвращает следующий запрос или `null` без ожидания. |
+| `getInfo(): HttpDispatcherInfo` | Возвращает `pendingCount()` (запросы в очереди для этого воркера) и `activeCount()` (`0` или `1`). |
+| `name(): string` | Возвращает `"http"`. |
 
-Во время ожидания `receive()` блокирует поток PHP. Во время ожидания воркер не использует процессор. Таймер PHP `max_execution_time` приостанавливается во время ожидания запроса или места в потоке ответа и запускается заново для каждого запроса. В Linux с потоковыми таймерами задайте `http.pool.execution_clock = "cpu"`, чтобы учитывать только процессорное время потока воркера. При нескольких воркерах и без потоковых таймеров Rapira задаёт `max_execution_time=0` и `max_input_time=-1`, но `http.pool.request_terminate_timeout_secs` продолжает действовать. Rapira пропускает запрос из очереди, если его клиент ушёл до того, как запрос попал в PHP.
+`receive()` блокирует поток PHP с нулевой нагрузкой на CPU во время ожидания и пропускает запросы в очереди, чьи клиенты уже отключились. Таймер PHP `max_execution_time` приостанавливается во время ожидания в `receive()` или ожидания места в потоке ответа и сбрасывается для каждого запроса. Поведение `execution_clock` и многоворкерного таймера описано в разделе [Управление пулом](/ru/docs/process-model/#pool-management).
 
 ## Один exchange за раз
 
-Каждый воркер обрабатывает один exchange за раз. Завершите ответ текущего exchange до следующего вызова `receive()` или `tryReceive()`. Иначе вызов бросает `\Error`. Файберы не меняют это правило. Чтобы обрабатывать больше запросов одновременно, увеличьте `http.pool.workers`.
+Каждый воркер обрабатывает один exchange за раз. Завершите текущий exchange перед повторным вызовом `receive()` или `tryReceive()`, иначе вызов выбросит `\Error`. Файберы не меняют это правило; увеличивайте `http.pool.workers` для большего параллелизма.
 
-Эти вызовы завершают ответ:
+Эти вызовы завершают exchange:
 
-- `writeBody()` или `sendFile()` с `$eos = true`, это значение по умолчанию.
+- `writeBody()` или `sendFile()` с `$eos = true` (по умолчанию).
 - `writeTrailers()`.
 
-Когда Rapira обнаруживает отмену открытого exchange, `receive()` и `tryReceive()` отбрасывают его перед получением следующей работы. В этом случае они не бросают `\Error` открытого exchange. Когда код удаляет последнюю ссылку на открытый exchange, например вызовом `unset($exchange)`, Rapira завершает ответ. Если заголовок ответа не отправлен, Rapira отправляет `500` с пустым телом. Если заголовок ответа отправлен, Rapira обрывает ответ.
+Если Rapira обнаруживает отмену открытого exchange, `receive()` и `tryReceive()` отбрасывают его вместо выбрасывания `\Error`. Освобождение последней ссылки на открытый exchange (например, через `unset($exchange)`) завершает ответ. Если PHP не отправил заголовки, Rapira отправляет `500` с пустым телом. Если PHP уже отправил заголовки, Rapira обрывает ответ.
 
-Отправка всех байтов, объявленных в `Content-Length`, с `$eos = false` не завершает exchange. Завершите его перед следующим вызовом получения работы. Закрытие соединения после полной доставки ответа не отменяет exchange. PHP всё ещё может завершить его. Разрыв соединения до полной доставки может отменить его.
+Отправка всех объявленных байтов `Content-Length` с `$eos = false` не завершает exchange; завершите его до следующего вызова `receive`. Закрытие соединения после полной доставки ответа не отменяет exchange, тогда как ранний разрыв соединения может его отменить.
 
-`http.pool.request_terminate_timeout_secs` отсчитывается от возврата `receive()` или `tryReceive()`. По достижении предела watchdog прерывает PHP и пробуждает заблокированную запись ответа. Если каждый воркер в пуле остаётся заблокированным дольше 5-секундного льготного периода, Rapira завершается с кодом `124`. Этот ключ описан в разделе [Конфигурация](/ru/docs/configuration#http-pool).
+`http.pool.request_terminate_timeout_secs` начинает отсчёт с возврата из `receive()` или `tryReceive()`, а watchdog пробуждает заблокированные записи ответа при достижении предела. См. [Управление пулом](/ru/docs/process-model/#pool-management).
 
-## Завершение цикла
+## Как завершается цикл
 
-При остановке Rapira закрывает диспетчер. Когда диспетчер закрыт и его очередь пуста, `receive()` и `tryReceive()` бросают `Rapira\Exception\ClosedException`. После `http.pool.max_requests` или перезагрузки диспетчер сразу закрывается для этого экземпляра приложения. Запросы в очереди ждут следующий экземпляр приложения в том же потоке воркера. Каждый следующий вызов снова бросает это исключение. Перехватите исключение, выйдите из цикла и дайте входному скрипту завершиться.
+При остановке Rapira закрывает диспетчер. После закрытия диспетчера и опустошения очереди `receive()` и `tryReceive()` выбрасывают `Rapira\Exception\ClosedException`. После `http.pool.max_requests` или перезагрузки диспетчер закрывается немедленно для текущего экземпляра приложения. Запросы в очереди ждут следующий экземпляр приложения в том же потоке. Перехватывайте `ClosedException` и выходите из цикла, чтобы входной скрипт завершился.
 
-Неперехваченное исключение или фатальная ошибка завершает входной скрипт. Затем Rapira снова запускает входной скрипт в том же потоке воркера. Клиент открытого exchange получает ответ с ошибкой или неполный ответ.
+Непойманное исключение или фатальная ошибка перезапускают входной скрипт в том же потоке воркера. Клиент любого открытого exchange получает ошибку или неполный ответ.
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Что происходит, если входной скрипт завершается до <code>ClosedException</code>?</summary>
 <div class="faq-answer">
 
-Если скрипт получил хотя бы один запрос, Rapira снова запускает входной скрипт в том же потоке воркера. Если скрипт завершился до получения запроса, Rapira засчитывает сбой запуска. Задержка повтора начинается с 500 мс, удваивается после каждого последовательного сбоя и останавливается на 5 секундах. Входящий запрос во время ожидания не запускает следующий старт раньше времени; пока ни один воркер в пуле не готов, запросы в очереди получают `503`. Успешный запуск сбрасывает счётчик сбоев и задержку. Когда воркер достигает `http.pool.max_boot_failures` (по умолчанию `5`) до того, как его пул обслужил хотя бы один запрос, сервер завершается с кодом `70`.
+Если скрипт уже обработал хотя бы один запрос, Rapira перезапускает его в том же потоке воркера. Если он завершился до обработки какого-либо запроса, Rapira засчитывает сбой запуска и повторяет попытки с задержкой до `http.pool.max_boot_failures`. См. [Управление пулом](/ru/docs/process-model/#pool-management).
 
 </div>
 </details>
@@ -108,112 +106,110 @@ rapira serve rapira.toml
 
 ## Запрос
 
-`$exchange->getRequest()` возвращает `Rapira\Http\Request`, доступный только для чтения. Каждый вызов возвращает тот же объект.
+`$exchange->getRequest()` возвращает доступный только для чтения `Rapira\Http\Request` (тот же объект при повторных вызовах):
 
 | Свойство | Тип | Значение |
 | --- | --- | --- |
 | `method` | `string` | Метод запроса, например `GET`. |
-| `uri` | `string` | Абсолютный URI, например `http://example.com/a?b=1`. Схема всегда `http`. Без authority Rapira использует адрес сервера. |
-| `target` | `string` | Цель запроса. Для запроса в origin-form это путь и строка запроса, например `/a?b=1`. |
-| `authority` | `?string` | Значение `Host`. Для запроса HTTP/1.0 без `Host` равно `null`. |
+| `uri` | `string` | Абсолютный URI, например `http://example.com/a?b=1`. Схема всегда `http`; при отсутствии authority используется адрес сервера. |
+| `target` | `string` | Необработанная цель запроса, например `/a?b=1` для запросов в форме origin. |
+| `authority` | `?string` | Значение заголовка `Host` или URI authority в запросе HTTP/1.0 в абсолютной форме без `Host`; `null`, если оба отсутствуют. |
 | `protocol` | `string` | `HTTP/1.1` или `HTTP/1.0`. |
-| `headers` | `array<string, list<string>>` | Поля запроса. Имена в нижнем регистре. Каждое имя имеет список значений. |
-| `body` | `string` или `Multipart` | Полное тело или `Rapira\Http\Multipart` для тела `multipart/form-data`. |
-| `remote` | `InetAddress` или `UnixAddress` | Адрес клиента. `Rapira\InetAddress` имеет `ip` и `port`. `Rapira\UnixAddress` имеет `path`. |
+| `headers` | `array<string, list<string>>` | Заголовки запроса с именами в нижнем регистре и списками значений. |
+| `body` | `string` или `Multipart` | Сырая строка тела или `Rapira\Http\Multipart` для `multipart/form-data`. |
+| `remote` | `InetAddress` или `UnixAddress` | Адрес клиента (`ip`/`port` или `path`). |
 | `server` | `InetAddress` или `UnixAddress` | Адрес слушателя. |
-| `tls` | `?Rapira\Tls` | Всегда `null`. Rapira не имеет TLS-слушателя. |
-| `receivedAt` | `float` | Время Unix в секундах, когда Rapira получил запрос. |
+| `tls` | `?Rapira\Tls` | Всегда `null` (у Rapira нет TLS-слушателя). |
+| `receivedAt` | `float` | Отметка времени Unix в секундах получения запроса Rapira. |
 
-Rapira читает всё тело в память до того, как PHP получает запрос. `http.max_body_size_mb` ограничивает размер тела. Проверки запроса описаны в разделе [HTTP](/ru/docs/http).
+Rapira читает сырые тела и поля multipart в память до того, как PHP получит запрос, а файлы multipart сохраняет на диск. `http.max_body_size_mb` ограничивает общий размер тела. См. [HTTP](/ru/docs/http/).
 
-В режиме Dispatcher `$_SERVER` сохраняет значения от запуска входного скрипта. Rapira не меняет его для каждого запроса. Смотрите [`$_SERVER` до первого запроса](/ru/docs/execution-modes#server-до-первого-запроса).
+`$_SERVER` сохраняет свои стартовые значения между запросами в режиме Dispatcher. См. [`$_SERVER` до первого запроса](/ru/docs/execution-modes/#server-before-the-first-request).
 
 ## Ответ
 
-`Rapira\Http\Exchange` имеет следующие методы. `$headers` и `$trailers` имеют форму `array<string, list<string>>`: каждое имя поля имеет список значений.
+`Rapira\Http\Exchange` использует `array<string, list<string>>` для `$headers` и `$trailers`:
 
 | Метод | Поведение |
 | --- | --- |
-| `writeHead(int $status, array $headers = []): void` | Задаёт статус и поля. Статус должен быть от 100 до 599. Rapira не передаёт заголовок ответа `1xx`. Статус `101` даёт клиенту `502`. Rapira отправляет заголовок ответа с первой записью тела, с `flush()` или с `writeTrailers()`. |
-| `writeBody(string $content, bool $eos = true): void` | Записывает данные тела. Без `writeHead()` статус равен `200`. Задайте `$eos` равным `false`, чтобы записать ещё данные позже. |
-| `sendFile(string $path, int $offset = 0, ?int $length = null, bool $eos = true): void` | Отправляет файл или часть файла как данные тела. Смотрите [Отправка файла](#отправка-фаила). |
-| `writeTrailers(array $trailers): void` | Завершает ответ. Вызывайте метод после `writeHead()` или записи тела. Rapira не отправляет трейлеры клиенту. |
-| `flush(): void` | Сразу отправляет заголовок ответа. Без `writeHead()` статус равен `200`. |
-| `isFinalized(): bool` | Возвращает `true`, когда exchange завершён или Rapira обнаружил его отмену. |
-| `isCancelled(): bool` | Возвращает `true`, когда Rapira обнаружил отмену exchange. Закрытие соединения после полной доставки ответа не отменяет его. |
+| `writeHead(int $status, array $headers = []): void` | Задаёт статус (`100` - `599`) и заголовки. Rapira не пересылает заголовки `1xx`, а `101` отправляет клиенту `502`. Отправляется с первой записью тела, `flush()` или `writeTrailers()`. |
+| `writeBody(string $content, bool $eos = true): void` | Записывает байты тела. По умолчанию статус `200`, если вызвано без `writeHead()`. Передайте `$eos = false` для потоковой отправки следующих фрагментов. |
+| `sendFile(string $path, int $offset = 0, ?int $length = null, bool $eos = true): void` | Передаёт потоком файл или диапазон байтов как данные тела. См. [Отправка файла](#send-a-file). |
+| `writeTrailers(array $trailers): void` | Завершает ответ после `writeHead()` или записи тела. Rapira не передаёт HTTP-трейлеры клиенту. |
+| `flush(): void` | Отправляет заголовки ответа немедленно (статус `200`, если `writeHead()` не вызывался). |
+| `isFinalized(): bool` | Возвращает `true`, когда PHP завершил exchange или Rapira обнаружила отмену. |
+| `isCancelled(): bool` | Возвращает `true`, когда Rapira обнаружила отмену до полной доставки. |
 
-Задайте `content-length` в `writeHead()`, если размер тела известен. Запись сверх этой длины отправляет часть, которая помещается, завершает ответ и бросает `ContentLengthExceededError`. Без `content-length` HTTP-сервер сам разбивает тело на фрагменты. Правила разбиения и поля, которые Rapira удаляет, описаны в разделе [Передача ответа](/ru/docs/http#передача-ответа).
+Задавайте `content-length` в `writeHead()`, когда общий размер известен. Запись сверх него отправляет только оставшиеся байты, завершает ответ и выбрасывает `ContentLengthExceededError`. Без `content-length` Rapira управляет фреймингом тела автоматически. См. [Передача ответа](/ru/docs/http/#response-transmission).
 
-Чтобы передавать ответ потоком, вызывайте `writeBody()` с `$eos = false` для каждой части. Затем вызовите `writeBody('')`, чтобы завершить ответ.
+Для потоковой отправки ответа вызывайте `writeBody()` с `$eos = false` для каждого фрагмента. Затем вызовите `writeBody('')`, чтобы завершить ответ.
 
-Медленный клиент может заполнить канал ответа. Тогда запись блокирует поток PHP до появления свободного места или закрытия канала. Это блокирует все файберы PHP в этом воркере.
+Если медленный клиент заполняет канал ответа, записи блокируют поток PHP до освобождения места или закрытия канала. Это также блокирует файберы в этом воркере.
 
 ## Загрузки файлов
 
-Rapira разбирает тело `multipart/form-data` до того, как PHP получает запрос. Тогда `Request::$body` является `Rapira\Http\Multipart`:
+Rapira разбирает тела `multipart/form-data` до передачи запроса в PHP и устанавливает `Request::$body` в `Rapira\Http\Multipart`:
 
 | Класс | Свойства |
 | --- | --- |
-| `Multipart` | `fields`, список `FormField`. `files`, список `UploadedFile`. |
+| `Multipart` | `fields` (список `FormField`), `files` (список `UploadedFile`). |
 | `FormField` | `name`, `value`, `headers`. |
 | `UploadedFile` | `name`, `clientFilename`, `clientMediaType`, `headers`, `tmpPath`, `size`. |
 
-Внутри параметра `name` или `filename` в кавычках поля `content-disposition` Rapira читает `\\` как `\` и `\"` как `"`, как PHP в режимах Classic и Worker. Все остальные `\` Rapira сохраняет без изменений.
+Внутри параметра `name` или `filename` в кавычках заголовка `content-disposition` Rapira преобразует `\\` в `\` и `\"` в `"`. Это соответствует поведению PHP в режимах Classic и Worker и оставляет другие обратные косые черты без изменений. Замыкающий символ `\` внутри значения в кавычках экранирует закрывающую кавычку, вызывая `400` или объединяя последующие параметры со значением.
 
-`\` в конце значения в кавычках экранирует закрывающую кавычку. Браузер отправляет такое значение для имени поля или имени файла, которое заканчивается на `\`. Тогда Rapira возвращает `400` или включает следующие параметры в значение.
+Rapira записывает каждый загруженный файл в пронумерованный подкаталог каталога `rapira-spool-<pid>` внутри `http.uploads.dir` и указывает его путь в `UploadedFile::$tmpPath`. Rapira удаляет временные файлы при завершении ответа. Переместите файл через `rename()` до завершения ответа, чтобы сохранить его.
 
-Rapira записывает каждую файловую часть во временный файл в пронумерованном подкаталоге внутри `rapira-spool-<pid>` в каталоге `http.uploads.dir`. `UploadedFile::$tmpPath` содержит путь этого файла. Rapira удаляет временные файлы после завершения ответа. Чтобы сохранить файл, переместите его с помощью `rename()` до завершения ответа.
+Rapira возвращает `400` для некорректных тел multipart и `413`, когда запрос превышает лимиты [`[http.uploads]`](/ru/docs/configuration/#the-http-uploads-table), без вызова PHP.
 
-Для некорректного тела Rapira возвращает `400`. Если тело превышает ограничение, Rapira возвращает `413`. Скрипт не получает такие запросы. Ограничения описаны в разделе [Таблица `[http.uploads]`](/ru/docs/configuration#таблица-http-uploads).
+## Отправка файла {#send-a-file}
 
-## Отправка файла
+`sendFile()` читает только файлы внутри корня sendfile (по умолчанию: каталог `http.pool.entrypoint`). Относительные пути отсчитываются от рабочего каталога PHP, а `chdir()` сохраняется между exchange в одном экземпляре приложения. Rapira разрешает символические ссылки до проверки расположения внутри корня и вычисляет корень один раз на экземпляр приложения, чтобы деплои с символическими ссылками вступали в силу при перезагрузке. См. [Таблица `[http.sendfile]`](/ru/docs/configuration/#the-http-sendfile-table).
 
-`sendFile()` читает только файлы внутри корня sendfile. Корень по умолчанию - каталог `http.pool.entrypoint`. Относительный путь `sendFile()` начинается в рабочем каталоге PHP, и вызов `chdir()` действует для последующих обменов (exchange) того же экземпляра приложения. Rapira разрешает символические ссылки до сравнения пути с корнем. Rapira разрешает корень заново для каждого экземпляра приложения, поэтому корень следует за переключением символической ссылки при следующем запуске приложения. Настройка корня описана в разделе [Таблица `[http.sendfile]`](/ru/docs/configuration#таблица-http-sendfile).
+Хост открывает файл напрямую, поэтому `open_basedir` в PHP не ограничивает `sendFile()`; ограничение обеспечивает корень sendfile.
 
-Файл открывает хост. PHP `open_basedir` не ограничивает эту операцию. Путь ограничивает настроенный корень sendfile.
+Rapira проверяет путь и открывает файл в два отдельных шага. Запись внутри корня sendfile может подменить символическую ссылку между этими шагами. Ограничьте права на запись в корень sendfile и его подкаталоги только доверенными пользователями.
 
-Rapira сравнивает путь с корнем, а затем открывает файл отдельным шагом. Локальный пользователь, который может писать в корень или в каталог ниже него, может поместить символическую ссылку в путь между этими двумя шагами. Тогда ответ может содержать файл вне корня, который воркер может прочитать. Убедитесь, что только доверенные пользователи могут писать в корень sendfile и его подкаталоги.
+В упакованном бинарнике с VFS `/app` в памяти `sendFile()` разрешает корни `/app` и относительные пути относительно рабочего каталога VFS. Он передаёт байты потоком прямо из памяти без открытия файла на диске и гонок символических ссылок. Корни VFS и хоста остаются изолированы: корни `/app` отклоняют файлы хоста, а корни хоста отклоняют файлы `/app`. См. [VFS `/app` в памяти](/ru/docs/packing/#vfs).
 
-В упакованном бинарнике, запущенном с VFS `/app` в памяти, `sendFile()` разрешает корни `/app` и относительные пути относительно рабочего каталога VFS и потоково передаёт байты напрямую из памяти VFS без открытия файла на диске и гонки с символическими ссылками. Корни VFS и хоста остаются изолированными: корень `/app` отклоняет файлы хоста, а корень хоста отклоняет файлы `/app`. См. [Упаковка приложения](/ru/docs/packing#vfs).
+`sendFile()` выбрасывает `Rapira\Http\Exception\FileNotSendableException` без записи данных, если:
 
-Вызов бросает `Rapira\Http\Exception\FileNotSendableException` и не записывает данные в этих случаях:
-
-- Путь находится вне корня.
+- Путь разрешается за пределами корня sendfile.
 - Файл не существует или не является обычным файлом.
-- Смещение или длина выходит за конец файла.
+- `$offset` или `$length` выходит за конец файла.
 
-Rapira не задаёт для файла `content-type`, `etag` или поля диапазонов. Задайте нужные поля с помощью `writeHead()`.
+Передача `$offset < 0`, `$length < 1` или `$path`, содержащего нулевой байт, выбрасывает `\ValueError`.
+
+Rapira не задаёт `content-type`, `etag` или заголовки диапазонов для `sendFile()`. Установите их с помощью `writeHead()`:
 
 ```php
 $exchange->writeHead(200, ['content-type' => ['application/pdf']]);
 $exchange->sendFile(__DIR__ . '/files/report.pdf');
 ```
 
-Поместите `report.pdf` в каталог `files/` рядом с входным скриптом. Этот путь находится внутри корня по умолчанию. Пользовательский корень также должен содержать этот файл.
-
 ## Исключения
 
-Каждый класс исключения в пространствах имён `Rapira` реализует `Rapira\Exception\RapiraThrowable`. Обычные `\Error` и `\ValueError` его не реализуют.
+Все классы исключений `Rapira\*` реализуют `Rapira\Exception\RapiraThrowable`; обычные `\Error` и `\ValueError` его не реализуют.
 
-| Исключение | Кто бросает | Причина |
+| Исключение | Где выбрасывается | Причина |
 | --- | --- | --- |
-| `Rapira\Exception\ClosedException` | `receive()`, `tryReceive()` | Rapira закрыл диспетчер. Новые запросы для этого экземпляра приложения не поступят. |
-| `Rapira\Exception\TimeoutException` | `receive()` | Запрос не поступил до истечения тайм-аута. |
-| `Rapira\Exception\NoDispatcherError` | `\Rapira\get_dispatcher()` | Пул работает не в режиме Dispatcher. |
-| `Rapira\Exception\WorkDiscardedException` | Методы записи | Rapira отменил exchange до того, как PHP завершил его. |
+| `Rapira\Exception\ClosedException` | `receive()`, `tryReceive()` | Rapira закрыла диспетчер; новые запросы для этого экземпляра приложения больше не поступят. |
+| `Rapira\Exception\TimeoutException` | `receive()` | Запрос не поступил до истечения таймаута. |
+| `Rapira\Exception\NoDispatcherError` | `\Rapira\get_dispatcher()` | Пул не работает в режиме Dispatcher. |
+| `Rapira\Exception\WorkDiscardedException` | Методы записи | Rapira отменила exchange до того, как PHP завершил его. |
 | `Rapira\Exception\AlreadyFinalizedError` | `writeBody()`, `sendFile()`, `writeTrailers()`, `flush()` | Ответ уже завершён. |
-| `Rapira\Http\Exception\HeadAlreadyWrittenError` | `writeHead()` | Заголовок ответа уже задан, или ответ уже завершён. |
-| `Rapira\Http\Exception\HeadNotWrittenError` | `writeTrailers()` | Ещё нет ни заголовка ответа, ни данных тела. |
-| `Rapira\Http\Exception\ContentLengthExceededError` | `writeBody()`, `sendFile()` | Запись выходит за объявленный `content-length`. |
-| `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Rapira не может отправить файл. |
-| `\Error` | `receive()`, `tryReceive()` | Предыдущий exchange ещё открыт. |
-| `\Error` | `rapira_finish_request()` | Функция недоступна в режиме Dispatcher. Вместо неё завершите exchange. |
-| `\ValueError` | Несколько методов | Аргумент недопустим. Например, статус вне диапазона от 100 до 599, повторяющийся или недопустимый `content-length` в `writeHead()`, поле, недопустимое для передачи по сети, или поле трейлера, такое как `content-type`. |
+| `Rapira\Http\Exception\HeadAlreadyWrittenError` | `writeHead()` | PHP уже задал заголовки или завершил ответ. |
+| `Rapira\Http\Exception\HeadNotWrittenError` | `writeTrailers()` | Ни заголовки, ни тело ещё не записаны. |
+| `Rapira\Http\Exception\ContentLengthExceededError` | `writeBody()`, `sendFile()` | Запись превышает объявленный `content-length`. |
+| `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Файл отсутствует, находится вне корня, не является обычным файлом или короче запрошенного диапазона. |
+| `\Error` | `receive()`, `tryReceive()` | Предыдущий exchange всё ещё открыт. |
+| `\Error` | `rapira_finish_request()` | Недоступно в режиме Dispatcher; завершите exchange вместо этого. |
+| `\ValueError` | Различные методы | Недопустимый аргумент: статус вне `100..599`, повторяющийся или некорректный `content-length`, недопустимый заголовок или трейлер (например, `content-type` в трейлерах) или недопустимые `$offset`/`$length`/`$path` в `sendFile()`. |
 
-## Вывод `echo`
+## Вывод через `echo`
 
-В режиме Dispatcher `echo`, `print` и другой вывод PHP не попадают к клиенту. Rapira записывает каждый вызов вывода в лог в цель `php` с уровнем `info`. Уровень лога по умолчанию `error` скрывает эти записи. Для записи ответа используйте методы exchange. Как показать цель `php`, описано в разделе [Логирование](/ru/docs/logging#уровни-для-отдельных-целеи).
+В режиме Dispatcher `echo`, `print` и другой вывод PHP направляются в цель лога `php` на уровне `info` вместо отправки клиенту. Уровень логирования по умолчанию `error` скрывает их; см. [Уровни для отдельных целей](/ru/docs/logging/#per-target-overrides).
 
 ## Стабы для IDE
 
-Rapira объявляет свои функции и классы PHP в файлах стабов. Интерфейсы диспетчера и основные функции находятся в [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php). Типы HTTP и классы исключений HTTP находятся в [`rapira_http.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/plugins/http/rapira_http.stub.php). Остальные классы исключений находятся в [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php). Добавьте эти файлы в проект, чтобы включить автодополнение в IDE.
+Добавьте [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php), [`rapira_http.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/plugins/http/rapira_http.stub.php) и [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php) в проект для автодополнения в IDE.

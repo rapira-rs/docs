@@ -1,11 +1,11 @@
 ---
 title: Empaquetar una aplicación
-description: "Empaqueta una aplicación PHP en un ejecutable independiente de Rapira y ejecútala desde el VFS /app en memoria o un directorio de extracción."
+description: Empaqueta una aplicación PHP en un ejecutable independiente de Rapira y ejecútala desde el VFS /app en memoria o desde un directorio de extracción.
 ---
 
-El comando `rapira pack` incrusta un directorio de aplicación PHP y su `rapira.toml` en una copia del ejecutable `rapira`. Ejecuta el ejecutable empaquetado sin argumentos para servir la aplicación directamente desde un sistema de archivos virtual (VFS) `/app` en memoria, sin extraer archivos al disco.
+`rapira pack` incrusta un directorio de aplicación PHP y su `rapira.toml` en una copia del ejecutable `rapira`. Ejecuta el ejecutable empaquetado sin argumentos para servir la aplicación desde un sistema de archivos virtual (VFS) `/app` en memoria sin extraer archivos al disco.
 
-Cuando un entorno necesita archivos en disco o ejecuta PHP 8.4, pasa `--extract-dir` o define `RAPIRA_EXTRACT_DIR` para extraer el paquete una vez y ejecutar desde el disco.
+Pasa `--extract-dir` o define `RAPIRA_EXTRACT_DIR` cuando un entorno ejecute PHP 8.4 o necesite archivos en disco. Rapira extrae entonces el paquete una vez y se ejecuta desde disco.
 
 ## Crear un ejecutable empaquetado
 
@@ -15,122 +15,123 @@ Empaqueta un directorio de aplicación que contenga `rapira.toml` y tus archivos
 rapira pack . -o dist/my-app
 ```
 
-Ejecuta el ejecutable resultante sin argumentos:
+Ejecuta el ejecutable empaquetado sin argumentos:
 
 ```bash
 ./dist/my-app
 ```
 
-`rapira pack` acepta estos argumentos y opciones:
-
 | Opción | Por defecto | Significado |
 | --- | --- | --- |
 | `APP_DIR` | obligatorio | Directorio que contiene la aplicación PHP y `rapira.toml`. |
-| `-o, --output <PATH>` | obligatorio | Ruta de salida del ejecutable empaquetado. Rapira escribe de forma atómica y asigna el modo `0755`. |
-| `--base <BINARY>` | el `rapira` en ejecución | Ejecutable `rapira` limpio en el que incrustar el paquete. |
-| `--config <REL>` | `rapira.toml` | Ruta de `rapira.toml` relativa a `APP_DIR`. |
-| `--php-ini <REL>` | sin definir | Ruta opcional de `php.ini` relativa a `APP_DIR`. |
+| `-o, --output <PATH>` | obligatorio | Ruta del ejecutable de salida. Rapira escribe el binario atómicamente con modo `0755`. |
+| `--base <BINARY>` | `rapira` en ejecución | Ejecutable `rapira` limpio donde incrustar el paquete. |
+| `--config <REL>` | `rapira.toml` | Ruta a `rapira.toml` relativa a `APP_DIR`. |
+| `--php-ini <REL>` | sin definir | Ruta opcional a `php.ini` relativa a `APP_DIR`. |
 | `--level <1..=22>` | `3` | Nivel de compresión Zstd para la carga útil incrustada. |
 
-Rapira valida `rapira.toml` antes de escribir el binario y requiere una tabla `[http]` o `[grpc]`. Si `--php-ini` está definido, el archivo debe existir como un archivo regular dentro de `APP_DIR`.
+Rapira valida `rapira.toml` antes de escribir y requiere `[http]` o `[grpc]`. Si pasas `--php-ini`, el archivo debe existir como archivo regular dentro de `APP_DIR`.
 
-Si `--output` queda dentro de `APP_DIR`, Rapira omite el archivo de salida automáticamente para que el binario no se empaquete a sí mismo. Rapira rechaza volver a empaquetar un ejecutable ya empaquetado; pasa `--base` con un binario `rapira` limpio cuando ejecutes `pack` desde un ejecutable empaquetado.
+Si `--output` queda dentro de `APP_DIR`, Rapira lo omite automáticamente para no empaquetarse a sí mismo. Ejecutar `./my-app serve /path/to/rapira.toml` ignora el paquete incrustado y sirve ese archivo externo. Rapira rechaza volver a empaquetar un ejecutable ya empaquetado. Pasa `--base` con un binario `rapira` limpio cuando ejecutes `pack` desde un binario empaquetado.
+
+> [!NOTE]
+> `rapira pack` incrusta tu aplicación en el binario base y no incluye bibliotecas compartidas. Pasa un [binario estático de release para Linux](/es/docs/intro/installation/#static-linux) a `--base` para obtener un único archivo autocontenido con PHP incrustado. Si el binario base se enlaza dinámicamente a `libphp.so`, mantén el `libphp.so` correspondiente en el host o ejecuta dentro de la imagen de contenedor `ghcr.io/rapira-rs/rapira` correspondiente.
 
 ## Destinos compatibles y límites del paquete
 
-`rapira pack` admite ejecutables **ELF de 64 bits** en Linux y ejecutables **Mach-O little-endian de 64 bits** en macOS. Los ejecutables PE de Windows no son compatibles.
+En Linux y macOS, `rapira pack` admite ejecutables **ELF de 64 bits** y **Mach-O little-endian de 64 bits**.
 
-En macOS, Rapira coloca el paquete dentro de `__LINKEDIT` antes de `LC_CODE_SIGNATURE` y escribe una firma de código SHA-256 ad hoc para que el binario se ejecute sin un paso adicional de firma. Rapira mantiene `LC_SYMTAB` alineado con el límite de la firma para que `codesign --force` conserve el paquete incrustado.
+En macOS, Rapira coloca el paquete dentro de `__LINKEDIT` antes de `LC_CODE_SIGNATURE` y escribe una firma ad-hoc SHA-256 para que el binario se ejecute sin un paso adicional de firma. Mantiene `LC_SYMTAB` alineado con el límite de la firma para que `codesign --force` conserve el paquete.
 
-El formato del paquete aplica estas reglas y límites:
+Límites y comprobaciones del paquete:
 
-- **Tamaño máximo del manifiesto**: 64 MiB.
-- **Carga útil máxima sin comprimir**: 1 GiB.
-- **Comprobación de integridad**: Rapira verifica la longitud de la carga útil sin comprimir y el resumen SHA-256 cuando decodifica el paquete.
-- **Rutas y metadatos**: Todas las rutas de archivos y destinos de enlaces simbólicos deben ser UTF-8 válidos. Rapira conserva las fechas de modificación y los bits de permisos (`0777`) de los archivos.
-- **Enlaces simbólicos**: Se admiten enlaces simbólicos relativos que permanezcan dentro de `APP_DIR` (profundidad máxima de enlaces: 40). Los enlaces simbólicos absolutos y los enlaces que salen de `APP_DIR` fallan durante `pack` y durante la decodificación.
-- **Archivos especiales**: Se rechazan los FIFO, los sockets y los nodos de dispositivo.
+- **Tamaño máximo del manifiesto:** 64 MiB.
+- **Carga útil máxima sin comprimir:** 1 GiB.
+- **Integridad:** Rapira verifica la longitud sin comprimir y el resumen SHA-256 al decodificar.
+- **Rutas y metadatos:** Todas las rutas de archivo y destinos de enlaces simbólicos deben ser UTF-8 válido. Rapira conserva las horas de modificación y los bits de permisos (`0777`).
+- **Enlaces simbólicos:** Rapira admite enlaces simbólicos relativos que permanezcan dentro de `APP_DIR` (profundidad máxima 40). Los enlaces absolutos y los enlaces que escapan de `APP_DIR` fallan durante `pack` y la decodificación.
+- **Archivos especiales:** Rapira rechaza FIFOs, sockets y nodos de dispositivo.
 
 ## VFS `/app` en memoria {#vfs}
 
-Cuando ejecutas un ejecutable empaquetado sin `--extract-dir` ni `RAPIRA_EXTRACT_DIR`, Rapira monta el paquete en memoria en `/app` y arranca `/app/<config>`. Tanto las rutas `/app/...` como `file:///app/...` se resuelven dentro del VFS.
+Ejecutar un ejecutable empaquetado sin `--extract-dir` ni `RAPIRA_EXTRACT_DIR` monta el paquete en memoria en `/app` y carga `/app/<config>`. Tanto `/app/...` como `file:///app/...` se resuelven dentro del VFS.
 
 > [!NOTE]
-> El VFS en memoria requiere **PHP 8.5 o posterior**. En PHP 8.4, ejecutar un ejecutable empaquetado sin `--extract-dir` ni `RAPIRA_EXTRACT_DIR` sale con el código `1`.
+> El VFS en memoria requiere **PHP 8.5 o posterior**. En PHP 8.4, ejecutar un ejecutable empaquetado sin `--extract-dir` ni `RAPIRA_EXTRACT_DIR` termina con código `1`.
 
-Las rutas fuera de `/app` y los esquemas de stream distintos de `file` (como `php://`, `phar://` y `http://`) pasan a PHP y al sistema de archivos del host sin cambios.
+Las rutas fuera de `/app` y los esquemas distintos de `file` (`php://`, `phar://`, `http://`) pasan a PHP y al sistema de archivos del host sin cambios.
 
 ### Sistema de archivos de solo lectura
 
-El VFS `/app` es estrictamente de solo lectura. La operación `stat` del VFS elimina los bits de permiso de escritura (`mode & 0555`), y `is_writable()`, `is_writeable()` y `SplFileInfo::isWritable()` devuelven `false` para las rutas dentro de `/app`.
+El VFS `/app` es estrictamente de solo lectura. `stat` elimina los bits de escritura (`mode & 0555`), y `is_writable()`, `is_writeable()` y `SplFileInfo::isWritable()` devuelven `false` dentro de `/app`.
 
-Estas operaciones de escritura, metadatos y enlaces fallan con `EROFS` (`Read-only file system`) cuando apuntan a `/app`:
+Estas operaciones fallan con `EROFS` (`Read-only file system`) al apuntar a `/app`:
 
-- Abrir un archivo con un modo de escritura (`w`, `a`, `x`, `c` o `+`) o llamar a `file_put_contents()`.
-- `unlink()`, `mkdir()`, `rmdir()` y `rename()` cuando el origen o el destino está dentro de `/app`.
+- Abrir archivos con modos de escritura (`w`, `a`, `x`, `c`, `+`) o llamar a `file_put_contents()`.
+- `unlink()`, `mkdir()`, `rmdir()` y `rename()` con origen o destino dentro de `/app`.
 - `touch()`, `chmod()`, `chown()`, `lchown()`, `chgrp()` y `lchgrp()`.
-- `symlink()` cuando el destino del enlace está dentro de `/app` (crear un enlace simbólico en el host que apunte a `/app/...` está permitido).
-- `link()` cuando el objetivo o el enlace está dentro de `/app`.
+- `symlink()` con ruta de enlace dentro de `/app` (los enlaces simbólicos en el host que apuntan a `/app/...` funcionan).
+- `link()` con destino o enlace dentro de `/app`.
 
-Escribe archivos en tiempo de ejecución como registros, sesiones, cachés y subidas en un directorio del host con permiso de escritura (por ejemplo `/tmp`) o en almacenamiento externo.
+Escribe archivos en tiempo de ejecución como registros, sesiones, cachés y subidas en un directorio del host con permiso de escritura (`/tmp`) o almacenamiento externo.
 
 ### Directorio de trabajo, `include_path` y `open_basedir`
 
-Cada worker empieza con un directorio de trabajo del VFS local al hilo establecido en el directorio de su script de entrada `/app`. `getcwd()` devuelve la ruta virtual bajo `/app`, y `chdir()` alterna entre directorios de `/app` y directorios del host.
+Cada worker empieza en el directorio del VFS de su script de entrada `/app`. `getcwd()` devuelve la ruta virtual `/app`, y `chdir()` cambia libremente entre `/app` y directorios del host.
 
-`include`, `require`, `include_once`, `require_once` y `fopen()` con `use_include_path` resuelven las rutas relativas respecto al directorio de trabajo del VFS sin filtrar `.` al directorio del proceso en el host. Los directorios explícitos del host en `include_path` siguen resolviéndose en el sistema de archivos del host.
+Las rutas relativas en `include`, `require`, `include_once`, `require_once` y `fopen()` con `use_include_path` se resuelven respecto al directorio de trabajo del VFS sin filtrar `.` al directorio de trabajo del host. Las rutas explícitas del host en `include_path` siguen resolviéndose en el host.
 
-Las restricciones de `open_basedir` de PHP se aplican a las aperturas de archivos en el VFS, a las funciones integradas de `stat`, `copy()`, `linkinfo()`, las lecturas de directorios, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, `SplFileInfo` y `SplFileObject`.
+`open_basedir` de PHP se aplica a aperturas de archivos en el VFS, `stat`, `copy()`, `linkinfo()`, lecturas de directorio, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, `SplFileInfo` y `SplFileObject`.
 
-### API de PHP compatibles y subprocesos
+### APIs de PHP compatibles y subprocesos
 
-Los hooks del VFS cubren los streams de archivos planos (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof` y `flock` compartido con `LOCK_SH` o `LOCK_UN`). También admiten funciones `stat`, `copy`, `linkinfo`, `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` e iteración de directorios (`opendir`, `scandir`, `DirectoryIterator`, `FilesystemIterator`, `RecursiveDirectoryIterator`). La coincidencia de patrones admite `glob()`, `glob://` y `GlobIterator` con `GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE` y `GLOB_ONLYDIR`. El bloqueo exclusivo `flock(..., LOCK_EX)` falla con `EROFS` en los streams del VFS.
+Los hooks del VFS cubren streams de archivos normales (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, `flock` compartido con `LOCK_SH`/`LOCK_UN`), funciones `stat`, `copy`, `linkinfo`, `realpath`, `readlink`, `SplFileInfo` y `SplFileObject`. La iteración de directorios cubre `opendir`, `scandir`, `DirectoryIterator`, `FilesystemIterator` y `RecursiveDirectoryIterator`. La coincidencia de patrones admite `glob()`, `glob://` y `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). El bloqueo exclusivo `flock(..., LOCK_EX)` falla con `EROFS`.
 
-El VFS `/app` existe solo dentro de Rapira y PHP. Los subprocesos iniciados con `proc_open()`, `exec()` o extensiones nativas no ven `/app`; ven solo el sistema de archivos del host y heredan el directorio de trabajo del proceso del host.
+El VFS `/app` existe solo dentro de Rapira y PHP. Los subprocesos iniciados con `proc_open()`, `exec()` o extensiones nativas ven solo el sistema de archivos del host y heredan el directorio de trabajo del proceso del host.
 
 ## Configuración, archivos estáticos y `sendFile()`
 
-Las rutas relativas en un `rapira.toml` incrustado se resuelven respecto al directorio de `/app/<config>`. Estas claves leen directamente desde el VFS `/app`:
+Las rutas relativas en un `rapira.toml` incrustado se resuelven respecto al directorio de `/app/<config>`. Estas claves leen directamente desde `/app`:
 
 - `http.pool.entrypoint` y `grpc.pool.entrypoint`
 - `http.static.root`
 - `http.sendfile.root`
-- `grpc.descriptor_set` (cuando se define como una ruta de archivo en lugar de una URL HTTP(S))
+- `grpc.descriptor_set` (rutas de archivo)
 - `grpc.auth.tokens_file`
 
-Estos ajustes usan siempre el sistema de archivos del host y deben apuntar a rutas del host con permiso de escritura:
+Estas claves usan siempre rutas del host con permiso de escritura:
 
-- `http.uploads.dir` (por defecto el directorio temporal del host)
+- `http.uploads.dir` (toma por defecto el directorio temporal del host)
 - `server.pidfile`
-- Los sockets de escucha `unix:` en `[http]`, `[grpc]` y `[observability]`
+- Sockets de escucha `unix:` en `[http]`, `[grpc]` y `[observability]`
 
-Cuando `http.static.root` apunta bajo `/app`, el [middleware de archivos estáticos](/es/docs/static-files) sirve directamente desde memoria los bytes inmutables del VFS sin llamadas al sistema de disco ni los límites de la caché de archivos en disco (TTL de 1 segundo, límite de 256 KiB por archivo, límite total de 16 MiB).
+Cuando `http.static.root` apunta bajo `/app`, el [middleware de archivos estáticos](/es/docs/static-files) sirve bytes inmutables del VFS directamente desde memoria. Evita llamadas al sistema de disco y omite los límites de caché en disco (TTL de 1 segundo, 256 KiB por archivo, 16 MiB en total).
 
-En modo Dispatcher, [`Exchange::sendFile()`](/es/docs/dispatcher#enviar-un-archivo) resuelve las raíces `/app` y las rutas relativas respecto al directorio de trabajo del VFS y transmite los bytes directamente desde la memoria del VFS. Las raíces del VFS y las raíces del host permanecen estrictamente aisladas: una raíz `/app` rechaza rutas del host, y una raíz del host rechaza rutas `/app`.
+En modo Dispatcher, [`Exchange::sendFile()`](/es/docs/dispatcher#send-a-file) resuelve las raíces `/app` y rutas relativas respecto al directorio de trabajo del VFS y transmite bytes desde memoria. Las raíces del VFS y del host permanecen aisladas: las raíces `/app` rechazan rutas del host y las raíces del host rechazan rutas de `/app`.
 
 ## `php.ini` y OPcache {#php-ini-opcache}
 
-Cuando `PHPRC` no está definido o está vacío, un ejecutable empaquetado ignora los archivos `php.ini` del host y `PHP_INI_SCAN_DIR`:
+Cuando `PHPRC` está sin definir o vacío, un ejecutable empaquetado ignora los archivos `php.ini` del host y `PHP_INI_SCAN_DIR`:
 
-- Si pasaste `--php-ini <REL>`, Rapira carga ese archivo incrustado (directamente desde memoria en modo VFS, o desde el archivo extraído en modo `--extract-dir`).
-- Si omitiste `--php-ini`, PHP usa sus valores por defecto integrados (además de los valores predeterminados de Rapira `display_errors=0` y `log_errors=1`).
+- Con `--php-ini <REL>`, Rapira carga ese archivo incrustado (en memoria en modo VFS, o desde disco en modo `--extract-dir`).
+- Sin `--php-ini`, PHP usa valores predeterminados integrados más `display_errors=0` y `log_errors=1` de Rapira.
 
-Cuando `PHPRC` está definido y no está vacío, las variables del host `PHPRC` y `PHP_INI_SCAN_DIR` sustituyen al `php.ini` incrustado.
+Cuando defines un `PHPRC` no vacío, `PHPRC` y `PHP_INI_SCAN_DIR` del host anulan el `php.ini` incrustado.
 
-En modo VFS, Rapira configura OPcache automáticamente antes de que OPcache se inicialice:
+En modo VFS, Rapira configura OPcache automáticamente antes de la inicialización:
 
-- Define `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, `opcache.file_update_protection = 0` y `opcache.revalidate_path = 1` de forma global.
-- Instala todos los hooks del VFS para funciones, `glob://` y SPL antes de que se ejecute `opcache.preload`, de modo que los scripts de precarga dentro de `/app` funcionen.
-- Mezcla el resumen SHA-256 del manifiesto del paquete en `zend_system_id`, de modo que las entradas de `opcache.file_cache` nunca colisionen entre distintas versiones del paquete empaquetado.
+- Define `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, `opcache.file_update_protection = 0` y `opcache.revalidate_path = 1`.
+- Instala todos los hooks del VFS antes de ejecutar `opcache.preload`, por lo que los scripts preload dentro de `/app` funcionan.
+- Mezcla el SHA-256 del manifiesto en `zend_system_id` para que las entradas de `opcache.file_cache` nunca colisionen entre versiones del paquete.
 
 > [!NOTE]
-> Ejecutar más de un worker entre todos los pools con OPcache activado requiere PHP 8.4.29, 8.5.14 o 8.6.1 o posterior. PHP 8.5 y PHP 8.6 activan OPcache por defecto. En una versión de parche anterior (como PHP 8.6.0), el arranque falla salvo que definas el total de workers en `1` o definas `opcache.enable = 0` en `--php-ini` o mediante `PHPRC`.
+> OPcache con múltiples workers requiere PHP 8.4.29, 8.5.14, 8.6.1 o posterior (PHP 8.5 y PHP 8.6 activan OPcache por defecto). Las versiones de parche anteriores (como PHP 8.6.0) fallan al arrancar salvo que el total de workers sea `1` o definas `opcache.enable = 0` mediante `--php-ini` o `PHPRC`.
 
-Como el VFS `/app` es inmutable en memoria, una recarga (`SIGUSR2` o `SIGHUP`) recicla las aplicaciones y reinicia la memoria de OPcache, pero conserva el mismo paquete. Sustituye y reinicia el ejecutable empaquetado para desplegar código nuevo de la aplicación.
+Como el VFS `/app` es inmutable, una recarga (`SIGUSR2` o `SIGHUP`) reinicia OPcache y recicla las aplicaciones usando el mismo paquete. Sustituye y reinicia el ejecutable para desplegar código nuevo.
 
 ## Extraer a disco con `--extract-dir` {#extract-dir}
 
-Para ejecutar un ejecutable empaquetado desde el disco en lugar de desde el VFS en memoria, pasa `--extract-dir <DIR>` o define `RAPIRA_EXTRACT_DIR`:
+Pasa `--extract-dir <DIR>` o define `RAPIRA_EXTRACT_DIR` para ejecutar desde disco en lugar de VFS:
 
 ```bash
 ./my-app --extract-dir /var/cache/my-app
@@ -140,15 +141,15 @@ Para ejecutar un ejecutable empaquetado desde el disco en lugar de desde el VFS 
 RAPIRA_EXTRACT_DIR=/var/cache/my-app ./my-app
 ```
 
-`--extract-dir` tiene prioridad sobre `RAPIRA_EXTRACT_DIR`. Los valores vacíos de `RAPIRA_EXTRACT_DIR` se ignoran.
+`--extract-dir` anula `RAPIRA_EXTRACT_DIR`, y Rapira ignora un `RAPIRA_EXTRACT_DIR` vacío.
 
-Rapira extrae el paquete de forma atómica en `<DIR>/<first-16-hex-of-manifest-sha256>/`. Si ese directorio ya contiene el `rapira.toml` del paquete, Rapira lo reutiliza sin volver a escribir archivos. Una versión nueva del paquete obtiene un directorio de hash distinto.
+Rapira extrae atómicamente en `<DIR>/<first-16-hex-of-manifest-sha256>/` y reutiliza ese directorio si `rapira.toml` ya está presente. Las versiones nuevas del paquete se extraen en un directorio de hash nuevo.
 
-`--extract-dir` funciona en PHP 8.4, PHP 8.5 y PHP 8.6. Se aplica solo al ejecutar un ejecutable empaquetado sin subcomando; pasar `--extract-dir` con `serve`, `pack` o un binario sin empaquetar sale con el código `1`.
+`--extract-dir` funciona en PHP 8.4, PHP 8.5 y PHP 8.6, y se aplica solo al ejecutar un ejecutable empaquetado sin subcomando. Pasar `--extract-dir` con `serve`, `pack` o un binario sin empaquetar sale con código `1`.
 
 ## Ejecutar un binario empaquetado en un contenedor
 
-Empaqueta la aplicación en una etapa de compilación y copia solo el binario empaquetado en una [imagen Distroless](/es/docs/intro/installation#distroless). La imagen final no necesita directorio `/app`:
+Empaqueta la aplicación en una etapa de compilación. Después copia solo el binario empaquetado en una [imagen Distroless](/es/docs/intro/installation#distroless) sin directorio `/app`:
 
 ```dockerfile
 FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
@@ -163,29 +164,10 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 CMD []
 ```
 
-Ejecuta el contenedor con `--init`, un sistema de archivos raíz de solo lectura y un montaje de `/tmp` con permiso de escritura:
+Ejecuta el contenedor con `--init`, un sistema de archivos raíz de solo lectura y un montaje `/tmp` con permisos de escritura:
 
 ```bash
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
 
-Para frameworks como [Laravel](/es/docs/frameworks/laravel) y [Symfony](/es/docs/frameworks/symfony), precalienta las cachés de configuración, rutas y plantillas antes de `rapira pack`, registra en `stderr` y configura las cachés, sesiones y colas en tiempo de ejecución para que usen `/tmp` o almacenes externos.
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>¿Puede un ejecutable empaquetado seguir ejecutando <code>serve</code> o <code>pack</code>?</summary>
-<div class="faq-answer">
-
-Sí. Ejecutar `./my-app serve /path/to/rapira.toml` ignora el paquete incrustado y sirve ese archivo de configuración externo. Ejecutar `./my-app pack` requiere `--base <CLEAN_BIN>` porque Rapira rechaza volver a empaquetar un ejecutable ya empaquetado.
-
-</div>
-</details>
-<details class="faq-item">
-<summary>¿Incluye <code>rapira pack</code> la biblioteca <code>libphp.so</code>?</summary>
-<div class="faq-answer">
-
-`rapira pack` incrusta el directorio de tu aplicación en el ejecutable `rapira` base. No incluye bibliotecas compartidas externas. Usa un [binario estático de release para Linux](/es/docs/intro/installation/#static-linux) con `--base` para crear un único archivo autocontenido con PHP y tu aplicación incrustados. Si el binario `rapira` base enlaza dinámicamente con `libphp.so`, mantén la biblioteca `libphp.so` correspondiente en el host o usa la imagen de contenedor `ghcr.io/rapira-rs/rapira` correspondiente.
-
-</div>
-</details>
-</section>
+Para [Laravel](/es/docs/frameworks/laravel) y [Symfony](/es/docs/frameworks/symfony), precalienta las cachés de configuración, rutas y plantillas antes de `rapira pack`. Envía registros a `stderr` y sitúa cachés de runtime, sesiones y colas en `/tmp` o almacenes externos.

@@ -1,64 +1,56 @@
 ---
 title: Modos de ejecución
-description: "Comportamiento, selección e identificación en tiempo de ejecución de los modos Classic, Worker y Dispatcher."
+description: Comportamiento, selección e identificación en tiempo de ejecución de Classic, Worker y Dispatcher.
 ---
 
-El pool HTTP ejecuta PHP en uno de tres modos de ejecución. El [pool gRPC](./grpc) usa el modo Dispatcher.
+El pool HTTP ejecuta PHP en uno de tres modos de ejecución. El [pool gRPC](/es/docs/grpc) usa siempre el modo Dispatcher.
 
-| Modo | Descripción |
+| Modo | Comportamiento |
 | --- | --- |
-| [Classic](/es/docs/classic) | El script de entrada se ejecuta cada vez en una petición PHP nueva, como en php-fpm. |
-| [Worker](/es/docs/worker) | Un script persistente atiende las peticiones en un bucle. Rapira vuelve a rellenar las superglobales en cada petición. |
-| [Dispatcher](/es/docs/dispatcher) | El worker recibe cada petición mediante una llamada a la API y usa un objeto de petición en lugar de las superglobales. |
+| [Classic](/es/docs/classic) | Ejecuta el script de entrada en una petición PHP nueva cada vez, como php-fpm. |
+| [Worker](/es/docs/worker) | Inicializa la aplicación una vez y atiende peticiones en un bucle rellenando las superglobales de PHP. |
+| [Dispatcher](/es/docs/dispatcher) | Inicializa la aplicación una vez y entrega cada petición como un objeto mediante una llamada a la API. |
 
-Los nombres de los modos son los valores de `http.pool.mode` y los casos del enum `Rapira\Mode`. Classic elimina el estado de petición de la aplicación después de cada petición. Worker y Dispatcher mantienen una misma aplicación inicializada durante muchas peticiones. El estado y las dependencias de la API de la aplicación determinan qué modos puede usar.
+Estos nombres de modo son valores de `http.pool.mode` y casos del enum `Rapira\Mode`. Classic borra el estado de la aplicación después de cada petición. Worker y Dispatcher mantienen una misma aplicación inicializada entre peticiones.
 
 ## Classic
 
-El script de entrada se ejecuta cada vez en una petición PHP nueva, como en php-fpm. Rapira rellena las superglobales, ejecuta el script, envía la respuesta y después elimina el estado de la petición. Las conexiones persistentes y el estado de las extensiones permanecen en el hilo del worker.
-
-Una aplicación existente puede funcionar sin cambios en el código cuando Rapira sustituye a php-fpm. Rapira integra PHP en el proceso del servidor y no usa FastCGI.
-
-Consulta [Modo Classic](/es/docs/classic) para más información.
+Rapira ejecuta el script de entrada en una petición PHP nueva cada vez, rellena las superglobales, envía la respuesta y borra el estado de la petición. Las conexiones persistentes y el estado de las extensiones permanecen en el hilo worker. Las aplicaciones existentes de php-fpm funcionan sin cambios en el código, con PHP incrustado directamente en el proceso del servidor en lugar de sobre FastCGI. Consulta [Modo Classic](/es/docs/classic).
 
 ## Worker
 
-El modo Worker usa las mismas interfaces de petición y respuesta que Classic. La aplicación lee las superglobales y puede usar `echo` para la respuesta. El script del worker inicializa la aplicación una vez y después entra en un bucle. Para cada petición, Rapira vuelve a rellenar las superglobales y ejecuta el handler. Los objetos que el script crea fuera del bucle permanecen disponibles.
+El modo Worker usa las mismas superglobales y funciones de salida (`echo`, `header()`) que el modo Classic. El script de entrada inicializa la aplicación una vez y espera en un bucle. En cada petición, Rapira rellena las superglobales y llama al handler.
 
-La inicialización se ejecuta una vez por worker, no una vez por petición. Esto puede reducir el tiempo de la petición. Sin embargo, las propiedades estáticas, los singletons y el estado global permanecen para la siguiente petición. Establece [`http.pool.max_requests`](/es/docs/configuration) para reciclar una instancia de la aplicación después de un número de peticiones. Esto limita el efecto de una fuga de memoria.
-
-Consulta [Modo Worker](/es/docs/worker) para ver el script del worker y su bucle. Consulta [HTTP](/es/docs/http) para ver cómo Rapira maneja las peticiones y las respuestas.
+La inicialización se ejecuta una vez por instancia de aplicación en lugar de en cada petición, lo que reduce la latencia por petición. Las propiedades estáticas, los singletons y el estado global persisten entre peticiones. Configura [`http.pool.max_requests`](/es/docs/configuration#http-pool) para reciclar instancias de aplicación y acotar fugas de memoria. Consulta [Modo Worker](/es/docs/worker) y [HTTP](/es/docs/http).
 
 ## Dispatcher
 
-En modo Dispatcher, el script del worker recibe cada unidad de trabajo mediante una llamada a la API. `Rapira\get_dispatcher()` devuelve el dispatcher del pool, y su método `receive()` espera la siguiente unidad. Con el plugin HTTP, cada unidad es un `Rapira\Http\Exchange`. El exchange da un objeto `Rapira\Http\Request` y tiene métodos que escriben la respuesta. Con el plugin gRPC, cada unidad es una `Rapira\Grpc\UnaryCall` o una `Rapira\Grpc\ServerStreamingCall`.
+En modo Dispatcher, el script de entrada recibe cada unidad de trabajo mediante `\Rapira\get_dispatcher()->receive()`. Los pools HTTP entregan objetos `Rapira\Http\Exchange` (que envuelven un `Rapira\Http\Request` y métodos de respuesta). Los pools gRPC entregan objetos `Rapira\Grpc\UnaryCall` o `Rapira\Grpc\ServerStreamingCall`.
 
-La aplicación puede pasar el objeto de petición a funciones o middleware. Rapira no rellena las superglobales en este modo. Una aplicación que lee superglobales necesita el modo Worker, o un adaptador que copie los datos de la petición a estas variables. `echo` y otras salidas de PHP no van al cliente. Rapira escribe esta salida en el log con el target `php` y el nivel `info`.
+Rapira no rellena las superglobales en este modo. El código que lee superglobales requiere el modo Worker o un adaptador. La salida de PHP mediante `echo` va al target de registro `php` con nivel `info` en lugar del cliente.
 
-Cada worker procesa una unidad de trabajo cada vez. Finaliza la unidad actual antes de volver a llamar a `receive()`. Para procesar más peticiones al mismo tiempo, aumenta `http.pool.workers`.
+Finaliza la unidad de trabajo actual antes de volver a llamar a `receive()`. Aumenta `http.pool.workers` o `grpc.pool.workers` para atender más unidades concurrentes. Consulta [Modo Dispatcher](/es/docs/dispatcher) y [gRPC](/es/docs/grpc).
 
-Consulta [Modo Dispatcher](/es/docs/dispatcher) para ver el bucle, la API de petición y respuesta y las excepciones. Consulta [gRPC](/es/docs/grpc) para ver la API de llamadas gRPC.
+## `$_SERVER` antes de la primera petición {#server-before-the-first-request}
 
-## `$_SERVER` antes de la primera petición
-
-En los modos Worker y Dispatcher, el script de entrada arranca antes de la primera petición. En ese momento, Rapira rellena `$_SERVER` igual que PHP CLI para `php entrypoint.php`.
+En los modos Worker y Dispatcher, el script de entrada arranca antes de la primera petición. En el arranque, Rapira rellena `$_SERVER` como hace el PHP CLI para `php entrypoint.php`:
 
 | Clave | Valor |
 | --- | --- |
-| Cada variable de entorno del pool y del proceso | El valor de la [tabla env del pool](/es/docs/configuration#http-pool-env) o del entorno de arranque |
-| `PHP_SELF`, `SCRIPT_NAME`, `SCRIPT_FILENAME`, `PATH_TRANSLATED` | La ruta absoluta del script de entrada |
-| `DOCUMENT_ROOT` | Una cadena vacía |
-| `REQUEST_TIME`, `REQUEST_TIME_FLOAT` | La hora de inicio del script de entrada |
-| `argv` | Una lista que contiene la ruta absoluta del script de entrada |
+| Variables de entorno del pool y del proceso | Valores de [`[http.pool.env]`](/es/docs/configuration#http-pool-env), `[grpc.pool.env]` o el entorno de arranque |
+| `PHP_SELF`, `SCRIPT_NAME`, `SCRIPT_FILENAME`, `PATH_TRANSLATED` | Ruta absoluta del script de entrada |
+| `DOCUMENT_ROOT` | Cadena vacía |
+| `REQUEST_TIME`, `REQUEST_TIME_FLOAT` | Hora de inicio del script de entrada |
+| `argv` | Lista con la ruta absoluta del script de entrada |
 | `argc` | `1` |
 
-`$_SERVER` recibe las variables de entorno cuando `variables_order` contiene `S`. `$_ENV` las recibe solo cuando `variables_order` contiene `E`. El valor de producción `GPCS` no contiene `E`. La ruta del script de entrada sustituye a una variable de entorno con el mismo nombre, como `SCRIPT_FILENAME`. Las variables globales `$argv` y `$argc` contienen los mismos valores que `$_SERVER`.
+`$_SERVER` recibe variables de entorno cuando `variables_order` incluye `S`. `$_ENV` las recibe solo cuando `variables_order` incluye `E` (`GPCS` de producción omite `E`). La ruta del script de entrada sustituye cualquier variable de entorno homónima, como `SCRIPT_FILENAME`. `$argv` y `$argc` coinciden con `$_SERVER`.
 
-En modo Dispatcher, `$_SERVER` conserva estos valores hasta que el script de entrada arranca de nuevo. Los datos de la petición están en el objeto de petición. En modo Worker, Rapira vuelve a rellenar `$_SERVER` con las entradas de [`[http.pool.env]`](/es/docs/configuration#http-pool-env) y los datos de cada petición. Las variables de la petición prevalecen sobre las entradas del pool con el mismo nombre, y `SCRIPT_NAME` contiene el nombre del script de entrada con una barra inicial. En modo Classic, el `$_SERVER` de cada petición también contiene las variables de `[http.pool.env]` y ninguna otra variable de entorno.
+En modo Dispatcher, `$_SERVER` conserva estos valores de arranque hasta que se reinicia el script de entrada, y los datos de la petición residen en el objeto de petición. En modo Worker, Rapira rellena `$_SERVER` con las entradas de [`[http.pool.env]`](/es/docs/configuration#http-pool-env) y los datos de la petición en cada petición. Las variables de petición sobrescriben las entradas del pool con el mismo nombre, y `SCRIPT_NAME` contiene `/<entry-script>`. En modo Classic, el `$_SERVER` de cada petición contiene únicamente las entradas de [`[http.pool.env]`](/es/docs/configuration#http-pool-env) y ninguna otra variable de entorno del proceso.
 
-## Leer el modo en tiempo de ejecución
+## Leer el modo en tiempo de ejecución {#reading-the-mode-at-runtime}
 
-`Rapira\get_mode()` devuelve el modo del pool como un caso del enum `Rapira\Mode`. Los casos son `Classic`, `Worker` y `Dispatcher`. El caso es el modo del pool del worker y no cambia mientras el servidor está en marcha. La función no recibe argumentos y no lanza excepciones. Un script de entrada puede usarla para admitir más de un modo.
+`\Rapira\get_mode()` devuelve el modo del pool como un caso del enum `Rapira\Mode` (`Classic`, `Worker` o `Dispatcher`). No acepta argumentos y nunca lanza excepciones. Rapira lee el modo una vez al arrancar e ignora las recargas, así que reinicia el servidor para cambiarlo.
 
 ```php
 <?php
@@ -75,20 +67,9 @@ match (\Rapira\get_mode()) {
 };
 ```
 
-<section class="faq-section">
-<details class="faq-item">
-<summary>¿Por qué el modo no cambia nunca mientras el servidor está en marcha?</summary>
-<div class="faq-answer">
+## Selección de modo
 
-Rapira lee el modo del pool antes de iniciar el intérprete. Todas las peticiones de ese worker devuelven el mismo caso. Una recarga no vuelve a leer `rapira.toml`. Para cambiar el modo, reinicia Rapira.
-
-</div>
-</details>
-</section>
-
-## Selección del modo
-
-La clave `mode` de la tabla del pool selecciona el modo. El valor por defecto es `dispatcher`. Establece el modo de forma explícita en `rapira.toml`.
+La clave `mode` en `[http.pool]` selecciona el modo HTTP (por defecto `"dispatcher"`). Defínela explícitamente en `rapira.toml`:
 
 ```toml
 [http]
@@ -96,20 +77,18 @@ listen = "127.0.0.1:8000"
 
 [http.pool]
 entrypoint = "public/index.php"
-mode = "classic"                      # Use "classic", "worker", or "dispatcher". Default: "dispatcher".
+mode = "classic"                      # "classic", "worker" o "dispatcher". Por defecto: "dispatcher".
 ```
 
 ```sh
 rapira serve rapira.toml
 ```
 
-El pool HTTP admite los tres modos. El pool gRPC admite solo `dispatcher`. Otro valor de `grpc.pool.mode` detiene Rapira en el arranque con un error.
+El pool HTTP admite los tres modos. El pool gRPC admite solo `"dispatcher"` y rechaza otros valores al arrancar.
 
-En los modos Worker y Dispatcher, el script de entrada debe recibir las peticiones en un bucle. Si el script termina antes de recibir una petición, el arranque falla. Un script de entrada normal de php-fpm falla de esta forma con el modo por defecto. Consulta [Modelo de procesos](/es/docs/process-model) para ver qué hace Rapira después de un arranque fallido.
+En los modos Worker y Dispatcher, el script de entrada debe iterar sobre las peticiones entrantes. Si un script normal de php-fpm termina antes de aceptar una petición, Rapira contabiliza un fallo de arranque. Consulta [Gestión del pool](/es/docs/process-model#pool-management).
 
-El código y las dependencias de la aplicación pueden limitar la selección. Usa Classic si el estado global no puede permanecer entre peticiones. El código que lee superglobales no puede usar Dispatcher sin un adaptador. Algunas integraciones de frameworks admiten el modo Worker. Consulta [Frameworks](/es/docs/frameworks/) para ver las integraciones documentadas.
-
-El modo se aplica a un pool completo, así que todas las rutas de ese pool usan el mismo modo. Los pools HTTP y gRPC pueden usar modos distintos en un mismo servidor. Ejecuta las rutas HTTP incompatibles en otra instancia de Rapira en modo Classic. Consulta [Configuración](/es/docs/configuration) y la [referencia CLI](/es/docs/cli) para más información.
+Usa Classic cuando el estado global no pueda persistir entre peticiones. Usa Worker cuando la aplicación lea superglobales y reinicie el estado de la petición limpiamente (consulta [Frameworks](/es/docs/frameworks/)). Un modo se aplica a todo un pool. Los pools HTTP y gRPC pueden usar modos distintos en el mismo servidor. Ejecuta las rutas HTTP incompatibles en una instancia Classic separada.
 
 > [!TIP]
-> Empieza con Classic cuando sustituyas php-fpm. Comprueba que la aplicación funciona correctamente. Selecciona Worker después de confirmar que la aplicación se inicializa correctamente y no conserva estado de la petición.
+> Empieza con Classic al migrar desde php-fpm. Pasa a Worker tras confirmar que la aplicación reinicia el estado de la petición entre peticiones.

@@ -1,13 +1,13 @@
 ---
 title: Archivos estáticos
-description: "Servir archivos antes de que una petición llegue a PHP: las claves de [http.static], las reglas del middleware y la caché de archivos compartida en memoria."
+description: "Servir archivos antes de que una petición llegue a PHP: claves de [http.static], reglas del middleware y la caché compartida en memoria."
 ---
 
-El middleware de archivos estáticos sirve archivos de un directorio antes de que una petición llegue a PHP. Responde a una petición que corresponde a un archivo dentro de su raíz. Envía las demás peticiones a PHP sin cambios.
+El middleware de archivos estáticos sirve archivos coincidentes de `GET` y `HEAD` directamente desde un directorio antes de que PHP se ejecute. Todas las demás peticiones pasan a PHP sin cambios.
 
-## Configuración del middleware
+## Activar el middleware
 
-Dos partes de `rapira.toml` activan el middleware. Añade `static` a la lista de middleware de `[http]`. Después añade una tabla `[http.static]` que define el directorio de archivos.
+Añade `"static"` a `http.middleware` y define `[http.static]`:
 
 ```toml
 [http]
@@ -15,108 +15,65 @@ middleware = ["static"]
 
 [http.static]
 root = "public"     # Obligatorio. Las rutas relativas usan el directorio de este archivo.
-forbid = [".php"]   # Opcional. Esta lista sustituye el valor predeterminado.
+forbid = [".php"]   # Opcional. Sustituye la lista predeterminada.
 ```
 
-`middleware` guarda la cadena de middleware en el orden de la lista. Los nombres integrados son `"static"` y `"compress"`.
-
-`root` define el directorio que contiene los archivos que se sirven. No tiene valor predeterminado, por lo que la tabla debe definirlo. Una ruta relativa usa como base el directorio del archivo de configuración, igual que `http.pool.entrypoint`.
-
-`forbid` contiene sufijos de nombres de archivo que el middleware no sirve. El valor predeterminado es `[".php"]`. Una lista explícita sustituye este valor. Por ejemplo, `forbid = [".php", ".env"]` bloquea ambos sufijos.
+`middleware` se ejecuta de fuera hacia dentro (`"static"` y `"compress"` están integrados). `root` no tiene valor predeterminado y resuelve rutas relativas respecto al directorio de `rapira.toml`. `forbid` usa `[".php"]` por defecto, y una lista explícita sustituye el valor predeterminado (por ejemplo, `forbid = [".php", ".env"]`).
 
 > [!CAUTION]
-> El valor `forbid = []` permite todos los archivos de la raíz, incluido el código fuente PHP. No uses este valor con una raíz pública. Puede exponer el código de la aplicación y los secretos incrustados.
+> Definir `forbid = []` permite servir cualquier archivo bajo `root`, incluidos archivos fuente de PHP. Nunca definas `forbid = []` en una raíz web pública.
 
-Cada entrada empieza por un punto y contiene al menos dos caracteres. No puede contener `/` ni espacios en blanco. Una entrada no válida detiene la inicialización del servidor.
+Cada entrada de `forbid` debe empezar por `.`, tener al menos dos caracteres y no contener `/` ni espacios en blanco. Las entradas no válidas hacen fallar el arranque. Consulta [Configuración](/es/docs/configuration).
 
-Consulta [Configuración](/es/docs/configuration) para las demás claves del archivo de configuración.
+## Validación al arrancar
 
-## Validación en la inicialización
-
-El servidor comprueba la raíz antes de aceptar peticiones. La raíz debe existir y ser un directorio. La cuenta del servidor debe tener permiso de búsqueda en ella. Para una raíz `/app` dentro de un VFS en memoria activo, Rapira valida directamente el directorio del VFS. Una comprobación fallida impide la inicialización e indica la ruta.
-
-Las dos partes de la configuración deben aparecer juntas. Una entrada de middleware `"static"` requiere la tabla `[http.static]`, y la tabla requiere la entrada. Rapira también rechaza nombres de middleware repetidos y desconocidos.
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>¿Por qué el servidor comprueba la raíz dos veces?</summary>
-<div class="faq-answer">
-
-La primera comprobación lee los metadatos de la raíz. Confirma que la ruta existe y es un directorio. La segunda comprobación resuelve `.` dentro de la raíz. Comprueba el permiso de búsqueda que el acceso a los archivos necesita.
-
-Los permisos de búsqueda y de lectura de un directorio usan bits distintos. Por tanto, la primera comprobación puede pasar y la segunda fallar. Consulta [`stat`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/stat.html) para los permisos necesarios.
-
-</div>
-</details>
-</section>
+Al arrancar, Rapira comprueba que `root` existe, es un directorio y concede permiso de búsqueda a la cuenta del servidor (o existe dentro de `/app` en modo VFS). Una entrada `"static"` en `http.middleware` requiere `[http.static]`, y `[http.static]` requiere `"static"` en `http.middleware`. Rapira rechaza nombres de middleware duplicados o desconocidos.
 
 ## Reglas de servicio
 
-El middleware solo considera una petición cuando el método es `GET` o `HEAD`. Cualquier otro método va a PHP.
+El middleware evalúa únicamente peticiones `GET` y `HEAD` y pasa todos los demás métodos a PHP. Se aplican estas reglas de ruta:
 
-El middleware aplica estas reglas de ruta:
+- Cualquier segmento que empiece por `.` pasa a PHP, por lo que `/.env`, `/.git/config` y `/../outside.txt` nunca sirven archivos estáticos.
+- `forbid` comprueba la ruta decodificada de codificación porcentual sin distinguir mayúsculas/minúsculas ASCII (`/index.php`, `/index%2Ephp` y `/Upper.PHP` van todos a PHP). En Windows, el middleware también recorta puntos y espacios finales al comprobar `forbid`, y rechaza segmentos `\`, `:` y `~<dígito>`.
+- Las rutas cuya codificación porcentual no es UTF-8 válido (como `/%FF.css`) pasan a PHP.
+- Las URL de directorios pasan a PHP porque PHP controla el enrutamiento; el middleware nunca sirve `index.html`.
+- Archivos inexistentes, errores de permisos y nombres de archivo no válidos (demasiado largos o con NUL) pasan a PHP.
+- Enlaces simbólicos cuyo destino canónico escapa de `root`, atraviesa un segmento con punto inicial o coincide con un sufijo de `forbid` pasan a PHP. Esto aplica en el disco del host y en el VFS `/app`.
+- Cualquier otro error de lectura devuelve `500` sin llamar a PHP y lo registra en el target `http`.
 
-- Un segmento de ruta que empieza por `.` va a PHP. Por tanto, `/.env`, `/.git/config` y `/../outside.txt` no acceden a archivos.
-- La comprobación de `forbid` se hace sobre la ruta con la codificación porcentual decodificada y no distingue mayúsculas. Con `.php` prohibido, `/index.php`, `/index%2Ephp` y `/Upper.PHP` van todas a PHP.
-- Una ruta con una codificación porcentual que no decodifica a UTF-8 va a PHP. Por ejemplo, `/%FF.css` va a PHP.
-- La URL de un directorio va a PHP. El middleware no sirve un archivo de índice.
-- Un archivo que no existe, un error de permisos o un nombre de archivo no válido van a PHP. Un nombre de archivo no válido es demasiado largo o contiene un byte NUL.
-- Un enlace simbólico cuyo destino canónico sale de la raíz configurada, pasa por un segmento que empieza por punto o coincide con un sufijo de `forbid` va a PHP. Esta regla se aplica tanto en el disco del host como en el VFS `/app`.
-- Cualquier otro fallo de lectura devuelve `500`. PHP no recibe la petición, y Rapira registra el fallo en el target `http`.
+Las peticiones que continúan llegan a PHP sin cambios. Consulta [Peticiones y respuestas HTTP](/es/docs/http).
 
-Una petición que va a PHP llega sin cambios. Consulta [Peticiones y respuestas HTTP](/es/docs/http) para ver qué lee PHP de ella.
+## Cabeceras de respuesta
 
-<section class="faq-section">
-<details class="faq-item">
-<summary>¿Por qué la URL de un directorio no se responde con <code>index.html</code>?</summary>
-<div class="faq-answer">
+Una respuesta de archivo estático fija estas cabeceras (una respuesta `500` del middleware las omite):
 
-PHP controla el espacio de URL, por lo que una URL de directorio es una ruta de la aplicación. Un archivo de índice automático crearía dos respuestas posibles. El sistema de archivos podría devolver una respuesta y el router de la aplicación otra. El script de entrada no recibiría las peticiones para `/`.
+- **`Content-Type`:** Derivado de la extensión del archivo, con `application/octet-stream` por defecto.
+- **`ETag` y `Last-Modified`:** Derivados de la hora de modificación y la longitud (`ETag`), omitidos si falta la hora de modificación o queda fuera de los años 1970 a 9999.
+- **Peticiones condicionales:** Un `If-None-Match` coincidente (o `If-Modified-Since` cuando falta `If-None-Match`) devuelve `304 Not Modified` con `ETag`, `Last-Modified` y sin cuerpo. Un `If-Match` o `If-Unmodified-Since` fallido devuelve `412 Precondition Failed`.
+- **Rangos de bytes:** Define `Accept-Ranges: bytes`. Peticiones válidas de un solo rango devuelven `206 Partial Content` con `Content-Range`. Rangos únicos no válidos o no satisfacibles devuelven `416 Range Not Satisfiable` sin invocar a PHP. Para peticiones de múltiples rangos, Rapira ignora `Range` y devuelve `200 OK` con el archivo completo.
 
-</div>
-</details>
-</section>
-
-## Campos de la respuesta
-
-Los campos siguientes aparecen en una respuesta que sirve un archivo. La respuesta `500` del middleware no los contiene.
-
-El middleware define `Content-Type` a partir de la extensión del archivo. Un nombre sin extensión conocida recibe `application/octet-stream`.
-
-La respuesta contiene los campos `ETag` y `Last-Modified`. El middleware crea `Last-Modified` a partir de la fecha de modificación del archivo. Crea `ETag` a partir de la fecha de modificación y el tamaño del archivo. Un archivo sin fecha de modificación no recibe ninguno de los dos campos. Una fecha de modificación anterior a 1970 o posterior al año 9999 cuenta como ausencia de fecha de modificación.
-
-El middleware devuelve `304 Not Modified` cuando `If-None-Match` coincide con el `ETag`. Una petición sin `If-None-Match` recibe `304 Not Modified` cuando la fecha de modificación del archivo no es posterior a la fecha de `If-Modified-Since`. Esta respuesta contiene solo `ETag` y `Last-Modified`. No tiene cuerpo.
-
-La respuesta también contiene `Accept-Ranges: bytes`. Una petición con `Range` puede devolver `206 Partial Content` y un campo `Content-Range`. Rapira devuelve `416 Range Not Satisfiable` para un rango no válido o para más de un rango. PHP no recibe esta petición.
-
-Una condición `If-Match` o `If-Unmodified-Since` fallida devuelve `412 Precondition Failed`.
-
-El middleware no define `Cache-Control`. Define este campo en un proxy inverso cuando los clientes lo necesiten.
+El middleware no define `Cache-Control`; configúralo en tu proxy inverso si hace falta.
 
 ## La caché de archivos
 
-El servidor mantiene una única caché de archivos compartida en memoria entre todos los fragmentos de E/S HTTP. No puedes configurar la caché. Usa estos valores fijos:
+Todos los shards de E/S HTTP comparten una caché fija de archivos en memoria:
 
-- Una entrada de la caché es válida durante un segundo.
-- La caché no guarda un archivo de más de 256 KiB. Ese archivo se transmite desde el disco en cada petición.
-- La caché compartida guarda como máximo 16 MiB en total.
+- TTL de entrada: `1` segundo.
+- Tamaño máximo de archivo en caché: `256` KiB (archivos mayores se transmiten desde disco en cada petición).
+- Capacidad total de caché: `16` MiB.
 
-Después de un segundo, la siguiente petición de un archivo ejecuta `stat` sobre él. Rapira conserva la entrada cuando el número de dispositivo, el número de inodo, la fecha de modificación y el tamaño no cambian. En otro caso, vuelve a leer el archivo. Rapira deja de servir un archivo eliminado después de un segundo como máximo.
+Pasado un segundo, la siguiente petición ejecuta `stat` para comprobar ID de dispositivo, inodo, hora de modificación y longitud. Si coinciden, Rapira conserva los bytes en caché; de lo contrario recarga el archivo. Los archivos borrados dejan de servirse en un segundo como máximo. Cuando está llena, la caché expulsa primero entradas caducadas y omite guardar archivos nuevos si sigue llena. Reiniciar Rapira vacía la caché; una recarga la conserva.
 
-Una caché llena sigue sirviendo sus entradas. Elimina primero las entradas caducadas. Si la caché sigue llena, no guarda el archivo nuevo.
+Almacena `root` en almacenamiento local porque `stat` y `open` se ejecutan en el hilo del shard de E/S de la conexión y un almacenamiento lento retrasa otras conexiones en ese shard.
 
-Reiniciar Rapira vacía la caché. Una recarga conserva la caché, porque el proceso del servidor se mantiene.
-
-La raíz debe usar almacenamiento local. El middleware ejecuta `stat` y `open` en el hilo del fragmento de E/S que atiende la conexión. Un sistema de archivos lento retrasa las demás conexiones de ese fragmento.
-
-Cuando `http.static.root` apunta bajo `/app` en un binario empaquetado que se ejecuta con el VFS en memoria, el middleware omite la caché de archivos en disco y sirve directamente desde memoria los bytes inmutables del VFS. El TTL de 1 segundo, el límite de 256 KiB por archivo, el límite total de 16 MiB y la regla de almacenamiento local se aplican solo a las raíces en el disco del host. Consulta [Empaquetar una aplicación](/es/docs/packing#vfs).
+Cuando `http.static.root` apunta bajo `/app` en modo VFS, el middleware sirve bytes inmutables del VFS directamente desde memoria. Omite la caché de archivos en disco, por lo que no se aplican el TTL de 1 segundo, los límites de 256 KiB y 16 MiB ni la regla de almacenamiento local. Consulta [VFS `/app` en memoria](/es/docs/packing#vfs).
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>¿Por qué la caché no detecta mi archivo modificado?</summary>
+<summary>¿Por qué la caché no detectó mi archivo modificado?</summary>
 <div class="faq-answer">
 
-La caché compara el número de dispositivo, el número de inodo, la fecha de modificación y el tamaño del archivo. No detecta un cambio en el propio archivo que conserva la fecha de modificación y el tamaño. El `ETag` contiene solo la fecha de modificación y el tamaño. Cuando un renombrado sustituye un archivo por un archivo nuevo con los mismos dos valores, un cliente que revalida su copia conserva la copia antigua. Un cambio de permisos también conserva la entrada. Para eliminar la entrada, elimina el archivo, cambia su fecha de modificación o reinicia Rapira.
+La caché compara el número de dispositivo, número de inodo, hora de modificación y longitud del archivo. No detecta una edición en el sitio que preserve hora de modificación y longitud. Como `ETag` usa solo hora de modificación y longitud, los clientes que revalidan conservan su copia tras un renombrado con metadatos idénticos. Cambios solo de permisos también mantienen la entrada en caché. Borra el archivo, actualiza su hora de modificación o reinicia Rapira para expulsar la entrada.
 
 </div>
 </details>

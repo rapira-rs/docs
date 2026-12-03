@@ -4,12 +4,10 @@ type: page
 layout: sponsor
 ---
 
-Rapira is an open source project under a permissive license: the server is free to use, commercial products included. The work is funded by sponsors, and this page explains how to become one.
-
-
+Rapira uses the MIT license and is free for commercial use. Sponsors fund development of the project.
 
 ## The team
 
-We have spent years building and maintaining open source projects and enterprise-grade libraries: RoadRunner, Temporal PHP SDK, Spiral, Cycle, Yii3 and others.
+We build and maintain open-source PHP and Rust tools, including RoadRunner, the Temporal PHP SDK, Spiral, Cycle, and Yii3.
 
-The simplest way to help is to star the [Rapira repository](https://github.com/rapira-rs/rapira): the more stars, the more visible the project. Financial support goes directly to each of us:
+You can help by starring the [Rapira repository](https://github.com/rapira-rs/rapira). Sponsor payments go directly to each maintainer:

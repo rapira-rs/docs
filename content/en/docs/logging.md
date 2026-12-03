@@ -1,29 +1,27 @@
 ---
 title: Logging
-description: Rapira log levels, target overrides, PHP diagnostics, application records, formats, and the RUST_LOG override.
+description: Rapira log levels, target overrides, PHP diagnostics, application records, formats, and RUST_LOG.
 ---
 
-Rapira writes log records to stderr. These records include server events, pool status, HTTP and gRPC events, PHP diagnostics, and application messages. PHP sends its diagnostics to this log when the `error_log` ini setting is empty, which is the default.
+Rapira writes all log records to stderr: server events, pool status, HTTP and gRPC events, PHP diagnostics, and application messages. PHP routes its diagnostics to this log when `error_log` in `php.ini` is empty (the default).
 
-The default level is `error`, so stderr contains only errors. Change the `[log]` section or set `RUST_LOG` to select another level.
+The default level is `error`. Change `[log]` in `rapira.toml` or set `RUST_LOG` to adjust verbosity.
 
 ## Levels and format
 
-The `[log]` section of `rapira.toml` controls stderr logging:
+Configure stderr logging under `[log]` in `rapira.toml`:
 
 ```toml
 [log]
-level = "error"   # Use error, warn, info, debug, or trace. Default: error.
-format = "plain"  # Use plain or json. Default: plain.
+level = "error"   # error, warn, info, debug, or trace. Default: error.
+format = "plain"  # plain or json. Default: plain.
 ```
 
-`level` sets the minimum level for all targets. `error` shows only errors, and each following level adds more records. `trace` shows all records. `format` selects readable lines or one JSON object per line.
+`level` sets the minimum verbosity across all targets (`error` is quietest; `trace` logs everything). `format` chooses readable terminal lines or one JSON object per line. See [Configuration](/docs/configuration).
 
-Both keys and the complete section are optional. See [configuration](/docs/configuration) for the other configuration file sections.
+## Per-target overrides {#per-target-overrides}
 
-## Per-target overrides
-
-`[log.targets]` overrides the global level for individual targets. For example, it can enable PHP debug records and leave HTTP debug records disabled:
+`[log.targets]` overrides `level` for specific targets:
 
 ```toml
 [log]
@@ -34,61 +32,52 @@ php = "debug"
 http = "warn"
 ```
 
-Each key names one target. Other targets use `level`. A key matches **by prefix**, so `h2` also matches the `h2::codec` and `h2::proto` module paths of a dependency. You do not need to list submodules.
+Keys match **by prefix**, so `h2` also matches `h2::codec` and `h2::proto`.
 
-Rapira uses these targets:
+| Target | Coverage |
+| --- | --- |
+| `rapira` | Server startup, `SIGUSR1` pool status, worker lifecycle, watchdog timeouts, shutdown |
+| `http` | HTTP listeners, header processing, static files, shutdown |
+| `grpc` | gRPC listeners, transport failures, shutdown |
+| `net` | HTTP and gRPC listener accept loops and accept errors |
+| `observability` | [Metrics and probe listener](/docs/observability): listener, drain, failures |
+| `php` | Output and diagnostics from PHP |
+| `app` | Application records written via `\Rapira\log()` |
 
-| Target          | What it covers                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------- |
-| `rapira`        | server initialization, pool status, worker lifecycle, watchdog timeouts, shutdown               |
-| `http`          | HTTP listeners, request and response field processing, static files, shutdown                   |
-| `grpc`          | gRPC listeners, transport failures, shutdown                                                    |
-| `net`           | the accept loop of the HTTP and gRPC listeners, accept failures                                 |
-| `observability` | the [metrics and probe listener](/docs/observability): listener, request drain, failures        |
-| `php`           | output and diagnostics from PHP itself                                                          |
-| `app`           | records the application writes with `\Rapira\log()`                                             |
-
-Rapira does not write an access log with one line for each request. The [HTTP](/docs/http) page lists field records from the `http` target.
-
-A dependency writes trace records under its module path. The same prefix filtering applies to these records. Each record contains its target name. Add that name to `[log.targets]` to change its level.
-
-> [!TIP]
-> The `rapira` target reports `SIGUSR1` pool status, boot failure retries, and watchdog request timeout warnings. See [Process model](/docs/process-model) for pool management.
+Rapira does not write per-request access logs. Dependencies emit log records under their Rust module paths, and the same prefix rules apply.
 
 ## PHP diagnostics
 
-Rapira maps PHP diagnostics to the `php` target. Each PHP error type maps to a log level:
+Rapira maps PHP diagnostics to the `php` target:
 
-| Diagnostic                                                                                     | Level   |
-| ---------------------------------------------------------------------------------------------- | ------- |
+| Diagnostic | Level |
+| --- | --- |
 | Fatal errors: `E_ERROR`, `E_PARSE`, `E_CORE_ERROR`, `E_COMPILE_ERROR`, `E_USER_ERROR`, `E_RECOVERABLE_ERROR` | `error` |
-| Warnings: `E_WARNING`, `E_CORE_WARNING`, `E_COMPILE_WARNING`, `E_USER_WARNING`                | `warn`  |
-| Notices: `E_NOTICE`, `E_USER_NOTICE`                                                          | `info`  |
-| Deprecations: `E_DEPRECATED`, `E_USER_DEPRECATED`                                             | `debug` |
+| Warnings: `E_WARNING`, `E_CORE_WARNING`, `E_COMPILE_WARNING`, `E_USER_WARNING` | `warn` |
+| Notices: `E_NOTICE`, `E_USER_NOTICE` | `info` |
+| Deprecations: `E_DEPRECATED`, `E_USER_DEPRECATED` | `debug` |
 
-Deprecations use `debug`. Thus, vendor deprecations do not hide warnings and errors.
+Deprecations use `debug` so vendor deprecations do not hide warnings and errors.
 
-Rapira sets a diagnostic's level to `trace` when [`error_reporting`](https://www.php.net/manual/en/function.error-reporting.php) excludes it. For example:
+When [`error_reporting`](https://www.php.net/manual/en/function.error-reporting.php) masks a diagnostic, Rapira downgrades it to `trace`:
 
 ```php
 <?php
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 ```
 
-This mask excludes vendor deprecations. Set `level = "trace"` to write them.
+Set `level = "trace"` to record masked diagnostics. If PHP does not log a diagnostic, Worker mode logs the last one after boot, after each request, and on exit. Dispatcher mode checks only when the entry script exits, and Classic mode does not log masked diagnostics.
 
-PHP does not write a masked diagnostic. In Worker and Dispatcher modes, Rapira writes the last PHP diagnostic at fixed points. Worker mode does this after the boot run, after each job, and when the entrypoint script ends. Dispatcher mode does this only when the entrypoint script ends. Thus, Rapira writes a masked diagnostic only when it is the last diagnostic before one of these points. Classic mode does not write masked diagnostics.
-
-Fatal errors always keep the `error` level, so `error_reporting(0)` cannot hide them. The mask also does not apply to `E_CORE_ERROR` and `E_CORE_WARNING`, because PHP raises them before a script can set a mask.
+Fatal errors stay at `error` even under `error_reporting(0)`. `E_CORE_ERROR` and `E_CORE_WARNING` ignore script masks because PHP raises them before scripts run.
 
 > [!NOTE]
-> Rapira sends diagnostics to the log instead of responses. It sets the default `display_errors` to `0` and `log_errors` to `1`. A `php.ini` value overrides these defaults.
+> Rapira sets `display_errors = 0` and `log_errors = 1` by default so PHP sends diagnostics to the log instead of HTTP responses. A `php.ini` setting overrides both defaults.
 
-PHP output outside a response goes to the `php` target at `info`. For example, `echo` in the boot run of Worker mode goes to the log. In [Dispatcher mode](/docs/dispatcher), all `echo` output goes to the log, because responses use the dispatcher API. The default `error` level hides these records. Set `php = "info"` in `[log.targets]` to show them.
+PHP output outside an HTTP response (such as `echo` during Worker boot or any `echo` in [Dispatcher mode](/docs/dispatcher)) logs to `php` at `info`. Set `php = "info"` under `[log.targets]` to show it.
 
 ## Application logging
 
-`\Rapira\log()` writes a record to the `app` target. It accepts a message, an optional level, and an optional context array. The function is available in each execution mode:
+`\Rapira\log()` writes to the `app` target in all execution modes with a message, optional `\Rapira\LogLevel` (default `Info`), and optional context array:
 
 ```php
 <?php
@@ -98,19 +87,17 @@ PHP output outside a response goes to the `php` target at `info`. For example, `
 \Rapira\log('cache miss', \Rapira\LogLevel::Debug, ['key' => 'user:42', 'ttl' => 300]);
 ```
 
-The level is a case of the `\Rapira\LogLevel` enum. Each case maps to a Rapira log level:
-
 | `LogLevel` case | Record level |
-| --------------- | ------------ |
-| `Error`         | `error`      |
-| `Warning`       | `warn`       |
-| `Info`          | `info`       |
-| `Debug`         | `debug`      |
-| `Trace`         | `trace`      |
+| --- | --- |
+| `Error` | `error` |
+| `Warning` | `warn` |
+| `Info` | `info` |
+| `Debug` | `debug` |
+| `Trace` | `trace` |
 
-`\Rapira\log()` uses `Info` when you omit `level`. The default `error` level hides `Info` records. Set `app = "info"` in `[log.targets]` to write them.
+Because the default level is `error`, set `app = "info"` under `[log.targets]` to record `Info` calls.
 
-Rapira encodes the context array as JSON text and adds it as the `context` field. In JSON output, `fields.context` is a string, not a nested object. The JSON text keeps the key names and the nested array structure. Decode this string in the log collector to read the keys:
+Rapira encodes the context array as JSON text in the `context` field. In JSON log output, `fields.context` is a JSON string, so parse it in your log collector if needed:
 
 ```php
 <?php
@@ -121,7 +108,7 @@ Rapira encodes the context array as JSON text and adds it as the `context` field
 ]);
 ```
 
-Rapira expands a `Throwable` that is a top-level value of the context. It does this because `json_encode()` returns an empty object for a `Throwable`. Rapira does not expand a `Throwable` in a nested array, so it encodes as an empty object. The expanded value contains the class, message, code, file, and line. It also contains up to four `previous` exceptions. It does not contain the stack trace:
+Because `json_encode()` turns a `Throwable` into `{}`, Rapira expands top-level `Throwable` values automatically. Expanded objects include class, message, code, file, line, and up to four `previous` exceptions without a stack trace. Nested `Throwable` values still encode as `{}`:
 
 ```php
 <?php
@@ -133,63 +120,64 @@ try {
 }
 ```
 
-`\Rapira\log()` does not throw. If a context `jsonSerialize()` call throws, Rapira writes `null` for that value. It keeps the other keys.
+`\Rapira\log()` never throws. If `jsonSerialize()` throws on a value, Rapira writes `null` for that key and keeps the rest.
 
 ## Formats
 
-Rapira writes both formats to stderr from its single server process.
+Redirect stderr to a file or let your service manager collect it. See [Running in production](/docs/deployment).
 
-Redirect stderr to write logs to a file. A service manager can collect stderr. See [deployment](/docs/deployment) for more information.
-
-**`plain`** is readable terminal output. It contains a timestamp, level, target, and message:
+**`plain`** prints readable lines with timestamp, level, target, and message:
 
 ```text
 2026-07-30T09:12:34.567890Z ERROR php: …
 ```
 
-Rapira uses colors only when stderr is a terminal. Set [`NO_COLOR`](https://no-color.org/) to any non-empty value to disable terminal colors.
+Colors appear only when stderr is a terminal. Set [`NO_COLOR`](https://no-color.org/) to any non-empty value to disable colors.
 
-**`json`** provides one object per line for a log collector:
+**`json`** prints one uncolored JSON object per line with an RFC 3339 UTC microsecond `timestamp`, `level`, `target`, and `fields`:
 
 ```text
 {"timestamp":…,"level":"ERROR","fields":{"message":…},"target":…}
 ```
 
-`timestamp` uses RFC 3339 UTC with microseconds. The `fields` object contains the message and other record fields. For example, it can contain the application `context` field. Rapira escapes newlines in messages, such as PHP stack traces. Thus, each record uses exactly one line. JSON output does not use colors.
+Rapira escapes newlines in messages (such as PHP stack traces) so every record stays on one line.
 
 ## `RUST_LOG`
 
-`RUST_LOG` sets the stderr log filter from the environment. The commands below change the filter and keep the configuration file unchanged:
+Set `RUST_LOG` to override the log filter without editing `rapira.toml`:
 
-```sh
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
+```bash
 RUST_LOG=info rapira serve rapira.toml
 RUST_LOG=error,rapira=debug,php=info rapira serve rapira.toml
 RUST_LOG=warn,rapira=trace,http=debug rapira serve rapira.toml
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+$env:RUST_LOG = "info"
+rapira serve rapira.toml
 
-The first command sets all targets to `info`. The second sets `rapira` to `debug`, `php` to `info`, and all other targets to `error`. The third sets all targets to `warn`, `rapira` to `trace`, and `http` to `debug`.
+$env:RUST_LOG = "error,rapira=debug,php=info"
+rapira serve rapira.toml
 
-A target that the value does not match writes no records. For example, `RUST_LOG=php=info` hides all errors from the `rapira` and `http` targets. Add a level without a target name, such as `error`, to keep records from the other targets.
+Remove-Item Env:RUST_LOG
+```
+{{< /code-tab >}}
+{{< /code-group >}}
+
+Targets omitted from `RUST_LOG` emit nothing. For example, `RUST_LOG=php=info` hides `rapira` and `http` errors; add a bare fallback level such as `error,php=info` to keep other targets.
 
 > [!WARNING]
-> A non-blank `RUST_LOG` value **replaces** `level` and `[log.targets]`. Rapira does not combine the environment and file filters. Remove the variable to use the configuration file settings. Alternatively, set the variable to an empty value. `RUST_LOG` does not affect `format`.
+> A non-blank `RUST_LOG` **replaces** both `level` and `[log.targets]` completely (without changing `format`). Unset `RUST_LOG` or set it empty to restore `rapira.toml` filters.
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Why does a PHP warning appear two times in the log?</summary>
+<summary>How does Rapira serialize large or non-UTF-8 log contexts?</summary>
 <div class="faq-answer">
 
-In Worker and Dispatcher modes, Rapira also writes the last PHP diagnostic. If this diagnostic is not masked, PHP writes it too. Thus, the log contains two records with the same level and different text formats.
-
-</div>
-</details>
-<details class="faq-item">
-<summary>How does Rapira serialize large log contexts?</summary>
-<div class="faq-answer">
-
-Rapira encodes the context with the `JSON_PARTIAL_OUTPUT_ON_ERROR` flag. A resource or an invalid UTF-8 string becomes `null`. `NAN` and `INF` become `0`. The other fields stay in the record.
-
-Rapira does not shorten arrays or strings. Pass identifiers instead of large objects.
+Rapira encodes context arrays with `JSON_PARTIAL_OUTPUT_ON_ERROR`. Resources and invalid UTF-8 strings become `null`, and `NAN`/`INF` become `0`, while other keys remain intact. Rapira does not truncate arrays or strings, so log identifiers instead of large objects.
 
 </div>
 </details>

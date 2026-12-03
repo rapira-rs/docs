@@ -4,33 +4,24 @@ description: Rapira to serwer aplikacji PHP napisany w języku Rust. Obsługuje 
 aliases: ["/pl/docs/"]
 ---
 
-Rapira to serwer aplikacji PHP napisany w języku Rust.
-
-Opiekunowie projektu RoadRunner projektują i implementują Rapirę. Jeden proces serwera uruchamia pule HTTP i [gRPC](/pl/docs/grpc) osadzonych workerów PHP bezpiecznych wątkowo (ZTS).
-
-Każdy protokół ma własny nasłuch, kolejkę i pulę workerów PHP.
-
-Strona [Wydania](/pl/docs/releases/) zawiera główne zmiany, przykłady i instrukcje aktualizacji. Na [blogu](/pl/blog/) znajdują się aktualności projektu.
+Opiekunowie RoadRunnera projektują i rozwijają Rapirę, serwer aplikacji PHP napisany w języku Rust. Jeden proces serwera uruchamia pule HTTP i [gRPC](/pl/docs/grpc) osadzonych wątków roboczych PHP bezpiecznych wątkowo (ZTS). Każdy protokół ma własny nasłuch, kolejkę i pulę workerów.
 
 ## HTTP
 
-Rapira zawiera serwer HTTP, który używa biblioteki [hyper](https://hyper.rs) na dedykowanych jednowątkowych shardach I/O. Przyjmuje nieszyfrowane połączenia HTTP/1.1 i HTTP/1.0. Rapira nie kończy TLS. [Proxy kończące TLS](https://en.wikipedia.org/wiki/TLS_termination_proxy) przyjmuje HTTPS od klienta, odszyfrowuje połączenie i wysyła nieszyfrowany HTTP do Rapiry. Konfigurację proxy opisuje [Wdrożenie produkcyjne](/pl/docs/deployment).
+Rapira zawiera serwer HTTP oparty na [hyper](https://hyper.rs) z dedykowanymi jednowątkowymi shardami I/O. Przyjmuje nieszyfrowane połączenia HTTP/1.1 i HTTP/1.0 i nie kończy TLS. Umieść przed Rapirą [proxy kończące TLS](/pl/docs/deployment), aby obsługiwać HTTPS.
 
-Rapira obsługuje trzy tryby wykonania PHP:
+Rapira obsługuje trzy [tryby wykonania PHP](/pl/docs/execution-modes). W każdym trybie jeden wątek workera obsługuje jedno żądanie naraz:
 
-- Classic: Rapira inicjalizuje aplikację dla każdego żądania, tak jak php-fpm.
-- Worker: Rapira inicjalizuje aplikację raz. Pętla obsługuje żądania, a Rapira ponownie wypełnia superglobale PHP dla każdego żądania.
-- Dispatcher: Rapira inicjalizuje aplikację raz. Skrypt pobiera obiekty żądań przez wywołanie API. Każdy worker obsługuje jedno żądanie naraz.
-
-> [!NOTE]
-> Strona [Tryby wykonania](/pl/docs/execution-modes) opisuje działanie trybów i kryteria wyboru.
+- **Classic:** Rapira uruchamia skrypt wejściowy w nowym żądaniu PHP za każdym razem, jak php-fpm.
+- **Worker:** Rapira inicjalizuje aplikację raz i obsługuje kolejne żądania w pętli, wypełniając na nowo zmienne superglobalne PHP.
+- **Dispatcher:** Rapira inicjalizuje aplikację raz i przekazuje każde żądanie jako obiekt przez wywołanie API PHP.
 
 ## gRPC
 
-Rapira obsługuje wywołania gRPC, gRPC-Web i Connect na jednym nasłuchu. Aplikacja PHP odbiera i zwraca binarne komunikaty protobuf przez dyspozytora. Serwer wczytuje schematy usług z zestawu deskryptorów przed uruchomieniem workerów.
+Rapira obsługuje wywołania gRPC, gRPC-Web i Connect na jednym nasłuchu. PHP odbiera i zwraca binarne komunikaty protobuf przez pulę Dispatcher. Serwer ładuje schematy usług z binarnego zestawu deskryptorów przed startem workerów.
 
-Pula gRPC używa trybu Dispatcher. HTTP i gRPC mogą działać razem z osobnymi skryptami wejściowymi. Kompletną usługę, generowanie klas protobuf i polecenia klienta opisuje [gRPC](/pl/docs/grpc).
+HTTP i gRPC mogą działać razem w jednym serwerze z osobnymi skryptami wejściowymi. Konfigurację i przykłady klientów opisuje strona [gRPC](/pl/docs/grpc).
 
 ## Metryki i kontrole stanu
 
-Opcjonalna tabela `[observability]` uruchamia nasłuch w osobnym wątku, który nie wykonuje PHP. Podtabela `[observability.metrics]` włącza metryki Prometheus pod adresem `/metrics`. Podtabela `[observability.probes]` włącza sondy `/livez` i `/readyz`. Konfigurację i punkty końcowe opisuje [Metryki i kontrole stanu](/pl/docs/observability).
+Opcjonalna sekcja `[observability]` uruchamia osobny wątek nasłuchu bez PHP. `[observability.metrics]` włącza metryki Prometheus pod ścieżką `/metrics`. `[observability.probes]` włącza sondy stanu `/livez` i `/readyz`. Zobacz [Metryki i kontrole stanu](/pl/docs/observability).

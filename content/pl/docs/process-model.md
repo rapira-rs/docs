@@ -1,98 +1,90 @@
 ---
 title: Model procesów
-description: Jednoprocesowa architektura Rapiry, wątki workerów ZTS PHP, rozmiar puli, ponowne uruchamianie aplikacji, watchdog i sygnały.
+description: Jednoprocesowa architektura Rapiry, wątki workerów ZTS PHP, rozmiar puli, recykling, watchdog i sygnały.
 ---
 
-Rapira uruchamia jeden proces serwera dla wszystkich włączonych protokołów. Proces zarządza nasłuchami, zainicjalizowanym silnikiem PHP, plikiem pidfile oraz jedną pulą workerów dla każdego włączonego protokołu. Każda pula ma ograniczoną kolejkę i stałą liczbę bezpiecznych wątkowo (ZTS) wątków workerów PHP.
+Rapira uruchamia jeden proces serwera dla wszystkich włączonych protokołów. Proces zarządza nasłuchami, zainicjalizowanym silnikiem PHP, plikiem pidfile i jedną bezpieczną wątkowo (ZTS) pulą workerów PHP dla każdego włączonego protokołu. Każda pula ma ograniczoną kolejkę i stałą liczbę wątków workerów.
 
-HTTP i [gRPC](/pl/docs/grpc) mają osobne nasłuchy, skrypty wejściowe, kolejki i pule. `[http.pool]` i `[grpc.pool]` konfigurują je niezależnie. Pula gRPC używa trybu Dispatcher i obsługuje jedno aktywne wywołanie na workera.
+HTTP i [gRPC](/pl/docs/grpc) uruchamiają osobne nasłuchy, skrypty wejściowe, kolejki i pule (`[http.pool]` oraz `[grpc.pool]`). Pula gRPC używa trybu Dispatcher i obsługuje jedno aktywne wywołanie na workera.
 
-Gdy konfiguracja zawiera tabelę `[observability]`, Rapira uruchamia nasłuch w osobnym wątku (`rapira-obs`) w tym samym procesie. Ten wątek nie wykonuje kodu PHP. Przeładowanie go nie zmienia, ponieważ nie ma on aplikacji do ponownego uruchomienia. Więcej informacji zawiera strona [Metryki i kontrole stanu](/pl/docs/observability).
+Gdy skonfigurowano `[observability]`, Rapira uruchamia dedykowany wątek bez PHP (`rapira-obs`) wewnątrz tego samego procesu. Przeładowania na niego nie wpływają. Zobacz [Metryki i kontrole stanu](/pl/docs/observability).
 
-Ta architektura jest taka sama w trybach [Classic](/pl/docs/classic), [Worker](/pl/docs/worker) i [Dispatcher](/pl/docs/dispatcher). `http.pool.mode` steruje przetwarzaniem żądań wewnątrz wątku workera. Nie zmienia tworzenia puli ani przeładowań. Więcej informacji zawiera strona [Tryby wykonania](/pl/docs/execution-modes).
+Ten jednoprocesowy model wątków jest identyczny w trybach [Classic](/pl/docs/classic), [Worker](/pl/docs/worker) i [Dispatcher](/pl/docs/dispatcher); `http.pool.mode` zmienia wyłącznie sposób, w jaki wątek workera wykonuje PHP. Zobacz [Tryby wykonania](/pl/docs/execution-modes).
 
 ## Serwer i workery
 
-Inicjalizacja przebiega w tej kolejności:
+Uruchamianie przebiega w tej kolejności:
 
-1. **Walidacja konfiguracji i limitów NTS.** W kompilacji NTS Rapira odrzuca drugą pulę PHP i ogranicza pojedynczą pulę do jednego workera.
-2. **Powiązanie gniazd nasłuchujących.** Konflikt portu zatrzymuje inicjalizację przed uruchomieniem PHP.
-3. **Jednorazowy start PHP.** Wątek główny wykonuje `MINIT` i inicjalizuje OPcache we współdzielonej pamięci procesu.
-4. **Uruchomienie środowisk I/O i wątków workerów.** Każda pula tworzy skonfigurowaną liczbę wątków workerów PHP.
+1. **Walidacja konfiguracji.** Start kończy się błędem przy nieprawidłowych kluczach, ścieżkach lub wartościach.
+2. **Powiązanie nasłuchów.** Konflikty portów lub gniazd powodują błąd przed inicjalizacją PHP.
+3. **Jednorazowa inicjalizacja PHP.** Wątek główny uruchamia `MINIT` i tworzy współdzieloną pamięć OPcache.
+4. **Uruchomienie środowisk I/O i wątków workerów.** Każda pula uruchamia skonfigurowane wątki workerów PHP.
 
 {{< process-diagram server_title="proces serwera" server_sub="wątek główny · sygnały · MINIT" io_label="shardy I/O HTTP (1..=16) / środowisko I/O gRPC" queue_label="kolejka puli" worker_label="wątek workera PHP" pull_label="pobieranie" >}}
 
-Wtyczka HTTP uruchamia dedykowane jednowątkowe shardy I/O, po jednym na CPU w zakresie `1..=16`. Wtyczka gRPC używa wielowątkowego środowiska I/O z jednym wątkiem na CPU. Serwery obsługujące tylko HTTP używają jednowątkowego środowiska sterującego. Każdy wątek workera PHP pobiera jednostki pracy z kolejki swojej puli.
+Wtyczka HTTP uruchamia dedykowane jednowątkowe shardy I/O (po jednym na CPU, ograniczone do zakresu `1` do `16`). Wtyczka gRPC uruchamia wielowątkowe środowisko I/O (po jednym wątku na CPU). Każdy wątek workera PHP pobiera jednostki pracy z kolejki swojej puli.
 
-W modelu ZTS każdy wątek workera PHP ma własny katalog roboczy i lokalną dla wątku warstwę `putenv()`. Identyfikator procesu, `umask()` i `setlocale()` są współdzielone między wszystkimi wątkami w procesie serwera. Kompilacja zlinkowana z PHP NTS uruchamia jednego workera, zapisuje ostrzeżenie w logu, jeśli `workers` ma większą wartość, i odrzuca drugą pulę PHP.
+Każdy wątek workera PHP ma własny katalog roboczy oraz lokalną dla wątku warstwę `putenv()`. Wszystkie wątki współdzielą identyfikator procesu, `umask()` i `setlocale()`. Przy zamykaniu wątek główny wykonuje zamykanie modułów PHP (`MSHUTDOWN`) po zakończeniu wszystkich wątków workerów.
 
 > [!NOTE]
-> Serwer zamyka moduł PHP w wątku głównym po zakończeniu wszystkich wątków workerów PHP. Aktualizujesz z procesów workerów w wersji v0.9? Zobacz [Zmiany niezgodne wstecz i aktualizacja](/pl/docs/releases/#v0-10-0-breaking-changes).
+> Własne kompilacje ze źródeł zlinkowane z niewspółbieżnym wątkowo (NTS) PHP na Linuksie lub macOS uruchamiają najwyżej jedną pulę z jednym workerem. Ostrzegają, gdy `workers` przekracza `1`, i odrzucają drugą pulę.
 
 ## Zarządzanie pulą {#pool-management}
 
-- **Nieudane rozruchy.** W trybach Worker i Dispatcher rozruch jest nieudany, gdy skrypt wejściowy kończy się przed otrzymaniem jednostki pracy. Opóźnienie ponownej próby zaczyna się od 500 ms, podwaja po każdym kolejnym nieudanym rozruchu i zatrzymuje na 5 sekundach. Jednostka pracy przychodząca w czasie oczekiwania nie przyspiesza kolejnego rozruchu; dopóki żaden worker w puli nie jest gotowy, jednostki w kolejce otrzymują HTTP `503` lub gRPC `UNAVAILABLE`. Udany rozruch zeruje licznik błędów i opóźnienie.
-- **Zatrzymanie po nieudanym rozruchu.** `max_boot_failures` ogranicza liczbę kolejnych nieudanych rozruchów (domyślnie `5`; `0` wyłącza limit). Gdy worker osiągnie limit, zanim jego pula obsłuży jakąkolwiek jednostkę pracy, Rapira kończy działanie z kodem `70`. Po obsłużeniu jednostki pracy przez pulę worker ponawia próby z narastającym opóźnieniem zamiast zatrzymywać serwer.
-- **Ponowne uruchamianie aplikacji.** W trybach Worker i Dispatcher `max_requests` ogranicza liczbę jednostek pracy jednej instancji aplikacji. Po losowej liczbie z przedziału od `max_requests + 1` do około `1.5 × max_requests` worker ponownie uruchamia aplikację w tym samym wątku. Nasłuchy, połączenia i kolejka puli pozostają. Tryb Classic ignoruje ten klucz.
-- **Watchdog limitu czasu żądania.** `request_terminate_timeout_secs` ustawia limit czasu rzeczywistego dla jednej jednostki pracy. Po osiągnięciu limitu watchdog przerywa PHP i wybudza zablokowany zapis odpowiedzi. Natywne operacje I/O mogą nadal czekać, więc ustaw limity czasu na gniazdach i zapytaniach do baz danych. Po kolejnych pięciu sekundach Rapira zapisuje raz w logu nadal zablokowanego workera, podczas gdy pozostałe workery dalej obsługują żądania. Rapira kończy działanie z kodem `124` tylko wtedy, gdy wszystkie workery w jednej puli pozostają zablokowane po upływie okresu dodatkowego.
-- **Sygnał watchdoga (`SIGRTMAX`).** Na Linuksie i innych platformach obsługujących `SIGRTMAX` włączony watchdog rezerwuje `SIGRTMAX` przed startem workerów. Uruchomienie kończy się błędem, jeśli wątek główny go blokuje albo proces już go obsługuje lub ignoruje. Aplikacje i rozszerzenia muszą pozostawić `SIGRTMAX` dostępny. macOS używa flag przerwań PHP bez natywnego sygnału wybudzenia.
-- **Zegary wykonania (`execution_clock`).** Na Linuksie z zegarami PHP na wątek `max_execution_time` domyślnie liczy czas rzeczywisty i wstrzymuje odliczanie podczas czekania na pracę lub miejsce w strumieniu odpowiedzi. Ustaw `execution_clock = "cpu"` w puli, aby liczyć tylko czas CPU wątku workera, dzięki czemu `sleep()` i oczekiwanie na bazę danych nie zużywają limitu. Bez zegarów na wątek i z wieloma workerami Rapira ustawia `max_execution_time=0` oraz `max_input_time=-1`, podczas gdy `request_terminate_timeout_secs` nadal obowiązuje.
+- **Nieudane rozruchy:** w trybach Worker i Dispatcher zakończenie pracy przed przyjęciem jednostki liczy się jako nieudany rozruch. Opóźnienie ponownej próby zaczyna się od `500` ms, podwaja przy każdym kolejnym błędzie i zatrzymuje na `5` sekundach. Przychodzące jednostki w czasie opóźnienia nie wywołują wcześniejszego rozruchu. Dopóki żaden worker w puli nie jest gotowy, zakolejkowane jednostki otrzymują HTTP `503` lub gRPC `UNAVAILABLE`. Każdy udany rozruch zeruje licznik i opóźnienie.
+- **Zatrzymanie po nieudanym rozruchu:** `max_boot_failures` ogranicza kolejne nieudane rozruchy (domyślnie `5`; `0` wyłącza). Osiągnięcie limitu przed obsłużeniem jakiejkolwiek jednostki przez pulę kończy działanie serwera z kodem `70`. Gdy pula obsłużyła już jednostkę, uszkodzeni workerzy ponawiają próby z narastającym opóźnieniem zamiast zatrzymywać serwer.
+- **Recykling aplikacji:** w trybach Worker i Dispatcher `max_requests` ogranicza liczbę jednostek na instancję aplikacji. Każdy worker poddaje aplikację recyklingowi w tym samym wątku po losowej liczbie do `1.5 × max_requests`, aby workerzy nie poddawali się recyklingowi jednocześnie. Nasłuchy, połączenia i zakolejkowane jednostki pozostają nienaruszone. Tryb Classic ignoruje ten klucz.
+- **Watchdog limitu czasu żądania:** `request_terminate_timeout_secs` ustawia limit czasu rzeczywistego na jednostkę. Po limicie watchdog przerywa PHP i wybudza zablokowane zapisy odpowiedzi (natywne blokujące I/O może czekać dalej, więc ustaw również limity czasu na gniazdach i bazie danych). Po kolejnych pięciu sekundach Rapira loguje raz wciąż zablokowanego workera, podczas gdy pozostali obsługują ruch. Rapira kończy pracę z kodem `124` tylko wtedy, gdy każdy worker w puli pozostaje zablokowany po okresie dodatkowym.
+- **Sygnał watchdoga (`SIGRTMAX`):** na platformach z `SIGRTMAX` włączony watchdog rezerwuje go przy starcie. Start zawodzi, jeśli wątek główny blokuje, obsługuje lub ignoruje `SIGRTMAX`. Pozostaw `SIGRTMAX` wolny w aplikacjach i rozszerzeniach. macOS i Windows używają flag przerwań PHP bez natywnego sygnału wybudzenia.
+- **Zegary wykonania (`execution_clock`):** na Linuksie z timerami PHP per wątek `max_execution_time` domyślnie używa czasu rzeczywistego i zatrzymuje się podczas oczekiwania na pracę lub miejsce w strumieniu odpowiedzi. Ustaw `execution_clock = "cpu"`, aby zliczać wyłącznie czas CPU wątku workera, wyłączając `sleep()` i oczekiwania bazy danych. Windows używa zegarów czasu rzeczywistego i ignoruje `"cpu"`. Gdy timery per wątek są niedostępne w wieloworkerowych pulach, Rapira ustawia `max_execution_time=0` oraz `max_input_time=-1`, podczas gdy `request_terminate_timeout_secs` nadal obowiązuje.
 
 ## Rozmiar puli
 
-Poniższe ustawienia używają `[http.pool]`. Te same ustawienia dotyczą `[grpc.pool]`.
+Zarówno `http.pool.workers`, jak i `grpc.pool.workers` przyjmują domyślnie jeden wątek workera na dostępny rdzeń CPU (respektując limity CPU kontenera). Ponieważ PHP jest synchroniczny, każdy worker obsługuje jedną jednostkę naraz. Obciążenia ograniczone przez I/O często zyskują na większej liczbie workerów niż rdzeni CPU, podczas gdy obciążenia ograniczone przez CPU zwykle nie.
 
-`http.pool.workers` ustawia liczbę wątków workerów. Domyślna wartość to jeden worker na każdy procesor, którego proces może używać. Jeśli kontener ma limit procesora, wartość domyślna uwzględnia ten limit.
-
-PHP działa synchronicznie, więc każdy wątek workera obsługuje jedną jednostkę pracy naraz. Aplikacje ograniczone przez operacje wejścia i wyjścia mogą wymagać więcej workerów niż rdzeni procesora. Aplikacje ograniczone przez procesor zwykle ich nie wymagają.
-
-Liczba workerów nie zmienia się podczas działania serwera. Aby zmienić wydajność wraz z obciążeniem, zmień liczbę instancji Rapiry, na przykład za pomocą orkiestratora kontenerów.
-
-Pełny wykaz kluczy zawiera [Konfiguracja](/pl/docs/configuration).
+Liczby workerów pozostają stałe podczas działania serwera. Skaluj wydajność poziomo, uruchamiając więcej instancji Rapiry. Zobacz [Konfiguracja](/pl/docs/configuration#http-pool).
 
 ## Sygnały {#signals}
 
-Sygnały zatrzymują działający serwer, przeładowują go i każą mu zgłosić swój stan. Wysyłaj sygnały do procesu `rapira`:
+Na Linuksie i macOS wysyłaj sygnały do procesu `rapira` (ustaw `server.pidfile` dla skryptów). Na Windowsie `Ctrl-C` i `Ctrl-Break` uruchamiają kontrolowane zatrzymanie (drugie zdarzenie wymusza wyjście `130`), a sygnały `SIGUSR1`, `SIGUSR2` i `SIGHUP` nie istnieją:
 
-| Sygnał | Co robi serwer |
+| Sygnał | Działanie serwera |
 | --- | --- |
-| `SIGTERM`, `SIGINT` | Zamyka nasłuchy, obsługuje otwarte połączenia do końca i zatrzymuje workery. Drugi sygnał `SIGTERM` lub `SIGINT` wymusza wyjście z kodem `130`. |
+| `SIGTERM`, `SIGINT` | Zamyka nasłuchy, wygasza połączenia i zatrzymuje workerów. Drugi sygnał wymusza wyjście `130`. |
 | `SIGQUIT` | Wykonuje to samo wygaszanie i zatrzymanie. Drugi `SIGQUIT` nie wywołuje żadnego efektu. |
 | `SIGUSR2`, `SIGHUP` | Przeładowuje aplikację w każdym workerze każdej puli. |
-| `SIGUSR1` | Zapisuje stan pul i workerów do logu. |
-
-Ustaw `server.pidfile`, aby skrypty miały stałe miejsce z identyfikatorem procesu serwera:
+| `SIGUSR1` | Loguje stan puli i workerów. |
 
 ```bash
-kill -USR2 $(cat /run/rapira.pid)   # Przeładuj aplikację w każdym workerze.
-kill -USR1 $(cat /run/rapira.pid)   # Zapisz stan puli do logu.
-kill -TERM $(cat /run/rapira.pid)   # Zatrzymaj po obsłużeniu otwartych połączeń.
+kill -USR2 "$(cat /run/rapira.pid)"   # Przeładuj aplikację w każdym workerze.
+kill -USR1 "$(cat /run/rapira.pid)"   # Zapisz stan puli w logu.
+kill -TERM "$(cat /run/rapira.pid)"   # Wygaś połączenia i zatrzymaj.
 ```
 
 ### Zatrzymywanie
 
-Po sygnale `SIGTERM`, `SIGINT` lub `SIGQUIT` Rapira zamyka nasłuchy i przestaje przyjmować nowe połączenia. Otwarte połączenia mają czas na zakończenie przez `[server].stop_timeout_secs` minus pięć sekund lub przez połowę limitu, jeśli wynosi on poniżej dziesięciu sekund. Domyślny limit zatrzymywania to 30 sekund, co daje 25 sekund na obsługę bieżących połączeń i 5 sekund na zamknięcie PHP.
+Po sygnale `SIGTERM`, `SIGINT`, `SIGQUIT` (lub `Ctrl-C` / `Ctrl-Break` na Windowsie) Rapira przestaje przyjmować nowe połączenia. Wygasza otwarte połączenia przez `[server].stop_timeout_secs - 5` sekund (lub połowę limitu, gdy poniżej 10 sekund). Domyślne `30` sekund daje 25 sekund na wygaszanie i 5 sekund na zamknięcie PHP.
 
-Gdy upłynie limit czasu zatrzymywania, Rapira kończy działanie natychmiast. Drugi sygnał `SIGTERM` lub `SIGINT` podczas zamykania połączeń wymusza natychmiastowe wyjście z kodem `130`. Wszystkie kody wyjścia opisuje sekcja [Kody wyjścia](/pl/docs/cli#exit-codes).
+Jeśli upłynie limit czasu zatrzymania, Rapira kończy działanie natychmiast (kod `0` przy zatrzymaniu przez operatora albo `1` po awarii nasłuchu). Zobacz [Kody wyjścia](/pl/docs/cli#exit-codes).
 
-### Przeładowanie uruchamia aplikacje ponownie {#a-reload-restarts-the-apps}
+### Przeładowanie restartuje aplikacje {#a-reload-restarts-the-apps}
 
-`SIGUSR2` lub `SIGHUP` uruchamia aplikację ponownie w każdym workerze każdej puli. Przed ponownym uruchomieniem skryptu wejściowego worker rozwiązuje dowiązania symboliczne w ścieżce skryptu wejściowego, czyści pamięć podręczną realpath PHP i przechodzi do rozwiązanego katalogu skryptu. Nasłuchy, połączenia i jednostki w kolejce pozostają.
+Na Linuksie i macOS sygnał `SIGUSR2` lub `SIGHUP` poddaje recyklingowi aplikację w każdym wątku workera. Przed ponownym uruchomieniem skryptu wejściowego każdy worker rozwiązuje dowiązania symboliczne w ścieżce skryptu. Następnie czyści pamięć podręczną realpath PHP i przechodzi do rozwiązanego katalogu. Nasłuchy, połączenia i zakolejkowane jednostki pozostają otwarte.
 
-W trybie Classic każde żądanie uruchamia skrypt wejściowy w nowym żądaniu PHP. Dlatego zmieniony plik działa bez przeładowania, z wyjątkiem `opcache.validate_timestamps = 0`. Wdrożenie, które przełącza dowiązanie symboliczne w ścieżce skryptu wejściowego, wymaga przeładowania we wszystkich trybach, także w trybie Classic. Tryby Worker i Dispatcher trzymają aplikację w pamięci, więc przeładuj pulę po każdym wdrożeniu. Więcej informacji zawiera [Wdrożenie produkcyjne](/pl/docs/deployment).
+Tryb Classic podchwytuje zmienione pliki bez przeładowania, chyba że ustawisz `opcache.validate_timestamps = 0`. Wszystkie tryby wymagają przeładowania po przełączeniu dowiązania symbolicznego w ścieżce skryptu wejściowego. Tryby Worker i Dispatcher trzymają kod w pamięci, więc przeładuj po każdym wdrożeniu. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment#zero-downtime-deploys).
 
-Przeładowanie resetuje OPcache, więc aplikacje wczytują nowy kod także przy `opcache.validate_timestamps = 0`. Wartość `manual_restarts` z `opcache_get_status()` liczy te przeładowania. Jeden worker wykonuje `opcache_reset()`, gdy pozostałe czekają, a kolejne żądania ponownie kompilują zmienione skrypty. Gdy ustawiono `opcache.restrict_api`, przeładowanie nie opróżnia OPcache. Przy tym ustawieniu i `opcache.validate_timestamps = 0` uruchom Rapirę ponownie po każdym wdrożeniu. Przy `opcache.file_cache` i `opcache.validate_timestamps = 0` przeładowanie nie wczytuje nowego kodu zmienionego pliku w żadnym trybie: zobacz [wdrożenie produkcyjne](/pl/docs/deployment).
+Przeładowanie uruchamia `opcache_reset()` w jednym workerze, gdy pozostali czekają, ładując nowy kod nawet przy `opcache.validate_timestamps = 0` (`opcache_get_status()['manual_restarts']` rośnie). Gdy ustawisz `opcache.restrict_api`, przeładowania nie resetują OPcache; zrestartuj Rapirę po każdym wdrożeniu, jeśli `opcache.validate_timestamps = 0`. Przy `opcache.file_cache` i `opcache.validate_timestamps = 0` wyczyść plikową pamięć podręczną przed przeładowaniem lub restartem; zobacz [Wdrożenie produkcyjne](/pl/docs/deployment#zero-downtime-deploys).
 
-Rapira ignoruje sygnały przeładowania podczas zatrzymywania.
+Rapira ignoruje sygnały przeładowania podczas zamykania.
 
 > [!NOTE]
-> Przeładowanie ponownie uruchamia aplikacje, ale nie restartuje procesu serwera. Uruchom Rapirę ponownie, aby zastosować zmiany w pliku binarnym, osadzonej paczce VFS `/app`, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file` lub w plikach wczytywanych przez `opcache.preload`. Zachowanie OPcache w VFS opisuje sekcja [Pakowanie aplikacji](/pl/docs/packing#php-ini-opcache).
+> Przeładowanie poddaje recyklingowi aplikacje PHP bez restartowania procesu serwera. Zrestartuj Rapirę, aby zastosować zmiany w pliku binarnym, osadzonej paczce VFS `/app`, `rapira.toml`, `php.ini`, `grpc.descriptor_set`, `grpc.auth.tokens_file` lub plikach `opcache.preload`. Zobacz [Pakowanie aplikacji](/pl/docs/packing#php-ini-opcache).
 
-OPcache planuje ponowne uruchomienie, gdy kod aplikacji wywołuje `opcache_reset()` lub gdy pamięć podręczna jest pełna. Rapira przeładowuje wtedy każdą pulę i zapisuje ostrzeżenie w logu. W Rapirze domyślna wartość `opcache.force_restart_timeout` to `0`, a wartość w `php.ini` ją zastępuje. Zostaw wartość `0`, aby OPcache nie zabił aktywnych workerów podczas ponownego uruchomienia.
+Jeśli kod PHP wywoła `opcache_reset()` lub OPcache się zapełni, OPcache planuje restart, a Rapira przeładowuje każdą pulę z ostrzeżeniem. Rapira ustawia domyślnie `opcache.force_restart_timeout` na `0` (można nadpisać w `php.ini`). Zostaw `0`, aby OPcache nie zabijał aktywnych workerów podczas restartu.
 
 ### Zapisywanie stanu do logu
 
-`SIGUSR1` zapisuje stan każdej puli i workera do logu w celu `rapira` na poziomie `info`:
+`SIGUSR1` loguje stan puli i workerów na celu `rapira` na poziomie `info`:
 
 ```text
 pool=http workers=4 pending=0 failed_on_full_queue=0 refused=0
@@ -101,29 +93,22 @@ pool=http worker=0 state=idle handled=1500 errors=2 recycles=0 last_activity_ms=
 
 | Stan | Znaczenie |
 | --- | --- |
-| `starting` | Aplikacja jeszcze nie zakończyła rozruchu albo jej ostatni rozruch się nie udał. |
-| `idle` | Worker czeka na pracę. |
-| `active` | Worker przetwarza jednostkę pracy. |
-| `draining` | Worker kończy swoją pracę i zatrzymuje się. |
+| `starting` | Aplikacja jeszcze się nie uruchomiła albo jej ostatni rozruch się nie powiódł. |
+| `idle` | Oczekuje na pracę. |
+| `active` | Przetwarza jednostkę pracy. |
+| `draining` | Kończy pracę przed zatrzymaniem. |
 
-`recycles` liczy ponowne uruchomienia aplikacji w tym wątku workera, na przykład po `max_requests`, błędzie krytycznym lub przeładowaniu.
+`recycles` zlicza recyklingi aplikacji w tym wątku workera (z powodu `max_requests`, błędów krytycznych lub przeładowań).
 
 > [!TIP]
-> Zapis stanu używa poziomu `info` w celu `rapira`. Domyślny poziom logowania to `error`. Ustaw ten cel na `info`, aby pokazać zapis:
->
-> ```toml
-> [log.targets]
-> rapira = "info"
-> ```
->
-> Więcej informacji zawiera strona [Logi](/pl/docs/logging).
+> Ponieważ domyślny poziom logowania to `error`, ustaw `rapira = "info"` pod `[log.targets]`, aby zobaczyć wyjście stanu `SIGUSR1`. Zobacz [Logi](/pl/docs/logging).
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Czy Rapira używa przezroczystych dużych stron (transparent huge pages)?</summary>
 <div class="faq-answer">
 
-Nie. W systemie Linux Rapira wyłącza przezroczyste duże strony dla swojego procesu, zanim wystartuje PHP. Procesy potomne, które PHP uruchamia przez `proc_open()` lub `exec()`, dziedziczą to ustawienie. Dlatego `USE_ZEND_ALLOC_HUGE_PAGES=1` i `opcache.huge_code_pages` nie dostają przezroczystych dużych stron. Te opcje mogą nadal używać jawnych dużych stron rezerwowanych przez `vm.nr_hugepages`.
+Nie. Na Linuksie Rapira wyłącza przezroczyste duże strony dla swojego procesu przed startem PHP, a procesy potomne dziedziczą to ustawienie. `USE_ZEND_ALLOC_HUGE_PAGES=1` i `opcache.huge_code_pages` nie otrzymują przezroczystych dużych stron, choć mogą korzystać z jawnych dużych stron zarezerwowanych przez `vm.nr_hugepages`.
 
 </div>
 </details>
@@ -131,7 +116,7 @@ Nie. W systemie Linux Rapira wyłącza przezroczyste duże strony dla swojego pr
 <summary>Czy Rapira może działać jako PID 1 w kontenerze?</summary>
 <div class="faq-answer">
 
-Nie. Uruchamiaj kontenery poleceniem `docker run --init`, aby proces init usuwał zakończone procesy potomne uruchomione przez PHP.
+Nie wtedy, gdy PHP uruchamia procesy potomne. Uruchamiaj kontenery poleceniem `docker run --init`, aby proces init zbierał zakończone procesy potomne.
 
 </div>
 </details>

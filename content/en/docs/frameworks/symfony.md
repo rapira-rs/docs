@@ -3,45 +3,25 @@ title: Symfony
 description: Running Symfony in Worker mode with a worker script, service resets between requests, and .env values in the container.
 ---
 
-Symfony supports a persistent worker. The application initializes a kernel, passes it a `Request`, and receives a `Response`. Rapira initializes the kernel once for each worker. Each request then calls `handle()` on the same kernel.
-
-The application code does not change. A worker script replaces `public/index.php`. This page describes that file, request state resets, and `.env` values.
-
-> [!NOTE]
-> **Verified with**
->
-> - **PHP 8.5.8**: NTS, embed SAPI
-> - **Rapira 0.8.0**
-> - **Symfony 7.4** (`symfony/framework-bundle` v7.4.15), tested in `dev` and `prod`
-> - **Symfony 8.1** (`symfony/framework-bundle` v8.1.2), tested in `dev`
->
-> Both base applications used the `symfony/skeleton` package and one worker. Both used the **same `worker.php`** without version conditions. Tests covered routing, errors, requests, sessions, uploads, and 200 sequential requests. The examples on this page use the v0.10 configuration format.
+Symfony runs in Worker mode without application code changes. A `worker.php` script replaces `public/index.php`, boots the kernel once per worker thread, and calls `handle()` for each request.
 
 ## Behavior in Worker mode
 
-The kernel initializes outside the loop and remains until the worker script restarts. The autoloader, container, router, event dispatcher, and connections initialize once. See [Worker mode](/docs/worker) and [Execution modes](/docs/execution-modes) for more information.
+The worker script boots the kernel once outside the loop. The autoloader, container, router, event dispatcher, and connections stay in memory until the worker restarts. See [Worker mode](/docs/worker) and [Execution modes](/docs/execution-modes).
 
-For each request, the handler builds a `Request` from the superglobals that Rapira fills. It then calls `handle()`, `send()`, and `terminate()`. Finally, it calls `services_resetter` to reset stateful services. See [HTTP](/docs/http) for response transmission.
-
-Sessions use the native PHP session functions. A request that uses the session calls `session_start()`, and the response contains the session cookie. The next request reads the stored session. Tests confirmed that separate clients receive separate sessions.
-
-Each worker thread has one kernel. Workers do not share application objects. See [Process model](/docs/process-model) for worker counts and pool management.
+For each request, the handler builds a `Request` from superglobals, calls `handle()`, `send()`, and `terminate()`, and calls `services_resetter` to reset stateful services. Native PHP sessions isolate each client across requests. Each worker thread runs one kernel without sharing PHP objects across threads. See [Process model](/docs/process-model).
 
 ## Prerequisites
 
-Install [Rapira](/docs/intro/installation). Create or select a Symfony application. Put the worker script next to `composer.json`.
+Install [Rapira](/docs/intro/installation) and place `worker.php` next to `composer.json`. Composer and `bin/console` require a system PHP CLI because Rapira packages bundle `libphp` without a `php` command.
 
-Install a PHP CLI for Composer and `bin/console`. Rapira supplies PHP as a library, not as a `php` command. Composer and `bin/console` use the system PHP CLI. Rapira does not use or change this CLI.
+Symfony requires native `ctype` and `iconv` extensions (included in all Rapira releases); enable both on your system PHP CLI and when [building from source](/docs/intro/build-from-source).
 
-The base application requires the `ctype` and `iconv` extensions. It also replaces their PHP polyfills, so both must be native extensions. The system PHP CLI also needs them for Composer platform checks. Each Rapira release includes both extensions.
-
-See [Installation](/docs/intro/installation) for the complete extension list. Enable both extensions when you compile PHP. See [Build from source](/docs/intro/build-from-source).
-
-The worker also uses the `symfony/dotenv` component from the base application. Remove the Dotenv call if the deployment environment provides all environment variables. Then remove the component if no other entry point uses it. The worker reads `.env` and creates the kernel without `symfony/runtime`. Keep `symfony/runtime` because `bin/console` and `public/index.php` use it.
+The worker uses `symfony/dotenv` to read `.env` without `symfony/runtime`. Keep `symfony/runtime` for `bin/console` and `public/index.php`, or remove the Dotenv call if your deployment environment supplies all variables.
 
 ## The worker script
 
-Save this file as `worker.php` in the project root. Tests used it with both Symfony versions:
+Save `worker.php` in the project root (works for both Symfony 7 and Symfony 8):
 
 ```php
 <?php
@@ -54,8 +34,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 require __DIR__ . '/vendor/autoload.php';
 
-// public/index.php uses symfony/runtime for this operation.
-// The worker performs it once before the request loop.
+// public/index.php delegates this to symfony/runtime; the worker runs it once at boot.
 (new Dotenv())->bootEnv(__DIR__ . '/.env');
 
 $kernel = new Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
@@ -70,9 +49,7 @@ $handler = static function () use ($kernel, $container): void {
         $response->send();
         $kernel->terminate($request, $response);
     } finally {
-        // Symfony uses the same reset between Messenger messages.
-        // Each service with the kernel.reset tag removes request state.
-        // The finally block also resets state when send() or terminate() throws.
+        // Resets every service tagged with kernel.reset, even if send() or terminate() throws.
         if ($container->has('services_resetter')) {
             $container->get('services_resetter')->reset();
         }
@@ -84,35 +61,30 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-Most operations use standard Symfony initialization. Four parts are specific to this worker:
+Key parts of this worker:
 
-**`(new Dotenv())->bootEnv(...)`.** The standard `public/index.php` delegates this operation to `symfony/runtime`. The worker reads `.env` once before it creates the kernel. Rapira keeps these `$_ENV` values across requests.
+- **`(new Dotenv())->bootEnv(...)`:** Loads `.env` once before booting the kernel. Rapira keeps `$_ENV` values across requests.
+- **One kernel per app instance:** `new Kernel(...)`, `boot()`, and `getContainer()` run once before the loop and read `$_SERVER['APP_ENV']`.
+- **`$container->has('services_resetter')`:** Uses the public service ID rather than a version-specific class name. The same script works on Symfony 7 and 8 without errors if the service is absent.
+- **Request loop:** `\Rapira\handle_request()` runs `$handler` per request and returns `false` on stop or restart. See [Worker mode](/docs/worker).
 
-**The kernel initializes before the loop.** `new Kernel(...)`, `boot()`, and `getContainer()` run during worker initialization. The kernel reads `$_SERVER['APP_ENV']` during worker initialization. Each request uses the same container.
-
-**`$container->has('services_resetter')` before `get()`.** The `services_resetter` identifier is public in both supported versions. Its implementation class uses different namespaces in versions 7.4 and 8.1. The service identifier avoids a version condition. The `has()` check prevents an error when a container does not define the service.
-
-**The loop and `gc_collect_cycles()`.** `\Rapira\handle_request()` waits for a request, runs the handler, and returns `true`. It returns `false` when the worker stops or restarts the app, and ends the loop. The script collects cycles between requests. See [Worker mode](/docs/worker) for the complete contract.
-
-If the resetter is insufficient, use `$container->reset()` or `$kernel->reboot(null)`. The first option removes each created service. The second option removes the container and creates a new one.
-
-After `$kernel->reboot(null)`, get the new container with `$kernel->getContainer()`. The handler must not use the previous container. Both options remove cached application state. Use them to find a memory leak, not as the default configuration.
+When debugging a leak, you can test `$container->reset()` (clears instantiated services) or `$kernel->reboot(null)` (rebuilds the container; fetch the new container via `$kernel->getContainer()` afterward). Do not use either on every request in production.
 
 ## `$_ENV` and the process environment
 
-Rapira keeps `$_ENV` until the worker script restarts. It does not rebuild this superglobal for each request. Values that `bootEnv()` loads before the loop remain available during later requests. This behavior also applies with `variables_order = "GPCS"` and `auto_globals_jit = On`.
+Rapira preserves `$_ENV` until the worker restarts, even with `variables_order = "GPCS"` and `auto_globals_jit = On`.
 
-When `variables_order` includes `S`, `$_SERVER` contains the startup and pool environment before the first request. `$_ENV` contains it when `variables_order` includes `E`. Dotenv does not replace a variable that `$_SERVER` or `$_ENV` already contains. Thus, an environment variable takes priority over `.env` when `variables_order` includes `S` or `E`, including `variables_order = "GPCS"`.
+Because `GPCS` includes `S`, `$_SERVER` holds the startup and pool environment before the first request. Dotenv does not overwrite variables already present in `$_SERVER` or `$_ENV`, so environment variables always override `.env`.
 
-For example, add `usePutenv()` if application code must read Dotenv values with `getenv()`:
+Call `usePutenv()` only if application code reads Dotenv values with `getenv()`:
 
 ```php
 (new Dotenv())->usePutenv()->bootEnv(__DIR__ . '/.env');
 ```
 
-`usePutenv()` writes Dotenv values into Rapira's thread-local `putenv()` layer without mutating the OS process environment, so it is safe across concurrent ZTS worker threads. Symfony `%env(...)%` can read `$_ENV` values without this call. Symfony Process passes only keys present in `$_SERVER` or `$_ENV` to child processes; add names such as `PATH` or `HOME` to `[http.pool.env]` or include `E` in `variables_order` if child processes need them.
+`usePutenv()` writes into Rapira's thread-local `putenv()` layer without mutating the OS process environment, so it is safe across ZTS worker threads. Symfony `%env(...)%` reads `$_ENV` without this call. Symfony Process forwards only keys present in `$_SERVER` or `$_ENV` to child processes. Add keys such as `PATH` or `HOME` to `[http.pool.env]`, or add `E` to `variables_order`, if child processes need them.
 
-In production, set environment variables in [`[http.pool.env]`](/docs/configuration#http-pool-env), systemd, the container runtime, or the orchestrator. Use `.env` only for development.
+In production, set variables in [`[http.pool.env]`](/docs/configuration#http-pool-env), systemd, or your container runtime rather than `.env`.
 
 ## Starting Rapira
 
@@ -127,36 +99,28 @@ entrypoint = "worker.php"
 mode = "worker"
 ```
 
-Start Rapira:
+Start the server:
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-`mode = "worker"` selects Worker mode. `rapira serve` remains in the foreground.
+Verify with `curl -i http://127.0.0.1:8000/` (or `curl.exe` on Windows), then press `Ctrl-C` to stop Rapira.
 
-Open another terminal. Send a request:
-
-```bash
-curl -i http://127.0.0.1:8000/
-```
-
-Press `Ctrl-C` in the first terminal to stop Rapira.
-
-The entry script is `worker.php`, so `$_SERVER['SCRIPT_NAME']` is `/worker.php`. Symfony does not find this value at the start of the URI. It then sets the base URL to `""`. `getPathInfo()` returns the request path, and routing operates correctly. `generateUrl()` creates paths without a `/worker.php` prefix. You do not need `$_SERVER` overrides or `Request::setTrustedProxies()` for this behavior.
+Because `$_SERVER['SCRIPT_NAME']` is `/worker.php` and does not match the URI prefix, Symfony sets the base URL to `""`. Routing and `generateUrl()` work without `/worker.php` or `$_SERVER` overrides.
 
 ## Production
 
-Set `APP_ENV=prod`. Install without development dependencies. Create the cache before the server starts. Tests confirmed that `php bin/console cache:warmup` initializes the application correctly. It also compiles the container before the first request:
+Install production dependencies and warm the cache before starting Rapira:
 
-```bash
+```sh
 composer install --no-dev --optimize-autoloader
 APP_ENV=prod php bin/console cache:warmup
 ```
 
-Check `DEFAULT_URI` during configuration. The base application sets `router.default_uri` to `%env(DEFAULT_URI)%` in each environment. The default is `http://localhost`. Console commands and email code use this value to create URLs outside an HTTP request. Set it to the application origin.
+Set `DEFAULT_URI` to your application origin (Symfony defaults `router.default_uri` to `http://localhost` for console and email URLs).
 
-Use this minimal `rapira.toml`:
+Use a production `rapira.toml`:
 
 ```toml
 [http]
@@ -168,60 +132,31 @@ mode = "worker"
 workers = 4
 max_requests = 500
 request_terminate_timeout_secs = 30
-```
 
-`max_requests` recycles the app after a random request count above this value, up to 1.5 times this value. It limits the effect of a memory leak but does not correct it. `request_terminate_timeout_secs` sets a wall-clock watchdog limit that interrupts PHP when one request runs longer than this limit. A recycled app initializes the kernel again. A relative `entrypoint` uses the configuration file directory as its base. See [Configuration](/docs/configuration) for all settings.
-
-Start the server with `APP_ENV=prod`:
-
-```bash
-APP_ENV=prod rapira serve rapira.toml
-```
-
-Alternatively, set `APP_ENV` in [`[http.pool.env]`](/docs/configuration#http-pool-env) in `rapira.toml`:
-
-```toml
 [http.pool.env]
 APP_ENV = "prod"
 ```
 
-After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` or `opcache.restrict_api` is set. With `opcache.restrict_api` set, restart Rapira after each deployment. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
+`max_requests` bounds memory leaks by recycling each app instance, and `request_terminate_timeout_secs` sets a wall-clock watchdog per request. See [Configuration](/docs/configuration) and [Process model](/docs/process-model).
 
-When you run Symfony in a read-only [Distroless container](/docs/intro/installation#distroless), pre-warm `var/cache/prod` in the builder stage and mount `/tmp` writable. Without `APP_SHARE_DIR`, Symfony writes `FilesystemAdapter` pools to the cache directory. Set `APP_SHARE_DIR=var/share` before `cache:warmup` and at runtime, then mount `/app/var/share` writable (`--tmpfs /app/var/share:rw,mode=1777`). Alternatively, configure an external cache such as Redis while keeping `/app/var/cache/prod` read-only.
+After a deployment, send `SIGUSR2` to reload the apps and reset OPcache. See [Zero-downtime deploys](/docs/deployment#zero-downtime-deploys) for `opcache.file_cache`, `opcache.restrict_api`, and `opcache.preload` restart rules.
+
+In a read-only [Distroless container](/docs/intro/installation#distroless), pre-warm `var/cache/prod` in the builder stage. Mount `/tmp` writable at runtime. Because Symfony writes `FilesystemAdapter` pools to the cache directory by default, set `APP_SHARE_DIR=var/share` before `cache:warmup` and at runtime. Then mount `/app/var/share` writable (`--tmpfs /app/var/share:rw,mode=1777`). Or configure an external cache backend while keeping `/app/var/cache/prod` read-only.
 
 ## What resets between requests
 
-`services_resetter` calls `reset()` on each service with the `kernel.reset` tag. Installed bundles determine which services have the tag. Examples include buffered log handlers and debug data collectors. Those services register the tag themselves.
+`services_resetter` calls `reset()` on every service tagged `kernel.reset` (such as buffered log handlers and debug collectors). It does not reset static properties, globals, library registries, or `ini_set()` changes; reset those in application code. See [Framework integration](/docs/frameworks/).
 
-It does not reset application static properties, global values, library registries, or persistent `ini_set()` changes. This state remains in each persistent worker. Reset it in application code. See [Frameworks](/docs/frameworks/) for the state lifetime table.
-
-Tests with the resetter found stable process memory during 200 sequential requests in `dev` and `prod`. If memory increases, application code or a bundle can keep request state.
+If process memory grows over time, application code or a bundle is retaining request state. Use [live object inspection](/docs/worker#object-inspection) and `max_requests` to isolate and bound leaks.
 
 ## Work after the response
 
-Call [`rapira_finish_request()`](/docs/http) between `$response->send()` and `$kernel->terminate()` to send the response before post-response listeners run. The worker continues to run `terminate()` until the handler returns. This can reduce client wait time but does not add concurrency.
+Call [`rapira_finish_request()`](/docs/http#finishing-the-response-early) between `$response->send()` and `$kernel->terminate()` to deliver the response before post-response listeners run. The worker stays busy until `terminate()` returns.
 
 ## Development
 
-In Worker mode, each worker initializes the application once. Restart Rapira after each code change to load the new PHP code. Alternatively, use [Classic mode](/docs/classic) during development. Classic mode runs the entry script for each request. Change `rapira.toml` to Classic mode:
-
-```toml
-[http]
-listen = "127.0.0.1:8000"
-
-[http.pool]
-entrypoint = "public/index.php"
-mode = "classic"
-```
-
-```bash
-rapira serve rapira.toml
-```
-
-The same application initializes for each request in Classic mode. Thus, saved changes take effect immediately.
+In Worker mode, restart Rapira after PHP code changes. For automatic code reload during development, set `entrypoint = "public/index.php"` and `mode = "classic"` under `[http.pool]`. Classic mode runs a fresh application per request so saved edits take effect immediately.
 
 ## Errors and logs
 
-Symfony handles an uncaught application exception and returns its own `500` response. `dev` shows the exception page, while `prod` shows a general error page. The same worker processes the next request. The final reset removes changed service state after the exception.
-
-The configured Symfony logger controls exception output. The base application does not include a logger. Rapira logs PHP errors that Symfony does not handle. See [Logging](/docs/logging) for level configuration.
+Symfony handles uncaught exceptions and returns its own `500` page (`dev` shows details; `prod` shows a generic page). The `finally` block resets services and the worker keeps serving. Rapira logs unhandled PHP errors to stderr; see [Logging](/docs/logging).

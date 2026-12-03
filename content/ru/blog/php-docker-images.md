@@ -6,6 +6,11 @@ author: Rapira Team
 image: /blog/php-docker-images/preview.jpg
 ---
 
+> [!NOTE]
+> **Обновление для Rapira v0.10**
+>
+> В Rapira v0.10 воркеры PHP перешли на потокобезопасные потоки (ZTS). Стандартные образы `ghcr.io/rapira-rs/rapira` теперь собираются напрямую на основе [официальных образов PHP](https://hub.docker.com/_/php) (`php:8.4-zts-trixie`, `php:8.5-zts-trixie` и `php:8.6-cli-trixie`). Подробнее см. в разделе [Docker](/ru/docs/intro/installation/#docker). Отдельные базовые образы NTS и ZTS `ghcr.io/rapira-rs/php` теперь находятся в репозитории [`rapira-rs/docker`](https://github.com/rapira-rs/docker).
+
 Начиная с PHP 8.6, [официальные Dockerfile для PHP](https://github.com/docker-library/php/pull/1686) включают Zend Thread Safety (ZTS) во всех образах. Для Rapira нужна сборка без поддержки потокобезопасности (NTS). Мы перейдём на собственные Dockerfile, за основу которых возьмём официальные Dockerfile для PHP CLI на Debian Trixie. Оба варианта будем собирать по подписанным тегам релизов `php-src`.
 
 ## Базовые образы PHP

@@ -4,33 +4,24 @@ description: Rapira es un servidor de aplicaciones PHP escrito en Rust. Admite l
 aliases: ["/es/docs/"]
 ---
 
-Rapira es un servidor de aplicaciones PHP escrito en Rust.
-
-Los responsables de RoadRunner diseñan e implementan Rapira. Un proceso del servidor ejecuta pools HTTP y [gRPC](/es/docs/grpc) de workers PHP integrados thread-safe (ZTS).
-
-Cada protocolo tiene su propia escucha, su propia cola y su propio pool de workers PHP.
-
-La página de [Versiones](/es/docs/releases/) enumera los cambios principales, ejemplos y pasos de actualización. El [blog](/es/blog/) contiene las novedades del proyecto.
+Los mantenedores de RoadRunner diseñan e implementan Rapira, un servidor de aplicaciones PHP escrito en Rust. Un único proceso del servidor ejecuta pools HTTP y [gRPC](/es/docs/grpc) de hilos worker de PHP thread-safe (ZTS) integrados. Cada protocolo tiene su propia escucha, su cola y su pool de workers.
 
 ## HTTP
 
-Rapira incluye un servidor HTTP que usa la biblioteca [hyper](https://hyper.rs) en shards de E/S dedicados de un solo hilo. Acepta conexiones HTTP/1.1 y HTTP/1.0 sin cifrar. Rapira no termina TLS. Un [proxy de terminación TLS](https://en.wikipedia.org/wiki/TLS_termination_proxy) acepta HTTPS del cliente, descifra la conexión y envía HTTP sin cifrar a Rapira. Consulta [En producción](/es/docs/deployment) para configurar el proxy.
+Rapira incluye un servidor HTTP basado en [hyper](https://hyper.rs) que usa shards de E/S dedicados de un solo hilo. Acepta conexiones HTTP/1.1 y HTTP/1.0 sin cifrar y no termina TLS. Coloca un [proxy de terminación TLS](/es/docs/deployment) delante de Rapira para gestionar HTTPS.
 
-Rapira admite tres modos de ejecución de PHP:
+Rapira admite tres [modos de ejecución de PHP](/es/docs/execution-modes). En todos los modos, cada hilo worker procesa una petición a la vez:
 
-- Classic: Rapira inicializa la aplicación para cada petición, como hace php-fpm.
-- Worker: Rapira inicializa la aplicación una vez. Un bucle procesa las peticiones y Rapira vuelve a llenar las superglobales de PHP para cada petición.
-- Dispatcher: Rapira inicializa la aplicación una vez. El script recibe objetos de petición mediante una llamada a la API. Cada worker procesa una petición a la vez.
-
-> [!NOTE]
-> Consulta [Modos de ejecución](/es/docs/execution-modes) para conocer el comportamiento y los criterios de selección de cada modo.
+- **Classic:** Rapira ejecuta el script de entrada en una petición PHP nueva cada vez, como php-fpm.
+- **Worker:** Rapira inicializa la aplicación una vez y atiende peticiones en un bucle rellenando las superglobales de PHP.
+- **Dispatcher:** Rapira inicializa la aplicación una vez y entrega cada petición como un objeto mediante una llamada a la API de PHP.
 
 ## gRPC
 
-Rapira atiende llamadas gRPC, gRPC-Web y Connect en una sola escucha. La aplicación PHP recibe y devuelve mensajes protobuf binarios mediante un dispatcher. El servidor carga los esquemas de servicio desde un descriptor set antes de iniciar los workers.
+Rapira atiende llamadas gRPC, gRPC-Web y Connect en una sola escucha. PHP recibe y devuelve mensajes protobuf binarios mediante un pool Dispatcher. El servidor carga los esquemas de servicio desde un conjunto de descriptores binarios antes de iniciar los workers.
 
-El pool gRPC usa el modo Dispatcher. HTTP y gRPC pueden ejecutarse juntos con scripts de entrada separados. Consulta [gRPC](/es/docs/grpc) para ver un servicio completo, la generación de clases protobuf y comandos de cliente.
+HTTP y gRPC pueden ejecutarse juntos en un mismo servidor con scripts de entrada separados. Consulta [gRPC](/es/docs/grpc) para ver la configuración y ejemplos de cliente.
 
 ## Métricas y comprobaciones de estado
 
-Una tabla `[observability]` opcional inicia una escucha en un hilo separado que no ejecuta PHP. La subtabla `[observability.metrics]` activa las métricas de Prometheus en `/metrics`. La subtabla `[observability.probes]` activa las sondas `/livez` y `/readyz`. Consulta [Métricas y comprobaciones de estado](/es/docs/observability) para ver la configuración y los endpoints.
+Una sección opcional `[observability]` inicia una escucha en un hilo separado que no ejecuta PHP. `[observability.metrics]` activa las métricas de Prometheus en `/metrics`. `[observability.probes]` activa las sondas de estado `/livez` y `/readyz`. Consulta [Métricas y comprobaciones de estado](/es/docs/observability).
