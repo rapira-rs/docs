@@ -7,7 +7,7 @@ link = "/zh/docs/http/"
 link_text = "HTTP 请求与响应"
 paragraphs = [
   "PHP 不包含用于生产环境的 HTTP 服务器。它的内置服务器是开发工具。php-fpm 需要单独的 Web 服务器，例如 nginx。",
-  "Rapira 包含一个 HTTP 服务器，它使用 Rust 的 [hyper](https://hyper.rs) 库。hyper 读取每个请求，并写入 Rapira 生成的响应。"
+  "Rapira 内置 HTTP 服务器，使用 Rust 的 [hyper](https://hyper.rs) 库读取请求并写入响应。"
 ]
 
   [[http_section.tags]]
@@ -46,7 +46,7 @@ title = "Rust 直接调用 PHP"
 link = "/zh/docs/process-model/"
 link_text = "进程模型"
 paragraphs = [
-  "Rapira 用 Rust 编写，PHP 用 C 编写。Rust 直接调用 C 函数。因此，Rust 可以直接调用 PHP 函数。Rapira 把解释器内嵌在服务器进程中。直接绑定控制解释器的初始化和请求处理。",
+  "Rapira 使用 Rust，PHP 使用 C。由于 Rust 可以直接调用 C 函数，Rapira 将 PHP 解释器嵌入到服务器进程中，通过直接绑定控制解释器初始化和请求处理。",
   "Rapira 不使用 FastCGI、Goridge 或 CGO。它不序列化请求，也不把请求发送到其他进程。在 Classic 模式和 Worker 模式下，Rapira 直接填充超全局变量。"
 ]
 
@@ -66,13 +66,13 @@ paragraphs = [
   id = "cgo"
   name = "CGO"
   users = ["FrankenPHP"]
-  body = "服务器进程包含 PHP 解释器。但是，它的 Go 宿主不能直接调用 C 代码。CGO 处理两种语言之间的每次调用。"
+  body = "服务器进程包含 PHP 解释器，但它的 Go 宿主无法直接调用 C 代码。CGO 在两种语言之间转换每次调用。"
 
   [[interop_section.tabs]]
   id = "cabi"
   name = "C ABI"
   users = ["Rapira"]
-  body = "ABI 定义编译型语言之间如何互相调用。Rust 直接支持 C ABI。对于这些调用，Rust 和 C 使用相同的机器指令。"
+  body = "ABI 定义了编译型语言如何互相调用。Rust 直接支持 C ABI，对于这些调用，Rust 和 C 使用相同的调用约定。"
 
 [sponsors]
 title = "赞助商"

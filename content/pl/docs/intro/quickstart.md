@@ -1,13 +1,13 @@
 ---
 title: Szybki start
-description: "Uruchomienie aplikacji PHP w trybach Classic i Worker oraz zapisanie ustawień w rapira.toml."
+description: Uruchom aplikację PHP w trybach Classic i Worker. Zapisz ustawienia w rapira.toml.
 ---
 
-Uruchom aplikację w trybie Classic. Następnie przekształć ją do trybu Worker. Zapisz ustawienia w pliku konfiguracyjnym. Te kroki wymagają pliku binarnego `rapira` z dołączonym PHP. Więcej informacji zawiera [Instalacja](/pl/docs/intro/installation).
+Ten przewodnik uruchamia skrypt PHP w trybie Classic, a następnie przekształca go do trybu Worker. Przed rozpoczęciem zainstaluj [Rapirę](/pl/docs/intro/installation).
 
 ## Tryb Classic
 
-Tryb Classic jest dostępny dla każdej aplikacji. Rapira dołącza skrypt wejściowy przy każdym żądaniu, tak jak php-fpm. Kod nie wymaga zmian.
+Tryb Classic uruchamia dowolną istniejącą aplikację PHP bez zmian w kodzie. Rapira wykonuje skrypt wejściowy od nowa dla każdego żądania, jak php-fpm.
 
 Utwórz `public/index.php`:
 
@@ -18,7 +18,7 @@ echo "Hello, " . ($_GET['name'] ?? 'anonymous') . "!\n";
 echo "Method: {$_SERVER['REQUEST_METHOD']}\n";
 ```
 
-Utwórz `rapira.toml` obok katalogu `public`. Klucz `mode` wybiera tryb Classic, a `entrypoint` wskazuje skrypt wejściowy:
+Utwórz `rapira.toml` obok `public/`. Ustaw `mode` na `"classic"` i wskaż skrypt wejściowy w `entrypoint`:
 
 ```toml
 [http]
@@ -29,35 +29,44 @@ entrypoint = "public/index.php"
 mode = "classic"
 ```
 
-Uruchom serwer, podając ścieżkę do pliku:
+Uruchom serwer:
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-Rapira nasłuchuje na `127.0.0.1:8000`. Wyślij żądanie z drugiego terminala:
+Rapira nasłuchuje pod adresem `127.0.0.1:8000`. Wyślij żądanie z innego terminala:
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
-curl '127.0.0.1:8000/?name=world'
+curl 'http://127.0.0.1:8000/?name=world'
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe 'http://127.0.0.1:8000/?name=world'
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-```
+```text
 Hello, world!
 Method: GET
 ```
 
-Wątki workerów pozostają aktywne między żądaniami. Rapira tworzy workery raz i zachowuje w każdym wątku workera zainicjalizowany interpreter PHP. Tryb Classic usuwa stan skryptu po każdym żądaniu. Ten stan obejmuje zmienne, autoloader i obiekty frameworka.
+Wątki workerów pozostają aktywne między żądaniami z zainicjalizowanym interpreterem PHP w każdym wątku. Tryb Classic czyści stan żądania po każdym żądaniu, w tym zmienne, autoloader i obiekty frameworka.
 
 ## Tryb Worker
 
-Tryb Worker utrzymuje skrypt aktywny. Skrypt inicjalizuje się raz, a następnie czeka na żądania w pętli. Dla każdego żądania Rapira ponownie wypełnia zmienne superglobalne i wywołuje handler. PHP nadal może odczytać `$_GET` i utworzyć odpowiedź przez `echo`. Więcej informacji zawierają [Tryby wykonania](/pl/docs/execution-modes).
+Tryb Worker inicjalizuje skrypt raz i obsługuje żądania w pętli. Rapira ponownie wypełnia zmienne superglobalne dla każdego żądania oraz utrzymuje działanie `echo` i `header()`. Zobacz [Tryby wykonania](/pl/docs/execution-modes).
 
 Utwórz `worker.php` w katalogu głównym projektu:
 
 ```php
 <?php
 
-// This value remains available for each request in this worker.
+// Ta wartość pozostaje dostępna dla każdego żądania w tym workerze.
 $handled = 0;
 
 $handler = static function () use (&$handled): void {
@@ -72,13 +81,11 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-`\Rapira\handle_request()` czeka na kolejne żądanie. Funkcja wywołuje handler i zwraca `true`. Gdy worker się zatrzymuje lub uruchamia aplikację ponownie, `\Rapira\handle_request()` zwraca `false`. Ta wartość kończy pętlę.
+`\Rapira\handle_request()` czeka na żądanie, uruchamia handler i zwraca `true`. Zwraca `false`, gdy worker zatrzymuje się lub restartuje aplikację, co kończy pętlę. Wywołuj `\Rapira\handle_request()` wyłącznie z pętli najwyższego poziomu skryptu; wywołanie jej w innych trybach rzuca `Rapira\Exception\NotInWorkerModeError`.
 
-Handler odczytuje zmienne superglobalne i odpowiada przez `echo` oraz `header()`. Wywołuj `\Rapira\handle_request()` tylko z pętli najwyższego poziomu skryptu. W innych trybach funkcja rzuca `Rapira\Exception\NotInWorkerModeError`.
+Rapira dostarcza `\Rapira\handle_request()` przez wbudowany moduł PHP, więc ten przykład nie wymaga autoloadera. Aplikacje z zależnościami Composera muszą wczytać `vendor/autoload.php` przed pętlą.
 
-Moduł PHP, który rejestruje Rapira, udostępnia `\Rapira\handle_request()`. Dlatego przykład nie wymaga autoloadera. Aplikacja z zależnościami Composera musi wczytać `vendor/autoload.php` przed pętlą.
-
-Zatrzymaj serwer Classic przez `Ctrl-C`, ponieważ oba serwery używają adresu `127.0.0.1:8000`. Zmień `rapira.toml` na tryb Worker:
+Zatrzymaj serwer Classic skrótem `Ctrl-C`. Zaktualizuj `rapira.toml` na tryb Worker:
 
 ```toml
 [http]
@@ -89,40 +96,49 @@ entrypoint = "worker.php"
 mode = "worker"
 ```
 
-```bash
+Uruchom Rapirę ponownie:
+
+```sh
 rapira serve rapira.toml
 ```
 
+Wyślij żądanie kilka razy:
+
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
-curl '127.0.0.1:8000/?name=world'
+curl 'http://127.0.0.1:8000/?name=world'
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe 'http://127.0.0.1:8000/?name=world'
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-Uruchom polecenie `curl` kilka razy. Licznik workera rośnie, gdy ten sam worker obsłuży kolejne żądanie. Rapira domyślnie ustala liczbę workerów na podstawie dostępnych procesorów. Każdy wątek workera pobiera oczekujące żądania z kolejki puli i utrzymuje własny licznik.
+Każdy wątek workera śledzi własny licznik podczas pobierania żądań z kolejki puli. Domyślnie Rapira dopasowuje liczbę workerów do dostępnych rdzeni CPU. Ustaw `workers = 1` w `[http.pool]`, aby uruchomić jednego workera. Zobacz [Model procesów](/pl/docs/process-model).
 
-Ustaw `workers = 1` w `[http.pool]`, aby utworzyć jednego workera. Zarządzanie pulą opisuje [Model procesów](/pl/docs/process-model).
-
-Obiekty utworzone przed pętlą `while` pozostają w pamięci do ponownego uruchomienia skryptu workera. Obejmują one autoloader Composera, kontener, połączenia, trasy i szablony. Rapira inicjalizuje ten stan raz, a nie dla każdego żądania. Tylko stan żądania jest nowy w każdej iteracji.
+Obiekty utworzone przed pętlą `while` pozostają w pamięci do restartu aplikacji, w tym autoloader Composera, kontener, połączenia, trasy i szablony. W każdej iteracji resetuje się tylko stan żądania.
 
 > [!WARNING]
-> Skrypt workera musi resetować stan żądania, który pozostaje w pamięci. Ten stan obejmuje właściwości statyczne, wartości globalne i otwarte transakcje. Więcej informacji zawiera [Tryb Worker](/pl/docs/worker).
+> Resetuj stan żądania utrzymywany w pamięci, taki jak właściwości statyczne, zmienne globalne i otwarte transakcje. Zobacz [Tryb Worker](/pl/docs/worker).
 
-Handler może wywołać `rapira_finish_request()`, aby wysłać odpowiedź przed zakończeniem handlera. Więcej informacji zawiera strona [HTTP](/pl/docs/http).
+Wywołaj `rapira_finish_request()`, aby opróżnić odpowiedź przed zakończeniem prac wykonywanych przez handler po wysłaniu odpowiedzi. Zobacz [Wczesne kończenie odpowiedzi](/pl/docs/http#finishing-the-response-early).
 
 ## Plik konfiguracyjny
 
-Plik konfiguracyjny zawiera wszystkie ustawienia. Polecenie `rapira serve` przyjmuje tylko ścieżkę do tego pliku. Aby użyć czterech workerów, dodaj `workers = 4` do istniejącej tabeli `[http.pool]`.
+`rapira serve` przyjmuje wyłącznie ścieżkę do pliku konfiguracyjnego. Rapira odrzuca nieznane klucze przy starcie. Zobacz [Konfiguracja](/pl/docs/configuration) oraz [Wiersz poleceń](/pl/docs/cli).
 
 > [!NOTE]
-> Względna wartość `http.pool.entrypoint` używa katalogu pliku konfiguracyjnego jako podstawy. Bieżący katalog jej nie zmienia.
-
-Plik kontroluje też ponowne uruchamianie aplikacji, limity czasu żądań, logowanie i pidfile serwera. Serwer nie uruchamia się, jeśli plik zawiera nieznany klucz. Wszystkie ustawienia pliku konfiguracyjnego opisuje [Konfiguracja](/pl/docs/configuration), a polecenie opisuje [Wiersz poleceń](/pl/docs/cli).
+> Względne ścieżki `http.pool.entrypoint` rozwiązują się względem katalogu zawierającego `rapira.toml`, a nie bieżącego katalogu roboczego.
 
 ## Zatrzymywanie serwera
 
-Naciśnij `Ctrl-C`, aby zatrzymać serwer. Pierwszy sygnał `SIGINT` lub `SIGTERM` zamyka nasłuchy, obsługuje otwarte połączenia do końca i czysto zatrzymuje serwer. Naciśnij `Ctrl-C` drugi raz, aby wymusić natychmiastowe wyjście z kodem `130`. Pełną tabelę sygnałów zawiera [Model procesów](/pl/docs/process-model).
+Naciśnij `Ctrl-C`, aby czysto zatrzymać serwer. Na Linuksie i macOS pierwszy sygnał `SIGINT` lub `SIGTERM` (a na Windowsie `Ctrl-C` lub `Ctrl-Break`) zamyka nasłuchy, wygasza otwarte połączenia i zatrzymuje PHP. Drugie naciśnięcie `Ctrl-C` wymusza natychmiastowe wyjście z kodem `130`. Zobacz [Sygnały](/pl/docs/process-model#signals).
 
 ## Co dalej
 
-- [Tryb Worker](/pl/docs/worker) opisuje trwałą pętlę, stan, wycieki pamięci, ponowne uruchamianie aplikacji i inicjalizację aplikacji.
-- [Konfiguracja](/pl/docs/configuration) wymienia każdy klucz `rapira.toml` i jego wartość domyślną.
-- [Frameworki](/pl/docs/frameworks/) zawiera przewodniki integracji dla Symfony, Laravela i Yii3.
+- [Tryb Worker](/pl/docs/worker): kontrakt trwałej pętli, czyszczenie stanu i recykling aplikacji.
+- [Tryb Dispatcher](/pl/docs/dispatcher): strumieniowanie odpowiedzi, przesyłanie plików i `sendFile()`.
+- [Frameworki](/pl/docs/frameworks/): przewodniki integracji dla Symfony, Laravela i Yii3.

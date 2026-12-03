@@ -1,30 +1,30 @@
 ---
 title: Línea de comandos
-description: "Los comandos rapira serve y rapira pack, --extract-dir, las rutas relativas, las señales de parada y los códigos de salida."
+description: "Los comandos rapira serve y rapira pack, --extract-dir, rutas relativas, señales de parada y códigos de salida."
 ---
 
-Rapira es un único binario con dos subcomandos:
+El ejecutable `rapira` ofrece dos subcomandos:
 
-```bash
+```sh
 rapira serve <CONFIG>
 rapira pack <APP_DIR> -o <PATH>
 ```
 
-El comando `serve` inicia PHP, prepara los plugins y atiende peticiones en primer plano. `CONFIG` es la ruta del archivo de configuración y es obligatorio. Cualquier nombre de archivo es válido, y esta documentación usa `rapira.toml`.
+`rapira serve` carga `CONFIG`, prepara los plugins, inicia PHP y atiende peticiones en primer plano. `CONFIG` es la ruta obligatoria al archivo de configuración (vale cualquier nombre de archivo; esta documentación usa `rapira.toml`).
 
-El comando `pack` incrusta un directorio de aplicación PHP y su `rapira.toml` en un ejecutable independiente. Al ejecutar un ejecutable empaquetado sin argumentos, sirve su paquete incrustado desde el VFS `/app` en memoria, o desde el disco si pasas `--extract-dir <DIR>` o defines `RAPIRA_EXTRACT_DIR`. Consulta [Empaquetar una aplicación](/es/docs/packing) para ver todas las opciones de `pack` y las reglas del VFS.
+`rapira pack` incrusta un directorio de aplicación PHP y su `rapira.toml` en un ejecutable independiente. Ejecutar un binario empaquetado sin argumentos sirve su paquete desde el VFS `/app` en memoria. Pasa `--extract-dir <DIR>` o define `RAPIRA_EXTRACT_DIR` para extraer y servir el paquete en disco. Consulta [Empaquetar una aplicación](/es/docs/packing).
 
-Ejecuta un binario `rapira` sin empaquetar sin argumentos para mostrar la ayuda. Ejecuta `rapira serve --help` o `rapira pack --help` para mostrar la ayuda del comando. Ejecuta `rapira --version` para mostrar la versión instalada.
+Ejecuta un binario `rapira` sin empaquetar sin argumentos para imprimir la ayuda de uso. Ejecuta `rapira serve --help` o `rapira pack --help` para ver la ayuda del subcomando, y `rapira --version` para ver la versión instalada.
 
-El archivo de configuración contiene todos los ajustes del servidor. Un valor del archivo sustituye el valor predeterminado. `RUST_LOG` y `NO_COLOR` solo cambian la salida de stderr. Consulta [Configuración](/es/docs/configuration) para ver todas las claves y los formatos de dirección de `listen`.
+`rapira serve` no acepta opciones de configuración; define modos, números de workers y direcciones de escucha en `rapira.toml`. Solo `RUST_LOG` y `NO_COLOR` anulan el registro en stderr, y `PHPRC` anula el descubrimiento de `php.ini`. Consulta [Configuración](/es/docs/configuration).
 
 ## Rutas relativas
 
-Una ruta relativa en el archivo de configuración usa como base el directorio del archivo de configuración. Esto se aplica a `http.pool.entrypoint`, `grpc.pool.entrypoint`, las rutas de escucha `unix:` relativas y todas las demás claves de ruta. Por ejemplo, `entrypoint = "public/index.php"` en `/etc/rapira/rapira.toml` se resuelve como `/etc/rapira/public/index.php`. El directorio actual no afecta a estas rutas. Consulta [Rutas relativas](/es/docs/configuration#relative-paths) para ver la lista de claves de ruta.
+Las rutas relativas en `rapira.toml` usan como base el directorio del archivo de configuración, no el directorio de trabajo actual. Consulta [Rutas relativas](/es/docs/configuration#relative-paths) para ver la lista completa de claves.
 
 ## Ejemplo
 
-Este `rapira.toml` atiende HTTP en modo Dispatcher, el modo predeterminado:
+Este `rapira.toml` atiende HTTP en modo Dispatcher (el predeterminado):
 
 ```toml
 [http]
@@ -34,48 +34,45 @@ listen = "127.0.0.1:8000"
 entrypoint = "app/dispatcher.php"
 ```
 
-Para seleccionar otro modo, define `mode = "worker"` o `mode = "classic"` en `[http.pool]`. Consulta [Modos de ejecución](/es/docs/execution-modes).
+Define `mode = "worker"` o `mode = "classic"` en `[http.pool]` para elegir otro modo. Consulta [Modos de ejecución](/es/docs/execution-modes).
 
-Inicia el servidor con la ruta del archivo:
+Inicia el servidor:
 
-```bash
+```sh
 rapira serve rapira.toml
-rapira serve /etc/rapira/rapira.toml
 ```
 
-El servidor escucha en `127.0.0.1:8000`. Envía una petición con este comando:
+Envía una petición:
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
 curl http://127.0.0.1:8000/
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe http://127.0.0.1:8000/
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-[Inicio rápido](/es/docs/intro/quickstart) contiene los scripts de entrada para los modos Classic y Worker. Para un script de entrada Dispatcher, usa `dispatcher-sync.php` del directorio [`examples/`](https://github.com/rapira-rs/rapira/tree/main/examples) del repositorio. Consulta [Modo Dispatcher](/es/docs/dispatcher) para ver la guía de programación.
+Consulta [Inicio rápido](/es/docs/intro/quickstart) para los scripts de entrada Classic y Worker, y [Modo Dispatcher](/es/docs/dispatcher) (o `dispatcher-sync.php` en [`examples/`](https://github.com/rapira-rs/rapira/tree/main/examples)) para scripts Dispatcher.
 
 ## Parar el servidor
 
-El primer `SIGTERM`, `SIGINT` o `SIGQUIT` inicia una parada ordenada. Rapira cierra las escuchas, drena las conexiones abiertas dentro de `[server].stop_timeout_secs`, apaga PHP y sale. Pulsar `Ctrl-C` en un terminal envía `SIGINT` y realiza la misma parada ordenada.
+En Linux y macOS, la primera señal `SIGTERM`, `SIGINT` o `SIGQUIT` inicia una parada controlada. En Windows, `Ctrl-C` y `Ctrl-Break` inician la misma parada. Rapira cierra las escuchas, drena las conexiones abiertas y apaga PHP dentro de `[server].stop_timeout_secs`.
 
-Un segundo `SIGTERM` o `SIGINT` durante el drenaje fuerza una salida inmediata con el código `130`. Consulta [Modelo de procesos](/es/docs/process-model) para ver la tabla completa de señales.
+Una segunda señal `SIGTERM` o `SIGINT` (o una segunda pulsación de `Ctrl-C` / `Ctrl-Break` en Windows) durante el drenaje fuerza una salida inmediata con código `130`. Consulta [Señales](/es/docs/process-model#signals).
 
 ## Códigos de salida {#exit-codes}
 
 | Código | Significado |
 | --- | --- |
-| `0` | El servidor se detuvo de forma ordenada. `--help`, `--version` y un `rapira` sin empaquetar sin argumentos también salen con `0`. |
-| `1` | Fallo de arranque o de ejecución, como una configuración no válida, un archivo ilegible, un error de enlace, un error de configuración de PHP o `SIGRTMAX`, un fallo de escucha, un uso no válido de `--extract-dir` o ejecutar un paquete de VFS en memoria en PHP 8.4 sin `--extract-dir`. El error está en stderr. |
-| `2` | La línea de comandos no es válida, por ejemplo una opción desconocida o la falta de `CONFIG`. |
-| `70` | Un worker residente alcanzó `max_boot_failures` antes de que su pool atendiera una unidad. |
+| `0` | Parada limpia. `--help`, `--version` y un `rapira` sin empaquetar sin argumentos también salen con `0`. |
+| `1` | Fallo de arranque o de ejecución, escrito en stderr. Ejemplos: configuración no válida, archivo ilegible, error de bind, error de configuración de PHP o `SIGRTMAX`, fallo de escucha, `--extract-dir` no válido o VFS en PHP 8.4 sin `--extract-dir`. |
+| `2` | Argumentos de línea de comandos no válidos, como una opción desconocida o `CONFIG` ausente. |
+| `70` | Un worker residente alcanzó `max_boot_failures` antes de que su pool atendiera ninguna unidad. |
 | `101` | Un hilo worker de PHP entró en pánico. |
-| `124` | Todos los workers de un pool permanecieron bloqueados después del plazo de gracia de 5 segundos tras `request_terminate_timeout_secs`. |
-| `130` | Un segundo `SIGTERM` o `SIGINT` llegó durante una parada y forzó la salida. |
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>¿Puedo definir el modo o la dirección de escucha en la línea de comandos?</summary>
-<div class="faq-answer">
-
-No. `rapira serve` solo acepta el archivo de configuración. Define `workers`, `mode` y `entrypoint` en `[http.pool]`. Define `listen` en `[http]`.
-
-</div>
-</details>
-</section>
+| `124` | Todos los workers de un pool permanecieron bloqueados superando el período de gracia de 5 segundos del watchdog tras `request_terminate_timeout_secs`. |
+| `130` | Una segunda señal `SIGTERM` o `SIGINT` (o `Ctrl-C` / `Ctrl-Break` en Windows) llegó durante el apagado y forzó la salida. |

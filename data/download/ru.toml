@@ -1,11 +1,10 @@
 binaries_heading = "Бинарники"
-binaries_intro = "Каждая сборка содержит бинарник `rapira` и `libphp` выбранной версии PHP. Отдельно устанавливать PHP не нужно."
-windows_note = "Используйте эту сборку только для локальной разработки. Сборки для Windows выходят из отдельного репозитория и могут отставать от релизов для Linux и macOS."
+binaries_intro = "Каждая сборка содержит Rapira и встроенную среду выполнения PHP выбранной версии. Устанавливать PHP отдельно не нужно."
 dev_note = "Используйте эту сборку только для локальной разработки. Для продакшена используйте Linux."
 docker_heading = "Docker"
-docker_intro = "Образ `ghcr.io/rapira-rs/rapira` содержит Rapira, PHP и распространённые расширения PHP. Добавьте в образ своё приложение:"
-docker_tags = "Каждый тег называет версию PHP, например `php8.4`, `php8.5`, `php8.6` или `nightly-php8.5`. Меньшие по размеру образы Distroless без прав root доступны под тегами `php8.4-distroless`, `php8.5-distroless` и `php8.6-distroless`. Все теги и расширения в составе образа - в разделе [Docker](/ru/docs/intro/installation/#docker)."
-footer = "Rapira также можно [собрать из исходников](/ru/docs/intro/build-from-source/)."
+docker_intro = "Образ `ghcr.io/rapira-rs/rapira` строится на основе [официальных образов PHP](https://hub.docker.com/_/php) (`php:8.4-zts-trixie`, `php:8.5-zts-trixie` и `php:8.6-cli-trixie`). Добавьте в образ своё приложение:"
+docker_tags = "Каждый тег указывает версию PHP: `php8.4`, `php8.5`, `php8.6` или `nightly-php8.6`. Образы Distroless без прав root используют теги `php8.4-distroless`, `php8.5-distroless` и `php8.6-distroless`. Все теги и встроенные расширения описаны в разделе [Docker](/ru/docs/intro/installation/#docker)."
+footer = "Вы также можете [собрать Rapira из исходников](/ru/docs/intro/build-from-source/)."
 
 [labels]
 os = "Операционная система"

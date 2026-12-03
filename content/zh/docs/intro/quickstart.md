@@ -3,11 +3,11 @@ title: 快速开始
 description: "以 Classic 和 Worker 模式运行 PHP 应用。将设置存入 rapira.toml。"
 ---
 
-以 Classic 模式启动应用。然后将应用转换为 Worker 模式。将设置存入配置文件。这些步骤需要 `rapira` 二进制文件及其附带的 PHP。更多信息请参阅[安装](/zh/docs/intro/installation)。
+本指南先以 Classic 模式运行 PHP 脚本，再将其转换为 Worker 模式。开始前请先安装 [Rapira](/zh/docs/intro/installation)。
 
 ## Classic 模式
 
-任何应用都可以使用 Classic 模式。Rapira 与 php-fpm 一样，为每个请求再次加载入口脚本。代码不需要更改。
+Classic 模式无需修改代码即可运行任何现有 PHP 应用。Rapira 与 php-fpm 一样，为每个请求重新运行入口脚本。
 
 新建 `public/index.php`：
 
@@ -18,7 +18,7 @@ echo "Hello, " . ($_GET['name'] ?? 'anonymous') . "!\n";
 echo "Method: {$_SERVER['REQUEST_METHOD']}\n";
 ```
 
-在 `public` 目录旁创建 `rapira.toml`。`mode` 键选择 Classic 模式，`entrypoint` 指定入口脚本：
+在 `public/` 目录旁创建 `rapira.toml`。将 `mode` 设为 `"classic"`，并将 `entrypoint` 指向入口脚本：
 
 ```toml
 [http]
@@ -29,35 +29,44 @@ entrypoint = "public/index.php"
 mode = "classic"
 ```
 
-使用文件路径启动服务器：
+启动服务器：
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
 Rapira 监听 `127.0.0.1:8000`。从另一个终端发送请求：
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
-curl '127.0.0.1:8000/?name=world'
+curl 'http://127.0.0.1:8000/?name=world'
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe 'http://127.0.0.1:8000/?name=world'
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-```
+```text
 Hello, world!
 Method: GET
 ```
 
-worker 线程在请求之间保持活动。Rapira 创建一次 worker，并在每个 worker 线程中保留已初始化的 PHP 解释器。Classic 模式在每个请求后删除脚本状态。此状态包括变量、自动加载器和框架对象。
+worker 线程在请求之间保持活动，并在每个线程中保留已初始化的 PHP 解释器。Classic 模式在每次请求后清除请求状态，包括变量、自动加载器和框架对象。
 
 ## Worker 模式
 
-Worker 模式使脚本保持运行。脚本初始化一次，然后在循环中等待请求。对于每个请求，Rapira 再次填充超全局变量并调用处理函数。PHP 仍可以读取 `$_GET` 并使用 `echo` 创建响应。更多信息请参阅[执行模式](/zh/docs/execution-modes)。
+Worker 模式初始化脚本一次，并在循环中处理请求。Rapira 为每个请求重新填充超全局变量，并保持 `echo` 和 `header()` 正常工作。请参阅[执行模式](/zh/docs/execution-modes)。
 
 在项目根目录新建 `worker.php`：
 
 ```php
 <?php
 
-// This value remains available for each request in this worker.
+// 该值在当前 worker 的每次请求之间保持可用。
 $handled = 0;
 
 $handler = static function () use (&$handled): void {
@@ -72,13 +81,11 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-`\Rapira\handle_request()` 等待下一个请求。此函数调用处理函数并返回 `true`。worker 停止或重启应用时，`\Rapira\handle_request()` 返回 `false`。此值结束循环。
+`\Rapira\handle_request()` 等待请求，运行处理函数并返回 `true`。当 worker 停止或重启应用时返回 `false`，从而结束循环。只能从顶层脚本循环调用 `\Rapira\handle_request()`；在其他模式下调用会抛出 `Rapira\Exception\NotInWorkerModeError`。
 
-处理函数读取超全局变量，并使用 `echo` 和 `header()` 创建输出。只能从顶层脚本循环调用 `\Rapira\handle_request()`。此函数在其他模式下抛出 `Rapira\Exception\NotInWorkerModeError`。
+Rapira 通过内置 PHP 模块提供 `\Rapira\handle_request()`，因此该示例不需要自动加载器。使用 Composer 依赖的应用必须在循环前加载 `vendor/autoload.php`。
 
-Rapira 注册的 PHP 模块提供 `\Rapira\handle_request()`。因此，此示例不需要自动加载器。使用 Composer 依赖的应用必须在循环前加载 `vendor/autoload.php`。
-
-使用 `Ctrl-C` 停止 Classic 服务器，因为两个服务器都监听 `127.0.0.1:8000`。将 `rapira.toml` 改成 Worker 模式：
+使用 `Ctrl-C` 停止 Classic 服务器。将 `rapira.toml` 更新为 Worker 模式：
 
 ```toml
 [http]
@@ -89,40 +96,49 @@ entrypoint = "worker.php"
 mode = "worker"
 ```
 
-```bash
+重新启动 Rapira：
+
+```sh
 rapira serve rapira.toml
 ```
 
+多次发送请求：
+
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
-curl '127.0.0.1:8000/?name=world'
+curl 'http://127.0.0.1:8000/?name=world'
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe 'http://127.0.0.1:8000/?name=world'
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-多次运行 `curl` 命令。同一个 worker 处理另一个请求时，该 worker 的计数器会增加。Rapira 默认根据可用 CPU 设置 worker 数量。每个 worker 线程从线程池队列拉取等待的请求，并保留自己的计数器。
+每个 worker 线程从线程池队列拉取请求并维护自己的计数器。默认情况下，Rapira 将 worker 数量与可用 CPU 匹配。在 `[http.pool]` 中设置 `workers = 1` 以运行单个 worker。请参阅[进程模型](/zh/docs/process-model)。
 
-在 `[http.pool]` 中设置 `workers = 1` 以创建一个 worker。线程池管理请参阅[进程模型](/zh/docs/process-model)。
-
-在 `while` 循环前创建的对象会在内存中保留到 worker 脚本重新启动。这些对象包括 Composer 自动加载器、容器、连接、路由和模板。Rapira 只初始化一次此状态，而不是为每个请求初始化。每次迭代中只有请求状态是新的。
+在 `while` 循环之前创建的对象会一直保留在内存中直到应用重启，包括 Composer 自动加载器、容器、连接、路由和模板。每次迭代仅重置请求状态。
 
 > [!WARNING]
-> worker 脚本必须重置保留在内存中的请求状态。此状态包括静态属性、全局值和未结束的事务。更多信息请参阅 [Worker 模式](/zh/docs/worker)。
+> 请重置保留在内存中的请求状态，例如静态属性、全局变量和未提交的事务。请参阅 [Worker 模式](/zh/docs/worker)。
 
-处理函数可以调用 `rapira_finish_request()`，在处理函数结束前发送响应。更多信息请参阅 [HTTP](/zh/docs/http)。
+调用 `rapira_finish_request()` 可在处理函数完成响应后处理工作前先刷新响应。请参阅[提前结束响应](/zh/docs/http#finishing-the-response-early)。
 
 ## 配置文件
 
-配置文件保存所有设置。`rapira serve` 命令只接受此文件的路径。要使用四个 worker，请在已有的 `[http.pool]` 表中添加 `workers = 4`。
+`rapira serve` 仅接受配置文件路径。Rapira 在启动时会拒绝未知的键。请参阅[配置](/zh/docs/configuration)和[命令行](/zh/docs/cli)。
 
 > [!NOTE]
-> 相对 `http.pool.entrypoint` 以配置文件目录为基准。当前目录不会影响此路径。
-
-此文件还控制应用回收、请求超时、日志和服务器 pidfile。如果文件包含未知键，服务器不会启动。所有配置文件设置请参阅[配置](/zh/docs/configuration)，命令请参阅[命令行](/zh/docs/cli)。
+> 相对 `http.pool.entrypoint` 路径以 `rapira.toml` 所在目录为基准解析，而非当前工作目录。
 
 ## 停止服务器
 
-按 `Ctrl-C` 停止服务器。第一个 `SIGINT` 或 `SIGTERM` 关闭监听器、排空打开的连接并平稳停止服务器。第二次按 `Ctrl-C` 会强制以退出码 `130` 立即退出。完整的信号表请参阅[进程模型](/zh/docs/process-model)。
+按 `Ctrl-C` 平稳停止服务器。在 Linux 和 macOS 上，第一个 `SIGINT` 或 `SIGTERM`（在 Windows 上为 `Ctrl-C` 或 `Ctrl-Break`）会关闭监听器、排空打开的连接并停止 PHP。再次按 `Ctrl-C` 会强制以退出码 `130` 立即退出。请参阅[信号](/zh/docs/process-model#signals)。
 
 ## 下一步
 
-- [Worker 模式](/zh/docs/worker)介绍常驻循环、状态、内存泄漏、应用回收和应用初始化。
-- [配置](/zh/docs/configuration)列出 `rapira.toml` 的每个键及其默认值。
-- [框架集成](/zh/docs/frameworks/)提供 Symfony、Laravel 和 Yii3 的集成指南。
+- [Worker 模式](/zh/docs/worker)：常驻循环契约、状态清理与应用回收。
+- [Dispatcher 模式](/zh/docs/dispatcher)：流式响应、文件上传与 `sendFile()`。
+- [框架集成](/zh/docs/frameworks/)：Symfony、Laravel 和 Yii3 的集成指南。

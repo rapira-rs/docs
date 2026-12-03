@@ -1,30 +1,30 @@
 ---
 title: Wiersz poleceń
-description: "Polecenia rapira serve i rapira pack, opcja --extract-dir, ścieżki względne, sygnały zatrzymania i kody wyjścia."
+description: Polecenia rapira serve i rapira pack, --extract-dir, ścieżki względne, sygnały zatrzymania i kody wyjścia.
 ---
 
-Rapira to jeden plik binarny z dwoma podpoleceniami:
+Plik wykonywalny `rapira` udostępnia dwa podpolecenia:
 
-```bash
+```sh
 rapira serve <CONFIG>
 rapira pack <APP_DIR> -o <PATH>
 ```
 
-Polecenie `serve` uruchamia PHP, przygotowuje wtyczki i obsługuje żądania na pierwszym planie. `CONFIG` to ścieżka do pliku konfiguracyjnego i jest wymagana. Dowolna nazwa pliku działa, a ta dokumentacja używa `rapira.toml`.
+`rapira serve` wczytuje `CONFIG`, przygotowuje wtyczki, uruchamia PHP i obsługuje żądania na pierwszym planie. `CONFIG` to wymagana ścieżka do pliku konfiguracyjnego (działa dowolna nazwa pliku; ta dokumentacja używa `rapira.toml`).
 
-Polecenie `pack` osadza katalog aplikacji PHP wraz z jego plikiem `rapira.toml` w samodzielnym pliku wykonywalnym. Uruchomienie spakowanego pliku wykonywalnego bez argumentów serwuje osadzoną paczkę z VFS `/app` w pamięci albo z dysku, gdy przekażesz `--extract-dir <DIR>` lub ustawisz `RAPIRA_EXTRACT_DIR`. Wszystkie opcje `pack` i reguły VFS opisuje strona [Pakowanie aplikacji](/pl/docs/packing).
+`rapira pack` osadza katalog aplikacji PHP wraz z jego plikiem `rapira.toml` w samodzielnym pliku wykonywalnym. Uruchomienie spakowanego pliku wykonywalnego bez argumentów serwuje jego paczkę z VFS `/app` w pamięci. Przekaż `--extract-dir <DIR>` lub ustaw `RAPIRA_EXTRACT_DIR`, aby rozpakować i serwować paczkę z dysku. Zobacz [Pakowanie aplikacji](/pl/docs/packing).
 
-Uruchom niespakowany plik binarny `rapira` bez argumentów, aby wyświetlić pomoc. Uruchom `rapira serve --help` lub `rapira pack --help`, aby wyświetlić pomoc polecenia. Uruchom `rapira --version`, aby wyświetlić zainstalowaną wersję.
+Uruchom niespakowany plik binarny `rapira` bez argumentów, aby wypisać pomoc użycia. Uruchom `rapira serve --help` lub `rapira pack --help`, aby uzyskać pomoc podpolecenia, oraz `rapira --version`, aby wyświetlić zainstalowaną wersję.
 
-Plik konfiguracyjny zawiera wszystkie ustawienia serwera. Wartość w pliku zastępuje wbudowaną wartość domyślną. `RUST_LOG` i `NO_COLOR` zmieniają tylko wyjście stderr. Wszystkie klucze i formaty adresu `listen` opisuje [Konfiguracja](/pl/docs/configuration).
+`rapira serve` nie przyjmuje flag konfiguracyjnych; ustawiaj tryby, liczbę workerów i adresy nasłuchu w `rapira.toml`. Tylko `RUST_LOG` i `NO_COLOR` nadpisują logowanie na stderr, a `PHPRC` nadpisuje wyszukiwanie `php.ini`. Zobacz [Konfiguracja](/pl/docs/configuration).
 
 ## Ścieżki względne
 
-Ścieżka względna w pliku konfiguracyjnym używa katalogu pliku konfiguracyjnego jako podstawy. Dotyczy to `http.pool.entrypoint`, `grpc.pool.entrypoint`, względnych ścieżek nasłuchu `unix:` i wszystkich pozostałych kluczy ze ścieżkami. Na przykład `entrypoint = "public/index.php"` w `/etc/rapira/rapira.toml` wskazuje `/etc/rapira/public/index.php`. Bieżący katalog nie wpływa na te ścieżki. Listę kluczy ze ścieżkami zawiera sekcja [Ścieżki względne](/pl/docs/configuration#relative-paths).
+Ścieżki względne w `rapira.toml` używają katalogu pliku konfiguracyjnego jako podstawy, a nie bieżącego katalogu roboczego. Pełną listę kluczy zawiera sekcja [Ścieżki względne](/pl/docs/configuration#relative-paths).
 
 ## Przykład
 
-Ten plik `rapira.toml` obsługuje HTTP w trybie Dispatcher, który jest trybem domyślnym:
+Ten plik `rapira.toml` obsługuje HTTP w trybie Dispatcher (domyślnym):
 
 ```toml
 [http]
@@ -34,48 +34,45 @@ listen = "127.0.0.1:8000"
 entrypoint = "app/dispatcher.php"
 ```
 
-Aby wybrać inny tryb, ustaw `mode = "worker"` albo `mode = "classic"` w `[http.pool]`. Tryby opisuje strona [Tryby wykonania](/pl/docs/execution-modes).
+Ustaw `mode = "worker"` lub `mode = "classic"` w `[http.pool]`, aby wybrać inny tryb. Zobacz [Tryby wykonania](/pl/docs/execution-modes).
 
-Uruchom serwer, podając ścieżkę do pliku:
+Uruchom serwer:
 
-```bash
+```sh
 rapira serve rapira.toml
-rapira serve /etc/rapira/rapira.toml
 ```
 
-Serwer nasłuchuje na `127.0.0.1:8000`. Wyślij żądanie tym poleceniem:
+Wyślij żądanie:
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
 curl http://127.0.0.1:8000/
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe http://127.0.0.1:8000/
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-Skrypty wejściowe dla trybów Classic i Worker znajdziesz w [Szybkim starcie](/pl/docs/intro/quickstart). Skrypt wejściowy dla trybu Dispatcher weź z pliku `dispatcher-sync.php` w katalogu [`examples/`](https://github.com/rapira-rs/rapira/tree/main/examples) w repozytorium. Przewodnik programowania opisuje strona [Tryb Dispatcher](/pl/docs/dispatcher).
+Skrypty wejściowe dla trybów Classic i Worker znajdziesz w [Szybkim starcie](/pl/docs/intro/quickstart), a skrypty Dispatcher na stronie [Tryb Dispatcher](/pl/docs/dispatcher) (lub w pliku `dispatcher-sync.php` w [`examples/`](https://github.com/rapira-rs/rapira/tree/main/examples)).
 
 ## Zatrzymywanie serwera
 
-Pierwszy sygnał `SIGTERM`, `SIGINT` lub `SIGQUIT` rozpoczyna kontrolowane zatrzymanie. Rapira zamyka nasłuchy, obsługuje otwarte połączenia do końca w ramach `[server].stop_timeout_secs`, zamyka PHP i kończy działanie. Naciśnięcie `Ctrl-C` w terminalu wysyła `SIGINT` i wykonuje to samo kontrolowane zatrzymanie.
+Na Linuksie i macOS pierwszy sygnał `SIGTERM`, `SIGINT` lub `SIGQUIT` rozpoczyna kontrolowane zatrzymanie. Na Windowsie to samo zatrzymanie uruchamiają `Ctrl-C` i `Ctrl-Break`. Rapira zamyka nasłuchy, wygasza otwarte połączenia i zamyka PHP w czasie `[server].stop_timeout_secs`.
 
-Drugi sygnał `SIGTERM` lub `SIGINT` podczas zamykania połączeń wymusza natychmiastowe wyjście z kodem `130`. Pełną tabelę sygnałów zawiera [Model procesów](/pl/docs/process-model).
+Drugi sygnał `SIGTERM` lub `SIGINT` (albo drugie `Ctrl-C` / `Ctrl-Break` na Windowsie) podczas wygaszania wymusza natychmiastowe wyjście z kodem `130`. Zobacz [Sygnały](/pl/docs/process-model#signals).
 
 ## Kody wyjścia {#exit-codes}
 
 | Kod | Znaczenie |
 | --- | --- |
-| `0` | Serwer zatrzymał się czysto. `--help`, `--version` i niespakowany plik binarny `rapira` bez argumentów także kończą się kodem `0`. |
-| `1` | Błąd uruchomienia lub działania, na przykład nieprawidłowa konfiguracja, nieczytelny plik, błąd powiązania adresu, błąd konfiguracji PHP lub `SIGRTMAX`, awaria nasłuchu, nieprawidłowe użycie `--extract-dir` albo uruchomienie paczki VFS w pamięci na PHP 8.4 bez `--extract-dir`. Błąd jest na stderr. |
-| `2` | Wiersz poleceń jest nieprawidłowy, na przykład zawiera nieznaną opcję albo brakuje `CONFIG`. |
-| `70` | Rezydentny worker osiągnął `max_boot_failures`, zanim jego pula obsłużyła jednostkę. |
+| `0` | Czyste zatrzymanie. `--help`, `--version` oraz niespakowany `rapira` bez argumentów również kończą się kodem `0`. |
+| `1` | Błąd uruchomienia lub działania wypisany na stderr. Przykłady: nieprawidłowa konfiguracja, nieczytelny plik, błąd bindowania, błąd konfiguracji PHP lub `SIGRTMAX`, awaria nasłuchu, nieprawidłowy `--extract-dir` albo VFS w PHP 8.4 bez `--extract-dir`. |
+| `2` | Nieprawidłowe argumenty wiersza poleceń, na przykład nieznana opcja lub brakujący `CONFIG`. |
+| `70` | Rezydentny worker osiągnął `max_boot_failures`, zanim jego pula obsłużyła jednostkę pracy. |
 | `101` | Wątek workera PHP wywołał panikę. |
-| `124` | Wszystkie workery w jednej puli pozostały zablokowane po 5-sekundowym okresie dodatkowym watchdog po przekroczeniu `request_terminate_timeout_secs`. |
-| `130` | Drugi sygnał `SIGTERM` lub `SIGINT` dotarł podczas zatrzymywania i wymusił wyjście. |
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>Czy mogę ustawić tryb albo adres nasłuchu w wierszu poleceń?</summary>
-<div class="faq-answer">
-
-Nie. `rapira serve` przyjmuje tylko plik konfiguracyjny. Ustaw `workers`, `mode` i `entrypoint` w `[http.pool]`. Ustaw `listen` w `[http]`.
-
-</div>
-</details>
-</section>
+| `124` | Każdy worker w jednej puli pozostał zablokowany po 5-sekundowym okresie dodatkowym watchdoga po upływie `request_terminate_timeout_secs`. |
+| `130` | Drugi sygnał `SIGTERM` lub `SIGINT` (albo `Ctrl-C` / `Ctrl-Break` na Windowsie) nadszedł podczas zatrzymywania i wymusił wyjście. |

@@ -3,37 +3,28 @@ title: Framework integration
 description: "Framework worker loops, request state, persistent state, error handling, static files, and OPcache."
 ---
 
-A framework application runs without changes in Classic mode. Configure Rapira to use the existing entry script. In Worker mode, the PHP worker stays active between requests. The framework design determines which application state can stay in memory. This page describes the rules for all frameworks. The framework guides describe only framework-specific behavior.
-
-> [!NOTE]
-> **Verified with**
->
-> - **PHP 8.5.8**, NTS, embed SAPI
-> - **Rapira 0.8.0**
-> - **Symfony 7.4.15** and **8.1.2**, **Yii3** app template 1.4 (yii-runner-http 3.2.1)
->
-> Tests ran these applications on Linux with one worker process. Framework statements on this page come from those tests. The examples on this page use the v0.10 configuration format. See [configuration](/docs/configuration) for the Rapira settings.
+A framework application runs unchanged in Classic mode with its existing entry script. In Worker mode, the worker keeps application state in memory between requests. These rules apply to all frameworks.
 
 ## Classic and Worker modes
 
-**Classic mode uses the existing entry script.** It starts a new PHP request for each HTTP request. A framework that runs under php-fpm can also run in this mode. See [Classic mode](/docs/classic) for more information. Only the static files, TLS, and OPcache sections below apply to Classic mode.
+**Classic mode** runs your existing `public/index.php` in a fresh PHP request for each HTTP request. See [Classic mode](/docs/classic). Only the static files, TLS, and OPcache sections below apply to Classic mode.
 
-**Worker mode keeps the worker active.** The script initializes the application and requests work in a loop. The application state stays between requests. See [execution modes](/docs/execution-modes) and [Worker mode](/docs/worker) for more information.
+**Worker mode** initializes the application once and calls `\Rapira\handle_request()` in a loop, keeping application state between requests. See [Execution modes](/docs/execution-modes) and [Worker mode](/docs/worker).
 
-One codebase can use both modes. Keep `public/index.php`. Add `worker.php` to the project root. `http.pool.mode` selects the execution mode, and `http.pool.entrypoint` selects the script. Classic mode remains available if a Worker mode migration fails.
+One codebase can keep both `public/index.php` and `worker.php` in the project root and switch via `http.pool.mode` and `http.pool.entrypoint`.
 
-Each worker starts in the resolved entry script directory. Thus, relative file paths in `worker.php` resolve against the project root. Relative file paths in `public/index.php` resolve against `public/`. In Worker and Dispatcher modes, a `chdir()` call stays in effect for later requests of the same app instance. In Classic mode, each request starts in the entry script directory and restores the saved directory before shutdown callbacks.
+Each worker starts in the resolved entry script directory. Relative paths in `worker.php` resolve against the project root, and relative paths in `public/index.php` resolve against `public/`. In Worker and Dispatcher modes, `chdir()` persists for later requests of that app instance. In Classic mode, each request restores the saved startup directory before running shutdown callbacks.
 
 ## Worker loop
 
-Each framework uses the same basic worker script:
+All frameworks follow the same worker loop:
 
 ```php
 <?php
 // worker.php
 require __DIR__ . '/vendor/autoload.php';
 
-$app = new App(); // The worker creates this object once and reuses it.
+$app = new App(); // Created once per app instance and reused.
 
 $handler = static function () use ($app): void {
     header('Content-Type: text/plain');
@@ -46,73 +37,58 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-The script contains these operations:
+How the script works:
 
-- **`require .../vendor/autoload.php`** registers the autoloader. The autoloader and the loaded classes stay available until the worker script restarts.
-- **`$app = new App();`** initializes the application before the loop. Symfony keeps a persistent kernel here. Yii3 can keep a persistent runner or create a runner inside the handler. Each guide shows the initialization and the request cleanup.
-- **`$handler = static function () use ($app): void`** defines a handler without arguments. The handler reads request data from the superglobals. It gets other dependencies through `use`.
-- **`header()`, `http_response_code()`, and `echo`** create the response as in a classic script. See [HTTP](/docs/http) for response transmission.
-- **`while (\Rapira\handle_request($handler))`** waits for a request. `handle_request()` fills the superglobals, runs the handler, and completes the request. It returns `true` after a request and `false` when the worker stops or restarts the app. Call it only from the top-level script loop. Outside Worker mode, it throws `Rapira\Exception\NotInWorkerModeError`.
-- **`gc_collect_cycles();`** collects reference cycles between requests. It does not correct memory leaks. See [Memory and recycling](#memory-and-recycling).
+- **`require .../vendor/autoload.php`** loads the autoloader once until the worker restarts.
+- **`$app = new App()`** boots the application or framework kernel before the loop.
+- **`$handler = static function () use ($app): void`** defines a zero-argument handler reading superglobals and writing responses via `header()`, `http_response_code()`, and `echo`. See [HTTP](/docs/http).
+- **`while (\Rapira\handle_request($handler))`** waits for each request, refills superglobals, runs `$handler`, and returns `true` (or `false` on stop/restart). Call it only from the top-level script loop; outside Worker mode it throws `Rapira\Exception\NotInWorkerModeError`.
+- **`gc_collect_cycles()`** collects reference cycles between requests (does not fix leaks; see [Memory and recycling](#memory-and-recycling)).
 
-Inside the handler, Rapira sets `SCRIPT_NAME` to `/worker.php` because `worker.php` is the entry script. `DOCUMENT_ROOT` contains the script directory. `REQUEST_URI` contains the client path. Symfony and Yii3 routed requests and generated URLs correctly with these values. The generated URLs did not contain `worker.php`. Before you integrate another framework, check whether it builds URLs from `SCRIPT_NAME` instead of `REQUEST_URI`.
+Inside the handler, `SCRIPT_NAME` is `/worker.php`, `DOCUMENT_ROOT` is the script directory, and `REQUEST_URI` is the client path. Frameworks that route on `REQUEST_URI` generate URLs without `/worker.php`; check whether your framework reads `SCRIPT_NAME` before integrating it.
 
-Before the first request, `$_SERVER` contains the startup and pool environment. At that time, `SCRIPT_NAME` contains the absolute script path, and `DOCUMENT_ROOT` is empty. The `$_SERVER` of a request includes [`[http.pool.env]`](/docs/configuration#http-pool-env) entries (overridden by same-named request variables) and excludes the OS process environment. Read process environment variables before the loop, or use `getenv()` in the handler. Do not calculate a URL prefix from `$_SERVER` before the loop. See [`$_SERVER` before the first request](/docs/execution-modes#server-before-the-first-request).
+Before the first request, `$_SERVER` holds the startup and pool environment, `SCRIPT_NAME` holds the absolute script path, and `DOCUMENT_ROOT` is empty. During a request, `$_SERVER` holds [`[http.pool.env]`](/docs/configuration#http-pool-env) entries and request variables without the OS process environment (request variables override same-named pool entries). Read process environment variables before the loop or call `getenv()` in the handler, and do not compute a URL prefix from `$_SERVER` before the loop. See [`$_SERVER` before the first request](/docs/execution-modes#server-before-the-first-request).
 
 ## Per-request and resident state
 
-Rapira rebuilds everything in the left column for every request. Ordinary PHP code can continue to read these values. Everything in the right column remains between requests. The worker script must manage this state.
+Rapira rebuilds the left column for every request; the right column stays in memory between requests:
 
 | New for every request | Remains between requests |
-| ----------------------- | ---------------------- |
-| `$_GET`, `$_POST`, `$_SERVER`, `$_COOKIE`: Rapira refills them with request data. From the process environment, `$_SERVER` contains only the variables from [`[http.pool.env]`](/docs/configuration#http-pool-env) | The Composer autoloader and each class that it loaded |
-| `php://input`: the raw request body, `CONTENT_TYPE`, and `CONTENT_LENGTH` | `static` properties and variables, which keep values across requests |
-| `$_FILES` and the uploaded temporary files | Objects created before the loop, such as the container, kernel, and application |
-| Session data: `session_start()`, the request cookie, and the response `Set-Cookie` field | Open resources: database handles, cache clients, streams |
-| Response state: status code, headers, `setcookie()`, and output buffers | The worker thread: one resident ZTS PHP interpreter for each worker |
+| --- | --- |
+| `$_GET`, `$_POST`, `$_SERVER`, `$_COOKIE`: refilled with request data and [`[http.pool.env]`](/docs/configuration#http-pool-env) entries | Composer autoloader and loaded classes |
+| `php://input`, `CONTENT_TYPE`, and `CONTENT_LENGTH` | `static` properties and variables |
+| `$_FILES` and uploaded temporary files | Objects created before the loop (container, kernel, application) |
+| Session data (`session_start()`, cookies) | Open resources (database connections, cache clients, streams) |
+| Status code, headers, `setcookie()`, and output buffers | Resident ZTS PHP worker thread |
 | Shutdown functions registered **inside** the handler | `$_ENV` values loaded before the loop |
-| The `max_execution_time` clock, re-armed for each request | |
+| `max_execution_time` timer, re-armed per request | |
 
-Rapira starts a new `max_execution_time` timer for each request and pauses it while waiting for work or response stream space. By default, [`http.pool.execution_clock`](/docs/configuration#http-pool) is `"wall"` (elapsed time). On Linux with per-thread timers, set `http.pool.execution_clock = "cpu"` to count only worker thread CPU time. With multiple workers and no per-thread timers, Rapira sets `max_execution_time=0` and `max_input_time=-1`, while `request_terminate_timeout_secs` still applies.
-
-The following three behaviors apply to a persistent worker.
+Rapira starts a fresh `max_execution_time` timer for each request and pauses it while waiting for work or response stream space. `http.pool.execution_clock` defaults to `"wall"`; set `"cpu"` on Linux for worker thread CPU time. When per-thread timers are unavailable in multi-worker pools, Rapira sets `max_execution_time=0` and `max_input_time=-1` while `request_terminate_timeout_secs` still applies.
 
 > [!WARNING]
-> **A resident object keeps its state between requests**
+> **Resident objects do not run destructors after each request**
 >
-> PHP does not call the destructor of a persistent object at the end of a request. It calls the destructor once when the worker cycle ends, or when code removes the last reference.
->
-> Do not use a destructor for per-request cleanup. Reset per-request state inside the handler.
+> PHP calls `__destruct()` only when no references remain or when the worker cycle ends. Reset per-request state inside the handler, not in destructors.
 
 > [!WARNING]
-> **An initialization shutdown function runs once at the end of the worker cycle**
+> **Register request shutdown functions inside the handler**
 >
-> PHP runs each shutdown function that code registers outside the handler once at the end of the worker cycle. PHP runs each function that the handler registers at the end of that request.
->
-> Register request shutdown functions inside the handler. Examples include metric output, fatal error processing, and request resource cleanup.
+> PHP runs shutdown functions registered outside the handler once when the worker cycle ends. PHP runs shutdown functions registered inside the handler at the end of that request.
 
 > [!WARNING]
-> **`$_ENV` remains between requests**
+> **`$_ENV` persists between requests**
 >
-> Rapira does not rebuild `$_ENV` for each request. Values that code writes to `$_ENV` before the loop stay until the worker script restarts. Load environment configuration before the loop. Do not store request data in `$_ENV`.
->
-> A change to `$_ENV` does not change `getenv()` or the process environment. Under ZTS, `putenv()` updates a thread-local layer read by `getenv()` without changing the OS process environment. Child processes inherit the OS startup environment unless you pass `getenv()` to `proc_open()`. In production, set environment variables in [`[http.pool.env]`](/docs/configuration#http-pool-env), the service unit, container, or orchestrator.
+> Rapira does not rebuild `$_ENV` per request. Load environment config before the loop and never store request data in `$_ENV`. `putenv()` updates a thread-local layer for `getenv()` without modifying the OS process environment; pass `getenv()` to `proc_open()` when children need those values. In production, set variables in [`[http.pool.env]`](/docs/configuration#http-pool-env), systemd, or your container runtime.
 
 ## Error handling
 
-Tests confirmed three failure types with one worker:
+- **`exit` or `die` inside the handler** sends the current status and output, increments `handled`, and keeps the worker running.
+- **An uncaught exception or `Error`** invokes `set_exception_handler()` if registered. Otherwise it returns `500` before output starts (empty body with `display_errors = 0`), or cuts the response after output starts. It increments `errors` and keeps the worker running.
+- **A PHP fatal error** ends the persistent script, restarts the app on the same thread, and increments `recycles`. See [Process model](/docs/process-model).
 
-- **`exit` or `die` inside the handler** sends the current status and output. The process does not stop, and the worker continues to accept requests. For example, a framework can use `exit` for a maintenance response.
-- **An uncaught exception** returns `500` if PHP sent no output before the exception. After output, the status that PHP sent stays. A framework exception handler can return its own error page. Without such a handler and with `display_errors` off, the body is empty. The worker continues to accept requests.
-- **An uncaught `Error`** has the same result. For both types, PHP writes an `Uncaught` log record.
+## Static files {#static-files}
 
-The worker `errors` counter increases when no exception handler catches the exception or `Error`. An `exit` request increases only `handled`. In all three cases, `recycles` stays zero.
-
-A bailout-class fatal error ends the persistent script. The worker then starts the script again and initializes the application. This restart increases `recycles`. The [process model](/docs/process-model) status output shows these counters.
-
-## Static files
-
-Rapira serves static assets with the [static file middleware](/docs/static-files). Set `[http.static].root` to the framework `public/` directory. Add the middleware to `[http]`:
+Serve framework assets from `public/` with the [static file middleware](/docs/static-files), a reverse proxy, or a CDN:
 
 ```toml
 [http]
@@ -122,49 +98,37 @@ middleware = ["static"]
 root = "public"
 ```
 
-The middleware returns a response only when a path matches a file under the root. Its default `forbid` list blocks `.php` files, so it does not serve the entry script as a file. Other URLs run the entry script. Directory URLs also run the entry script, because the middleware does not serve index files. `$_SERVER['REQUEST_URI']` contains the client path.
-
-A CDN or reverse proxy can serve the assets instead. See [Running in production](/docs/deployment) for reverse proxy configuration.
+The default `forbid` list blocks `.php` files, and directory URLs always fall through to your entry script. See [Running in production](/docs/deployment).
 
 ## TLS and proxies
 
-Rapira accepts only plain HTTP and has no TLS settings. Terminate TLS at a proxy. Connect the proxy through loopback or a Unix socket. `$_SERVER['HTTPS']` is always empty, and `$_SERVER['REQUEST_SCHEME']` is always `http`. Configure the trusted proxies of the framework so that it reads `X-Forwarded-Proto`. Without this configuration, the framework generates `http://` URLs.
+Rapira accepts plain HTTP only, so `$_SERVER['HTTPS']` is always empty and `$_SERVER['REQUEST_SCHEME']` is always `http`. Terminate TLS at a proxy over loopback or a Unix socket, forward hyphenated headers (`X-Forwarded-Proto`, `X-Forwarded-For`), and configure framework trusted proxies. See [HTTP](/docs/http) and [Running in production](/docs/deployment).
 
-Use hyphens, not underscores, in forwarded field names, because both characters can map to the same `$_SERVER` key. See [HTTP](/docs/http) and [Running in production](/docs/deployment).
+## Memory and recycling {#memory-and-recycling}
 
-## Memory and recycling
+Creating the application inside the handler builds a fresh object graph per request. Reference cycles can delay freeing until the cycle collector runs, so peak memory can exceed single-request memory even without a leak. Calling `gc_collect_cycles()` does not reclaim graphs still referenced by later initialization.
 
-A worker can create the application inside the handler. The application then stays in memory for one request. The worker keeps less state than with a persistent Symfony kernel, but more than in Classic mode. Move the initialization out of the handler only after you identify the persistent state.
-
-In this design, each request creates an object graph. Reference cycles can keep old graphs until the cycle collector runs. Memory use then increases for several requests and decreases when PHP releases many graphs. This pattern is not necessarily a memory leak. However, peak memory can be much larger than the memory for one request.
-
-Tests found that `gc_collect_cycles()` in the loop or handler did not prevent this pattern. Later initialization can keep references to old graphs. The collector cannot release a graph while another object references it. Set `memory_limit` above the measured peak. Also set a request limit for the app:
+Set `memory_limit` above measured peak memory. Configure `http.pool.max_requests` to recycle each worker after `max_requests + 1` to `1.5 × max_requests` requests without dropping requests:
 
 ```toml
 [http.pool]
 max_requests = 100
 ```
 
-Each worker restarts its app after it serves more than `max_requests` requests. Each worker uses its own limit, from `max_requests + 1` to `max_requests` plus half of that value. Thus, the apps do not restart at the same time. The restart frees the PHP memory of the app, and no request is lost. This setting limits the memory peak of this pattern.
-
-Persistent Symfony and Yii3 applications had stable memory use during the same tests. Keep `max_requests` enabled to limit unexpected memory growth. See [configuration](/docs/configuration) and [process model](/docs/process-model) for more information.
+Even when framework memory stays stable, keep `max_requests` enabled to bound unexpected growth. See [Configuration](/docs/configuration) and [Process model](/docs/process-model).
 
 ## OPcache and changed code
 
-Rapira starts PHP once on the main thread before workers start. OPcache shares compiled bytecode across all worker threads in all modes.
+All worker threads share one OPcache memory region initialized on the main thread. On PHP 8.4, load `opcache.so` via `zend_extension` in `php.ini` (PHP 8.5 and PHP 8.6 bundle OPcache in `libphp`; see [php.ini](/docs/intro/installation#php-ini)).
 
-On PHP 8.4, OPcache is a separate `opcache.so` file that needs a `zend_extension` line in `php.ini`. PHP 8.5 and PHP 8.6 include OPcache in `libphp`. See [php.ini](/docs/intro/installation#php-ini).
+In production with `opcache.validate_timestamps = 0`, a `SIGUSR2` reload empties OPcache and loads new code unless `opcache.file_cache` or `opcache.restrict_api` is enabled. Changes to `opcache.preload` scripts require a full restart. See [Zero-downtime deploys](/docs/deployment#zero-downtime-deploys).
 
-In production, `opcache.validate_timestamps = 0` removes the file check from each request. This setting prevents automatic cache invalidation. A reload empties OPcache, so a reload after a deployment loads the new code, unless `opcache.file_cache` or `opcache.restrict_api` is set. Files that `opcache.preload` loads need a complete restart. See [running in production](/docs/deployment) for the sequence.
-
-During development, a persistent application does not read its initialization code again. This behavior does not depend on OPcache. After changes to the worker script or initialized services, press Ctrl-C. Then run `rapira serve rapira.toml` again.
+During development, restart Rapira (`Ctrl-C`, then `rapira serve rapira.toml`) to reload resident Worker code, or switch temporarily to [Classic mode](/docs/classic).
 
 ## Framework guides
 
-- **[Symfony](/docs/frameworks/symfony):** The kernel initializes once and stays in memory. `services_resetter` resets stateful services between requests. One worker file supports Symfony 7.4 and 8.1.
-- **[Laravel](/docs/frameworks/laravel):** The `rapira/laravel` bridge runs one entry script in Classic, Worker, and Dispatcher modes. The Laravel Octane worker resets the application state between requests.
-- **[Yii3](/docs/frameworks/yii3):** `StateResetter` resets a persistent container after each request. Alternatively, the worker can create a new runner for each request.
+- **[Symfony](/docs/frameworks/symfony):** Persistent kernel with `services_resetter` for Symfony 7 and 8.
+- **[Laravel](/docs/frameworks/laravel):** `rapira/laravel` bridge running Classic, Worker, and Dispatcher modes on Laravel Octane.
+- **[Yii3](/docs/frameworks/yii3):** Persistent `HttpApplicationRunner` with `StateResetter`, or per-request runner.
 
-Other frameworks can use the same basic worker script. Use Worker mode only if the application can process several requests in one worker. First, create the application inside the handler. This design does not require framework support for persistent workers.
-
-Validate the application in this design. Then keep the application in memory. Reset its request state after each request. Use [Classic mode](/docs/classic) if neither Worker design operates correctly.
+Other frameworks can follow the same loop. Start by creating the application inside the handler; once that works, move initialization outside the loop and reset request state after each request. Use [Classic mode](/docs/classic) if the application or a dependency retains unsafe global state.

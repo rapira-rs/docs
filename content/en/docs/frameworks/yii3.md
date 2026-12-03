@@ -1,42 +1,22 @@
 ---
 title: Yii3
-description: Running Yii3 in Worker mode with a resident HttpApplicationRunner, StateResetter, or a new runner for each request.
+description: Running Yii3 in Worker mode with a resident HttpApplicationRunner, StateResetter, or a per-request runner.
 ---
 
-Yii3 supports persistent workers. A worker can initialize the application once and reset request state after each response. The official [`yiisoft/yii-runner-roadrunner`](https://github.com/yiisoft/yii-runner-roadrunner) runner uses the same design. This page describes a persistent worker, a per-request alternative, and integration test results.
+Yii3 supports persistent workers using two public APIs (matching the official [`yiisoft/yii-runner-roadrunner`](https://github.com/yiisoft/yii-runner-roadrunner) design):
 
-> [!NOTE]
-> **Verified with**
->
-> - **PHP 8.5.8**: NTS, embed SAPI
-> - **Rapira 0.8.0**
-> - **yiisoft/app** template 1.4, with **yii-runner-http 3.2.1** (router-fastroute 4.x)
->
-> Tests ran both worker scripts with this software. They covered routing, URLs, request bodies, sessions, uploads, errors, and 200 sequential requests. The examples on this page use the v0.10 configuration format.
+- `ApplicationRunner::getContainer()` exposes the DI container without subclasses or private state access.
+- `Yiisoft\Di\StateResetter` runs all registered reset callbacks in one `reset()` call after each request.
 
-## Yii3 and Worker mode
-
-A resident worker uses two items of public API:
-
-- `ApplicationRunner::getContainer()` returns the application container. The worker does not need a subclass or access to private state.
-- `Yiisoft\Di\StateResetter` is a service in that container. Components register reset callbacks, and one `reset()` call runs all of them.
-
-An application service that contains request state must also register a callback. Add a `'reset' => function (): void { … }` key to its dependency injection definition. `yiisoft/session` and `yiisoft/router` use the same method. The closure can reset private state and does not create a new object. See the [frameworks overview](/docs/frameworks/) and [Worker mode](/docs/worker) for state lifetime information.
-
-The persistent design has three steps. Create the runner once. Run it for each request. Reset the container after each request.
+Services holding request state register a `'reset' => function (): void { ... }` callback in their DI definition (`yiisoft/session` and `yiisoft/router` do this automatically). See [Framework integration](/docs/frameworks/) and [Worker mode](/docs/worker).
 
 ## Prerequisites
 
-- Install Rapira. See [Installation](/docs/intro/installation).
-- Create or select a Yii3 application. You can use a new [`yiisoft/app`](https://github.com/yiisoft/app) project.
+Install [Rapira](/docs/intro/installation). These examples use the [`yiisoft/app`](https://github.com/yiisoft/app) template with `worker.php` in the project root next to `composer.json`. Composer requires a system PHP CLI because Rapira packages bundle `libphp` without a `php` command.
 
-The worker script is the only new PHP file. Put it in the project root next to `composer.json`. The runner uses the project root as its `rootPath`.
+## Resident worker
 
-Install a PHP CLI for Composer. Rapira supplies PHP as a library, not as a `php` command. Rapira does not use or change the system PHP CLI.
-
-## The resident worker
-
-This is the recommended design. Save it as `worker.php` in the project root:
+Use this design by default. Save `worker.php` in the project root:
 
 ```php
 <?php
@@ -61,8 +41,7 @@ $handler = static function () use ($runner, $container): void {
     try {
         $runner->run();
     } finally {
-        // The worker continues after an error leaves run().
-        // Reset state before the next request.
+        // Runs even if run() throws, resetting stateful services before the next request.
         $container->get(StateResetter::class)->reset();
     }
 };
@@ -72,19 +51,15 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-The script contains these operations:
+How the script works:
 
-**`src/bootstrap.php` initializes the template.** It loads the Composer autoloader, reads `.env` when present, and calls `Environment::prepare()`. The standard `public/index.php` does the same operations before it uses the runner.
+- **`src/bootstrap.php`** loads the Composer autoloader, reads `.env` when present, and calls `Environment::prepare()`.
+- **One runner per app instance** reuses the `rootPath`, `debug`, `checkEvents`, and `environment` arguments from `public/index.php` without rebuilding the container on every request.
+- **`run()` and `reset()`** handle each request and run all registered `StateResetter` callbacks afterward.
 
-**The worker creates the runner once.** It uses the `rootPath`, `debug`, `checkEvents`, and `environment` arguments from `public/index.php`. Thus, it initializes the same application.
+## Per-request runner
 
-**The handler calls `run()` and then `reset()` for each request.** `run()` handles the request as the entry script does. `reset()` runs the registered reset callbacks before the next request.
-
-**Memory use remained stable.** Tests found no significant process memory increase during 200 sequential requests.
-
-## A new runner for each request
-
-Create the runner *inside* the handler to avoid persistent container state. Application objects then belong to one request:
+If initialization order or request setup prevents a complete `StateResetter` callback, create `HttpApplicationRunner` inside the handler so container objects live for one request:
 
 ```php
 <?php
@@ -97,8 +72,6 @@ use Yiisoft\Yii\Runner\Http\HttpApplicationRunner;
 require_once __DIR__ . '/src/bootstrap.php';
 
 $handler = static function (): void {
-    // Create one runner for each request.
-    // Use the same arguments as public/index.php.
     $runner = new HttpApplicationRunner(
         rootPath: __DIR__,
         debug: Environment::appDebug(),
@@ -113,15 +86,9 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-Each request creates a new container, so the worker does not reset container state. Static properties, globals, and initialization state remain in the worker. Application code must reset this state. Tests also confirmed this design.
+Static properties, globals, and bootstrap state still persist across requests and must be reset in application code. Rebuilding containers each request adds overhead and causes cyclic memory growth until PHP collects old object graphs, so set `http.pool.max_requests` to recycle apps periodically. See [Memory and recycling](/docs/frameworks/#memory-and-recycling).
 
-The container initializes for each request. This adds initialization time and creates objects that PHP must later release. Memory can increase until PHP releases several old containers together. This cyclic pattern is not necessarily a memory leak. See [Memory and recycling](/docs/frameworks/#memory-and-recycling).
-
-Set `http.pool.max_requests` to restart the app periodically. See [Configuration](/docs/configuration) for this key.
-
-This design is not [Classic mode](/docs/classic). The autoloader, the template bootstrap, and the request loop stay resident in the worker. Only the application is new for each request.
-
-Use the persistent runner by default. It follows the framework design, requires one reset call, and kept memory use stable in tests. Use a per-request runner when initialization order or request setup prevents a complete `StateResetter` callback. To change between these designs, change only the worker script.
+Unlike [Classic mode](/docs/classic), the autoloader, bootstrap, and request loop remain resident.
 
 ## Starting Rapira
 
@@ -136,13 +103,11 @@ entrypoint = "worker.php"
 mode = "worker"
 ```
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-`mode = "worker"` selects Worker mode. See [CLI](/docs/cli) for the command.
-
-For production, use a complete `rapira.toml`:
+For production, add worker count, recycling, watchdog timeout, and JSON logging:
 
 ```toml
 [http]
@@ -160,11 +125,11 @@ level = "info"
 format = "json"
 ```
 
-See [Configuration](/docs/configuration) for each key, default, and limit. See [Deployment](/docs/deployment) for systemd and reverse proxy configuration.
+See [Configuration](/docs/configuration) and [Running in production](/docs/deployment).
 
 ## Static files
 
-The template keeps `favicon.ico`, `robots.txt`, and published asset bundles in `public/`. Rapira sends each request to the entry script unless the [static file middleware](/docs/static-files) answers it. Add the middleware to the `[http]` table in `rapira.toml`:
+Serve `public/` (`favicon.ico`, `robots.txt`, published assets) with the [static file middleware](/docs/static-files), a CDN, or a reverse proxy:
 
 ```toml
 [http]
@@ -175,47 +140,27 @@ middleware = ["static"]
 root = "public"
 ```
 
-The default `forbid` list blocks `.php` files, so the middleware does not serve `public/index.php`. A CDN or reverse proxy can serve the assets instead. See [Framework integration](/docs/frameworks/#static-files) for the serving rules.
+The default `forbid` list blocks `public/index.php`.
 
-## Test results
+## Routing, sessions, and errors
 
-Tests applied the same checks to both designs with the `yiisoft/app` template. The results follow.
-
-**Routing operates without `$_SERVER` overrides.** Rapira sets `SCRIPT_NAME` to `/worker.php`, which is the entry script name. FastRoute matched nested paths with query strings. The root path returned the template home page. An unknown path returned the framework `404` response. Tests did not change `SCRIPT_NAME`, `REQUEST_URI`, or `DOCUMENT_ROOT`.
-
-**Generated URLs do not include the worker file name.** `UrlGeneratorInterface::generate()` returned ordinary application paths.
-
-**Yii3 isolates each client session.** One client kept its counter between requests. A second client received a new session. The persistent container design gave the same result.
-
-**CSRF tokens operate without changes.** The template `CsrfTokenMiddleware` keeps the token in the session, and tests confirmed one token for each client. Each POST still requires its token. If Worker mode rejects a POST, make sure that the form sends the token. Do not change the worker script for this error.
-
-**The application receives form data, JSON bodies, and uploads.** `$_POST` contained form fields, and `php://input` contained the JSON body. The temporary upload file was readable during the request. The PSR-7 `ServerRequest` contained all these values.
-
-**An action exception returns `500`, and the worker continues.** `ErrorCatcher` creates the error response and logs the exception. The same worker processes the next request normally. See [Worker mode](/docs/worker) for errors that recycle an app.
+- **Routing works without `$_SERVER` overrides:** Rapira sets `SCRIPT_NAME` to `/worker.php` and FastRoute routes on `REQUEST_URI` without modifying `SCRIPT_NAME`, `REQUEST_URI`, or `DOCUMENT_ROOT`.
+- **Generated URLs omit `worker.php`:** `UrlGeneratorInterface::generate()` returns normal application paths.
+- **Sessions isolate each client:** Both worker designs keep session state separated across clients.
+- **CSRF tokens work unchanged:** `CsrfTokenMiddleware` stores the token in the session. If Worker mode rejects a POST, verify that the form sends the CSRF token instead of editing `worker.php`.
+- **Request data maps into `ServerRequest`:** `$_POST`, `php://input` JSON bodies, and uploaded temporary files populate the PSR-7 `ServerRequest`.
+- **Action exceptions keep the worker running:** `ErrorCatcher` formats the `500` response and logs the exception. See [Worker mode](/docs/worker) for fatal errors that recycle an app.
 
 ## Classic mode alternative
 
-Yii3 also runs with an ordinary entry script. Change `rapira.toml` to Classic mode:
-
-```toml
-[http]
-listen = "127.0.0.1:8000"
-
-[http.pool]
-entrypoint = "public/index.php"
-mode = "classic"
-```
-
-This configuration uses the standard application code without a worker script. Each request has new application state. See [Classic mode](/docs/classic) for more information.
-
-Keep `public/index.php` as a second entry script. Classic mode and the PHP built-in server use it.
+To run Yii3 without `worker.php`, point `[http.pool]` at `public/index.php` with `mode = "classic"`. Keep `public/index.php` for Classic mode and the PHP built-in server. See [Classic mode](/docs/classic).
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Which template parts does the worker omit?</summary>
+<summary>Which template parts does <code>worker.php</code> omit?</summary>
 <div class="faq-answer">
 
-The template passes `temporaryErrorHandler` with a `StreamTarget` logger. It also loads `c3.php` when you enable `APP_C3`. The tested worker omits both parts. Without the handler, `HttpApplicationRunner::createTemporaryErrorHandler()` creates an `ErrorHandler` with a `NullLogger`. Thus, the runner does not log errors during configuration and container creation. Pass the template handler to log these errors.
+The template passes `temporaryErrorHandler` (a `StreamTarget` logger) and loads `c3.php` when `APP_C3` is enabled. Without `temporaryErrorHandler`, `HttpApplicationRunner::createTemporaryErrorHandler()` uses a `NullLogger` and does not log configuration or container creation errors. Pass the template handler if you need those startup logs.
 
 </div>
 </details>
@@ -223,15 +168,15 @@ The template passes `temporaryErrorHandler` with a `StreamTarget` logger. It als
 <summary>Does a persistent runner read the current request?</summary>
 <div class="faq-answer">
 
-Yes. `run()` does not keep a request from runner creation. Each call gets `RequestFactory` and creates a PSR-7 `ServerRequest` from the superglobals and `php://input`. Rapira fills these values before each handler call. Each call also registers the error handler, calls `runBootstrap()`, and calls `checkEvents()` when its flag is true. Tests confirmed this sequence during 200 calls. See [Worker mode](/docs/worker) for the request data contract.
+Yes. `run()` does not cache a request from startup. Each call resolves `RequestFactory` to build a fresh PSR-7 `ServerRequest` from superglobals and `php://input`, registers the error handler, calls `runBootstrap()`, and runs `checkEvents()` when enabled. See [Worker mode](/docs/worker).
 
 </div>
 </details>
 <details class="faq-item">
-<summary>Must I change the <code>cli-server</code> condition in <code>public/index.php</code>?</summary>
+<summary>Must I change the <code>cli-server</code> check in <code>public/index.php</code>?</summary>
 <div class="faq-answer">
 
-No. This condition serves static files and changes `SCRIPT_NAME` for the PHP built-in server. Rapira does not run it, because `PHP_SAPI` is `fastcgi` on PHP 8.4 and `rapira` on PHP 8.5 and PHP 8.6. See [Installation](/docs/intro/installation) for the SAPI name.
+No. `worker.php` does not run `public/index.php`. In Classic mode, Rapira never enters the `cli-server` branch. `PHP_SAPI` is `fastcgi` on PHP 8.4 and `rapira` on PHP 8.5 and 8.6. See [Installation](/docs/intro/installation).
 
 </div>
 </details>

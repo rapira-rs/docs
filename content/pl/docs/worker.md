@@ -3,22 +3,18 @@ title: Tryb Worker
 description: "Pętla workera Rapiry, kontrakt handle_request(), trwały stan i typowe błędy."
 ---
 
-Tryb Worker utrzymuje aktywną aplikację PHP w każdym wątku workera między żądaniami. Skrypt inicjalizuje aplikację raz, a następnie czeka na żądania w pętli. Stan aplikacji pozostaje w pamięci, więc skrypt workera musi nim zarządzać.
+Tryb Worker utrzymuje zainicjalizowaną aplikację PHP w każdym wątku workera między żądaniami. Skrypt uruchamia aplikację raz i obsługuje żądania w pętli, podczas gdy Rapira ponownie wypełnia zmienne superglobalne. W przeciwieństwie do [trybu Classic](/pl/docs/classic), stan aplikacji pozostaje w pamięci, więc skrypt workera musi resetować stan każdego żądania. Zobacz [Tryby wykonania](/pl/docs/execution-modes) i [Frameworki](/pl/docs/frameworks/).
 
-W [trybie Classic](/pl/docs/classic) skrypt wejściowy za każdym razem wykonuje się w nowym żądaniu PHP, a Rapira usuwa stan aplikacji po wysłaniu odpowiedzi. Ten stan obejmuje autoloader, kontener, konfigurację, trasy i połączenia z bazą danych.
+## Pętla trwała
 
-Tryb Worker nie wymaga określonego frameworka. Wymaga aplikacji, która może obsłużyć wiele żądań po jednej inicjalizacji. Wybór trybu opisuje strona [Tryby wykonania](/pl/docs/execution-modes). Przewodniki dla frameworków zawiera strona [Frameworki](/pl/docs/frameworks/).
-
-## Pętla rezydentna
-
-Skrypt inicjalizuje aplikację i definiuje handler jednego żądania. Następnie wywołuje `\Rapira\handle_request()` w pętli, dopóki funkcja nie zwróci `false`.
+Zainicjalizuj aplikację, zdefiniuj handler żądania i wywołuj `\Rapira\handle_request()`, dopóki `handle_request()` nie zwróci `false`:
 
 ```php
 <?php
 // worker.php
 require __DIR__ . '/vendor/autoload.php';
 
-$app = new App(); // The worker creates this object once and reuses it.
+$app = new App(); // Worker tworzy ten obiekt raz i używa go ponownie.
 
 $handler = static function () use ($app): void {
     header('Content-Type: text/plain');
@@ -31,7 +27,7 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-Dispatcher jest trybem domyślnym. Wybierz tryb Worker przez `mode = "worker"` w tabeli `[http.pool]` pliku `rapira.toml`:
+Dispatcher jest trybem domyślnym. Wybierz tryb Worker przez `mode = "worker"` w sekcji `[http.pool]` pliku `rapira.toml`:
 
 ```toml
 [http]
@@ -42,73 +38,65 @@ entrypoint = "app/worker.php"
 mode = "worker"
 ```
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-Pozostałe klucze opisuje [Konfiguracja](/pl/docs/configuration).
+Wszystkie klucze puli opisuje [Konfiguracja](/pl/docs/configuration#http-pool).
 
 ## Kontrakt `handle_request()`
 
-`\Rapira\handle_request(callable $handler): bool` ma następujący kontrakt:
+`\Rapira\handle_request(callable $handler): bool` działa następująco:
 
-- **Czeka** na żądanie dla tego workera. Oczekujący worker nie używa procesora.
-- **Wypełnia dane żądania** w `$_GET`, `$_POST`, `$_SERVER`, `$_COOKIE`, `$_FILES` oraz `$_REQUEST` przed uruchomieniem handlera. Kod czyta te zmienne superglobalne tak samo jak pod php-fpm.
-- **Wywołuje handler bez argumentów.** Użyj sygnatury `function (): void`. Przechwyć zależności, na przykład kontener lub logger, przez `use`. Rapira ignoruje zwracaną wartość.
-- **Wyjście handlera jest odpowiedzią.** Handler może używać `echo`, `print`, `header()`, `http_response_code()` i `setcookie()`. Przetwarzanie żądań i odpowiedzi opisuje strona [HTTP](/pl/docs/http).
-- **Zwraca `true`** po każdym żądaniu. Zwraca `false`, gdy worker zaczyna się zatrzymywać lub uruchamia aplikację ponownie. Zakończ pętlę i skrypt, gdy funkcja zwróci `false`.
-- **Wywołuj ją tylko z pętli najwyższego poziomu skryptu.** Wywołanie z wnętrza handlera rzuca `\Error`. Nie wywołuj jej z funkcji shutdown ani z destruktora.
+- **Czeka bez zużycia CPU:** blokuje wątek workera do czasu nadejścia żądania.
+- **Ponownie wypełnia zmienne superglobalne:** wypełnia `$_GET`, `$_POST`, `$_SERVER`, `$_COOKIE`, `$_FILES` i `$_REQUEST` przed uruchomieniem handlera.
+- **Wywołuje `$handler` bez argumentów:** użyj `function (): void` i przechwytuj zależności przez `use`. Rapira ignoruje każdą zwracaną wartość.
+- **Wysyła wyjście handlera:** `echo`, `print`, `header()`, `http_response_code()` oraz `setcookie()` budują odpowiedź. Zobacz [HTTP](/pl/docs/http).
+- **Sygnalizuje zamknięcie:** zwraca `true` po każdym żądaniu i `false`, gdy worker zatrzymuje się lub restartuje aplikację. Wyjdź z pętli i skryptu po otrzymaniu `false`.
+- **Wyłącznie pętla najwyższego poziomu:** wywołanie `handle_request()` wewnątrz handlera, funkcji shutdown lub destruktora rzuca `\Error`.
 
-Żądanie w trybie Worker odpowiada jednej iteracji pętli `while`. Przed każdym wywołaniem handlera Rapira ponownie wypełnia zmienne superglobalne. Po wywołaniu Rapira uruchamia funkcje shutdown żądania, opróżnia bufory wyjścia i zamyka sesję. Rapira wysyła odpowiedź po tych krokach. Wartości, które skrypt przechowuje poza handlerem, pozostają w pamięci.
+Po każdym powrocie z handlera Rapira uruchamia funkcje shutdown żądania, opróżnia bufory wyjścia, zamyka sesję i wysyła odpowiedź.
 
-Przed pierwszym wywołaniem `handle_request()` `$_SERVER` zawiera środowisko startowe i środowisko puli oraz ścieżkę skryptu wejściowego, tak jak pod PHP CLI. Pełną listę zawierają [Tryby wykonania](/pl/docs/execution-modes).
+Przed pierwszym wywołaniem `handle_request()` tablica `$_SERVER` zawiera środowisko startowe i środowisko puli oraz ścieżkę skryptu wejściowego, jak w PHP CLI. Zobacz [`$_SERVER` przed pierwszym żądaniem](/pl/docs/execution-modes#server-before-the-first-request).
 
 ## Jedna pętla na worker
 
-Skrypt workera uruchamia jedną pętlę z jednym handlerem. W przykładzie poniżej druga pętla działa dopiero po zakończeniu pierwszej, a pierwsza pętla kończy się dopiero wtedy, gdy `handle_request()` zwróci `false`. Użyj jednego handlera, który rozdziela wszystkie żądania.
+Uruchamiaj jedną pętlę `handle_request()` z jednym handlerem routera na skrypt workera. W poniższym przykładzie druga pętla startuje dopiero wtedy, gdy pierwsza pętla `handle_request()` zwróci `false` podczas zamykania lub restartu aplikacji:
 
 ```php
 while (\Rapira\handle_request($api)) {
 }
 
-// Code reaches this loop only during shutdown.
+// Kod dociera tutaj tylko podczas zamykania.
 while (\Rapira\handle_request($web)) {
 }
 ```
 
-## Stan między żądaniami
+## Stan utrzymujący się między żądaniami
 
-Obiekty utworzone **poza** handlerem pozostają do końca cyklu workera. Przykłady to autoloader, kontener, trasy, konfiguracja, otwarte połączenia i dane w pamięci podręcznej. Rapira nie tworzy tego stanu dla każdego żądania.
+Obiekty utworzone poza handlerem utrzymują się do zakończenia cyklu aplikacji, w tym autoloader, kontener, konfiguracja, trasy, połączenia i pamięci podręczne. Wartości utworzone wewnątrz handlera należą do jednego żądania i zwalniają się po zniknięciu ostatnich referencji.
 
-Każda instancja aplikacji startuje w rozwiązanym katalogu skryptu wejściowego, a wywołanie `chdir()` dotyczy późniejszych żądań tej instancji aplikacji. W trybie ZTS wywołanie `proc_open()` bez `$cwd` uruchamia proces potomny w katalogu, w którym uruchomiono Rapirę; przekaż `getcwd()` jako `$cwd`, aby użyć katalogu aplikacji.
+Każda instancja aplikacji startuje w rozwiązanym katalogu skryptu wejściowego, a `chdir()` utrzymuje się w kolejnych żądaniach tej instancji aplikacji. Wywołanie `proc_open()` bez `$cwd` uruchamia proces potomny w katalogu startowym serwera. Przekaż `getcwd()` jako `$cwd`, aby użyć katalogu aplikacji.
 
-Wartości utworzone **wewnątrz** handlera należą do jednego żądania. PHP zwalnia je po powrocie handlera i usunięciu ostatnich referencji.
-
-Skrypt workera określa czas życia stanu. Umieść stan aplikacji przed pętlą. Umieść stan żądania w handlerze albo wyzeruj go przed następnym żądaniem.
-
-Otwieraj `php://input` wewnątrz handlera w każdym żądaniu. Uchwyt otwarty we wcześniejszym żądaniu lub podczas inicjalizacji może zwrócić treść późniejszego żądania albo zakończyć się błędem.
+Otwieraj `php://input` wewnątrz handlera dla każdego żądania. Ponowne użycie uchwytu z wcześniejszego żądania lub startu może odczytać niewłaściwą treść lub zawieść.
 
 > [!WARNING]
-> Stan globalny również pozostaje między żądaniami. Przykłady to właściwości statyczne, singletony, rejestry i zmiany `ini_set()`. php-fpm odrzuca te wartości na końcu każdego żądania. Worker Rapiry je zachowuje.
->
-> Użyj [trybu Classic](/pl/docs/classic), jeśli aplikacja nie może zerować stanu globalnego. Tryb Classic jest zgodnym zamiennikiem php-fpm. Wybierz tryb Worker po poprawieniu stanu globalnego.
+> Właściwości statyczne, singletony, rejestry i zmiany `ini_set()` utrzymują się między żądaniami. Używaj [trybu Classic](/pl/docs/classic), dopóki aplikacja nie resetuje czysto stanu globalnego.
 
 ## Funkcje shutdown
 
-Cykl workera to jedno wykonanie skryptu workera, od inicjalizacji do końca skryptu. PHP uruchamia każdą funkcję shutdown zarejestrowaną przez kod inicjalizacji raz, na końcu cyklu. PHP uruchamia każdą funkcję shutdown zarejestrowaną przez handler raz, na końcu tego żądania, w bieżącym katalogu aplikacji.
+Cykl workera trwa od uruchomienia skryptu wejściowego do jego zakończenia. PHP uruchamia funkcje shutdown zarejestrowane przed pętlą raz na końcu cyklu. PHP uruchamia funkcje shutdown zarejestrowane wewnątrz handlera na końcu tego żądania w bieżącym katalogu aplikacji.
 
-Na końcu cyklu PHP przywraca katalog zapisany przed uruchomieniem skryptu wejściowego (zwykle katalog, w którym uruchomiono Rapirę), a następnie uruchamia callbacki shutdown z inicjalizacji i końcowe destruktory. W kodzie shutdown cyklu używaj ścieżki bezwzględnej, na przykład `__DIR__ . '/var/last.log'`.
-
-Rejestruj sprzątanie zasobów cyklu podczas inicjalizacji. Rejestruj sprzątanie zasobów żądania wewnątrz handlera.
+Na końcu cyklu PHP przywraca katalog zapisany przed uruchomieniem skryptu wejściowego (zwykle katalog startowy serwera). Następnie PHP wykonuje callbacki shutdown z inicjalizacji i końcowe destruktory w kolejności rejestracji, a po nich callbacki zarejestrowane po pętli. W kodzie shutdown cyklu używaj ścieżek bezwzględnych, takich jak `__DIR__ . '/var/last.log'`.
 
 ```php
 register_shutdown_function(static function (): void {
-    // Runs once when the worker cycle ends.
+    // Uruchamia się raz po zakończeniu cyklu workera.
 });
 
 $handler = static function (): void {
     register_shutdown_function(static function (): void {
-        // Runs at the end of this request.
+        // Uruchamia się na końcu tego żądania.
     });
 };
 
@@ -116,18 +104,16 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-Na końcu cyklu PHP najpierw wykonuje funkcje shutdown zarejestrowane podczas inicjalizacji, w kolejności rejestracji. Funkcje zarejestrowane po pętli wykonuje po nich.
+PHP niszczy obiekt dopiero wtedy, gdy nie pozostają do niego żadne referencje, a nie automatycznie na końcu żądania. Obiekty trzymane poza handlerem uruchamiają `__destruct()` raz po zakończeniu cyklu workera.
 
-Obiekty używają innej reguły. Rapira nie uruchamia wszystkich destruktorów na końcu żądania. PHP niszczy obiekt po usunięciu ostatniej referencji. Po powrocie z handlera PHP niszczy utworzone w nim obiekty tylko wtedy, gdy nie ma już do nich żadnych referencji. Obiekt globalny utworzony podczas inicjalizacji pozostaje między żądaniami. Jego metoda `__destruct()` uruchamia się raz na końcu cyklu.
-
-Wyjątek z funkcji shutdown żądania jest nieprzechwyconym wyjątkiem, więc otrzymuje go callback zarejestrowany przez `set_exception_handler()`. Jeśli żaden callback nie obsłuży wyjątku, Rapira zapisuje rekord logu z błędem i zwraca `500`. Jeśli wysyłanie już się rozpoczęło, Rapira zamiast tego ucina odpowiedź. Pętla działa dalej, ale PHP nie uruchamia późniejszych funkcji shutdown tego żądania.
+Nieprzechwycony wyjątek w funkcji shutdown żądania wywołuje callback z `set_exception_handler()`. Bez niego Rapira loguje błąd i zwraca `500`, albo ucina odpowiedź, jeśli wysyłanie już się rozpoczęło. Pętla workera działa dalej, ale PHP pomija pozostałe funkcje shutdown tego żądania.
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Dlaczego funkcja shutdown z inicjalizacji nie uruchamia się po pierwszym żądaniu?</summary>
 <div class="faq-answer">
 
-PHP przechowuje funkcje shutdown w stanie żądania. Zamknięcie żądania wywołuje funkcje, a następnie zwalnia listę. Przy pierwszym wywołaniu `handle_request()` Rapira usuwa i zapisuje rejestracje inicjalizacji, więc każde żądanie ma tylko własne rejestracje. Na końcu cyklu Rapira przywraca zapisaną listę i dodaje rejestracje utworzone po pętli.
+PHP przechowuje funkcje shutdown w stanie żądania i czyści je podczas zamykania żądania. Przy pierwszym wywołaniu `handle_request()` Rapira zapisuje i usuwa callbacki inicjalizacji, dzięki czemu każde żądanie uruchamia tylko własne callbacki. Na końcu cyklu Rapira przywraca zapisane callbacki oraz wszystkie callbacki zarejestrowane po pętli.
 
 </div>
 </details>
@@ -135,54 +121,29 @@ PHP przechowuje funkcje shutdown w stanie żądania. Zamknięcie żądania wywo�
 
 ## Duże odpowiedzi
 
-Rapira przechowuje pełną odpowiedź handlera w trybie Worker w pamięci workera. Wysyła odpowiedź po powrocie handlera lub gdy handler wywoła `rapira_finish_request()`. Funkcja PHP `flush()` nie wysyła danych do klienta.
+Tryb Worker buforuje całą odpowiedź w pamięci do powrotu handlera lub wywołania `rapira_finish_request()`, aż do limitu 1 GiB. Funkcja PHP `flush()` nie przesyła danych strumieniowo do klienta. Dla dużych plików lub odpowiedzi strumieniowych użyj [trybu Dispatcher](/pl/docs/dispatcher#send-a-file) (`Exchange::writeBody()` z `$eos = false` albo `Exchange::sendFile()`) lub nagłówka reverse proxy, takiego jak `X-Accel-Redirect` w nginx. Zobacz [Przesyłanie odpowiedzi](/pl/docs/http#response-transmission).
 
-Worker potrzebuje pamięci na pełną odpowiedź. Gdy treść rośnie, worker może użyć do około trzykrotności rozmiaru odpowiedzi. Worker przechowuje odpowiedź w pamięci, dopóki klient jej nie odbierze, i w tym czasie może rozpocząć następne żądanie. Dlatego pobieranie 600 MB zajmuje ponad 600 MB pamięci w jednym workerze. Gdy buforowana treść przekroczy 1 GiB, Rapira zatrzymuje żądanie, a klient otrzymuje niekompletną odpowiedź.
+## Wyłącznie tryb Worker
 
-Dla dużych plików i długich strumieni użyj jednej z tych możliwości:
+`\Rapira\handle_request()` rzuca `Rapira\Exception\NotInWorkerModeError` w trybach Classic i Dispatcher. Wszystkie klasy wyjątków Rapiry implementują `Rapira\Exception\RapiraThrowable`. Błędy użycia, takie jak zagnieżdżone wywołania `handle_request()`, rzucają zwykłe `\Error` lub `\ValueError`, których `catch (RapiraThrowable)` nie przechwytuje.
 
-- [Tryb Dispatcher](/pl/docs/dispatcher). `Exchange::writeBody()` z `$eos = false` wysyła każdą część, gdy skrypt ją zapisze. `Exchange::sendFile()` wysyła plik z dysku albo z VFS `/app` w pamięci, a worker nie buforuje odpowiedzi w pamięci PHP. Zobacz [Wysyłanie pliku](/pl/docs/dispatcher#wysyłanie-pliku).
-- Reverse proxy, które wysyła plik. Handler ustawia pole odpowiedzi i nie wysyła treści, na przykład pole [`X-Accel-Redirect`](https://nginx.org/en/docs/http/ngx_http_core_module.html#internal) serwera nginx. Rapira przekazuje to pole do proxy bez zmian. Proxy czyta plik i wysyła go do klienta.
-
-Więcej informacji zawiera [Przesyłanie odpowiedzi](/pl/docs/http#przesyłanie-odpowiedzi).
-
-## Tylko w trybie Worker
-
-`handle_request()` potrzebuje rezydentnej pętli, którą ma wyłącznie tryb Worker. W trybie Classic i w trybie Dispatcher rzuca `Rapira\Exception\NotInWorkerModeError`. Wszystkie klasy wyjątków Rapiry implementują interfejs znacznikowy `Rapira\Exception\RapiraThrowable`. Niektóre błędy użycia to zwykłe `\Error` lub `\ValueError`, a `catch` dla `RapiraThrowable` ich nie przechwytuje. Przykładem jest wywołanie `handle_request()` wewnątrz jego handlera.
-
-`Rapira\get_mode()` zwraca [tryb](/pl/docs/execution-modes) puli workera jako przypadek `Rapira\Mode`. Skrypt działający w więcej niż jednym trybie odczytuje go, zanim wejdzie w pętlę:
-
-```php
-if (\Rapira\get_mode() === \Rapira\Mode::Worker) {
-    while (\Rapira\handle_request($handler)) {
-    }
-}
-```
+Użyj `\Rapira\get_mode()` w skryptach obsługujących wiele trybów. Zobacz [Odczyt trybu w czasie działania](/pl/docs/execution-modes#reading-the-mode-at-runtime).
 
 ## Typowe problemy
 
-**Stan żądania pozostaje między żądaniami.** Jeśli aplikacja zawodzi tylko w trybie Worker, szukaj stanu żądania, który pozostaje. Przykłady to rosnąca tablica statyczna, obiekt żądania w singletonie albo stare dane użytkownika w loggerze.
-
-Zeruj ten stan na początku albo na końcu handlera. Zeruj też stan żądania w bibliotekach. `http.pool.max_requests` uruchamia ponownie aplikację, gdy obsłuży ona więcej żądań niż ta liczba. Ogranicza to skutek wycieku pamięci, ale go nie naprawia.
-
-**Niezebrane cykle referencji.** Zliczanie referencji w PHP natychmiast zwalnia większość wartości. Cykle referencji zwalnia dopiero kolektor cykli. Przykład wywołuje `gc_collect_cycles()` między żądaniami. To wywołanie jest opcjonalne, ale zapewnia przewidywalny czas zbierania.
-
-**Żądania, które się nie kończą.** Worker nie może obsłużyć innego żądania podczas wykonywania bieżącego żądania. `http.pool.request_terminate_timeout_secs` ustawia limit watchdoga czasu rzeczywistego dla jednego żądania. Po osiągnięciu limitu watchdog przerywa PHP i wybudza zablokowany zapis odpowiedzi. Po kolejnych pięciu sekundach Rapira jednorazowo loguje wciąż zablokowanego workera i kończy działanie z kodem `124` tylko wtedy, gdy każdy worker w puli pozostaje zablokowany. Ten klucz i `http.pool.max_requests` opisuje [Konfiguracja](/pl/docs/configuration). Szczegóły watchdoga opisuje [Model procesów](/pl/docs/process-model).
-
-**Inicjalizacja zawodzi.** Skrypt workera musi wywołać `handle_request()` i otrzymać żądanie. Nieprzechwycony wyjątek podczas inicjalizacji może zakończyć skrypt wcześniej. Rapira zlicza nieudany rozruch. Opóźnienie ponownej próby zaczyna się od 500 ms, podwaja się po każdym kolejnym błędzie i zatrzymuje na 5 sekundach. Nadchodzące żądanie w czasie oczekiwania nie przyspiesza kolejnego rozruchu; dopóki żaden worker w puli nie jest gotowy, żądania w kolejce otrzymują `503`. Udany rozruch zeruje licznik błędów i opóźnienie.
-
-Gdy worker osiągnie `http.pool.max_boot_failures` (domyślnie `5`), zanim jego pula obsłużyła żądanie, serwer zatrzymuje się z [kodem wyjścia](/pl/docs/cli#exit-codes) `70`. Po obsłużeniu żądania przez pulę worker ponawia próby z narastającym opóźnieniem zamiast zatrzymywać serwer. Zarządzanie pulą opisuje [Model procesów](/pl/docs/process-model#pool-management).
-
-**Nieprzechwycony wyjątek dotyczy jednego żądania, nie workera.** Jeśli handler rzuci wyjątek, Rapira najpierw wywołuje callback zarejestrowany przez `set_exception_handler()`. Jeśli żaden callback nie obsłuży wyjątku, Rapira zwraca `500`, chyba że handler wysłał już nagłówek odpowiedzi. W obu przypadkach pętla działa dalej. Wywołanie `exit()` lub `die()` w handlerze kończy tylko bieżące żądanie, a Rapira wysyła wyjście jako odpowiedź. Błąd krytyczny kończy skrypt workera, a Rapira uruchamia skrypt ponownie z nową inicjalizacją.
-
-**Praca po odesłaniu odpowiedzi.** `rapira_finish_request()` wysyła odpowiedź przed zakończeniem handlera. Handler może potem wykonać dodatkową pracę, na przykład zapisać wpis audytu. Więcej informacji zawiera strona [HTTP](/pl/docs/http).
+- **Wyciekający stan żądania:** resetuj rosnące tablice statyczne, obiekty żądania przechowywane w singletonach oraz kontekst loggera przypisany do użytkownika wewnątrz handlera. Ustaw `http.pool.max_requests`, aby poddawać każdą instancję aplikacji recyklingowi po `max_requests` do `1.5 × max_requests` żądań i ograniczać wycieki pamięci.
+- **Niezebrane cykle referencji:** zliczanie referencji zwalnia acykliczne obiekty natychmiast, podczas gdy grafy cykliczne czekają na kolektor cykli. Wywołanie `gc_collect_cycles()` między żądaniami utrzymuje przewidywalny czas zbierania.
+- **Zablokowane żądania:** ustaw `http.pool.request_terminate_timeout_secs`, aby przerwać PHP i wybudzić zablokowane zapisy odpowiedzi po przekroczeniu limitu. Okres dodatkowy watchdoga i kod wyjścia `124` opisuje [Zarządzanie pulą](/pl/docs/process-model#pool-management).
+- **Nieudane rozruchy:** jeśli skrypt zakończy działanie przed wywołaniem `handle_request()`, Rapira ponawia próbę z opóźnieniem (backoff). Po `http.pool.max_boot_failures` (domyślnie `5`) przed obsłużeniem jakiegokolwiek żądania Rapira kończy działanie z kodem `70`. Zobacz [Zarządzanie pulą](/pl/docs/process-model#pool-management).
+- **Nieprzechwycone wyjątki a błędy krytyczne:** nieprzechwycony wyjątek w handlerze wywołuje `set_exception_handler()` albo zwraca `500` (lub ucina już rozpoczętą odpowiedź) bez przerywania pętli. `exit()` i `die()` kończą tylko bieżące żądanie i wysyłają bieżące wyjście. Błąd krytyczny kończy skrypt i uruchamia go od nowa w czystym stanie.
+- **Praca po odpowiedzi:** wywołaj [`rapira_finish_request()`](/pl/docs/http#finishing-the-response-early), aby wysłać odpowiedź przed wykonaniem zadań po odpowiedzi.
 
 ## Inspekcja żywych obiektów {#object-inspection}
 
-Rapira udostępnia dwie funkcje czasu wykonania do wykrywania zatrzymanych obiektów i wycieków pamięci w trybach Worker i Dispatcher:
+Użyj dwóch funkcji czasu uruchomienia do inspekcji zachowanych obiektów w trybach Worker i Dispatcher:
 
-- `\Rapira\count_objects(): array` zwraca `array<class-string, int<1, max>>` żywych obiektów w procesie, zliczonych według klasy bez tworzenia silnych referencji.
-- `\Rapira\get_objects(array $classes = []): \WeakMap` zwraca `\WeakMap<object, null>` żywych obiektów. Przekaż nazwy klas lub interfejsów, aby filtrować za pomocą `instanceof` bez wywoływania autoloadingu.
+- `\Rapira\count_objects(): array` zwraca `array<class-string, int<1, max>>` żywych obiektów w procesie według klasy bez dodawania silnych referencji.
+- `\Rapira\get_objects(array $classes = []): \WeakMap` zwraca `\WeakMap<object, null>` żywych obiektów, opcjonalnie filtrowanych po nazwach klas lub interfejsów przez `instanceof` bez wywoływania autoloadingu.
 
 ```php
 $counts = \Rapira\count_objects();
@@ -196,8 +157,8 @@ foreach ($leaked as $order => $_) {
 }
 ```
 
-Obie funkcje uwzględniają obiekty w niezebranych cyklach referencji, dopóki kolektor cykli PHP ich nie zwolni. Przekazanie elementu niebędącego ciągiem znaków w `$classes` rzuca `\TypeError`.
+Obie funkcje uwzględniają obiekty w niezebranych cyklach referencji, dopóki PHP ich nie zbierze. Przekazanie elementu niebędącego ciągiem znaków w `$classes` rzuca `\TypeError`.
 
 ## Stuby dla IDE
 
-Rapira deklaruje funkcje i klasy PHP w plikach stubów w katalogach `crates/sapi` i `crates/plugins`. API workera znajduje się w [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php). Wspólne klasy wyjątków znajdują się w [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php). Te pliki deklarują sygnatury, typy właściwości i przeznaczenie klas. Dodaj je do projektu, aby włączyć uzupełnianie w IDE dla `\Rapira\handle_request()`, `\Rapira\get_mode()` i innych API.
+Dodaj [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php) oraz [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php) do swojego projektu, aby uzyskać podpowiadanie typów w IDE.

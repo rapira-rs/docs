@@ -2,7 +2,7 @@
 {{- $lang := .Site.Language.Lang -}}
 {{- $dl := index hugo.Data.download $lang -}}
 {{- $releases := hugo.Data.releases | default (dict "builds" (slice) "nightly" (slice)) -}}
-{{- $dockerfile := `FROM ghcr.io/rapira-rs/rapira:php8.5
+{{- $dockerfile := `FROM ghcr.io/rapira-rs/rapira:php8.6
 COPY . /app` -}}
 
 <div class="page-wrap download-page" data-pagefind-body>
@@ -15,15 +15,6 @@ COPY . /app` -}}
     <p class="panel-intro">{{ $dl.binaries_intro | .RenderString }}</p>
 
     <div id="download-builds" class="db-root" data-pagefind-ignore></div>
-
-    <template id="tpl-windows-note">
-      <div class="callout callout-warning">
-        <span class="callout-icon" aria-hidden="true">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2L14.5 13.5H1.5L8 2Z" stroke-linejoin="miter"/><path d="M8 6.2v3.3M8 11.4v.4" stroke-linecap="square"/></svg>
-        </span>
-        <div class="callout-body"><p>{{ $dl.windows_note }}</p></div>
-      </div>
-    </template>
 
     <template id="tpl-dev-note">
       <div class="callout callout-warning">

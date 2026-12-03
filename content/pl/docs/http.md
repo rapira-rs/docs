@@ -1,150 +1,115 @@
 ---
 title: Żądania i odpowiedzi HTTP
-description: "Jak Rapira przekazuje żądania HTTP do PHP i zwraca odpowiedzi PHP: pola, limity treści, granice odpowiedzi i rapira_finish_request()."
+description: "Jak Rapira odwzorowuje żądania HTTP na PHP i zwraca odpowiedzi, w tym nagłówki, limity treści, ramkowanie i rapira_finish_request()."
 ---
 
-Serwer HTTP zamienia połączenie klienta w żądanie PHP i zamienia odpowiedź PHP w dane sieciowe. Używa biblioteki [hyper](https://hyper.rs) na dedykowanych jednowątkowych shardach I/O (po jednym na CPU, ograniczone do `1..=16`) i przyjmuje HTTP/1.1 i HTTP/1.0. Nie przekazuje żądań do innego serwera.
-
-Middleware może odpowiedzieć na żądanie lub je przekształcić przed uruchomieniem PHP. Wbudowane middleware obejmuje [pliki statyczne](/pl/docs/static-files) oraz kompresję odpowiedzi (`compress`).
+Serwer HTTP Rapiry używa [hyper](https://hyper.rs) na dedykowanych jednowątkowych shardach I/O (po jednym na CPU, od `1` do `16`) i obsługuje HTTP/1.1 oraz HTTP/1.0. Wbudowane middleware ([pliki statyczne](/pl/docs/static-files) i [kompresja](/pl/docs/configuration#http-compress)) może odpowiedzieć na żądania lub je przekształcić przed uruchomieniem PHP.
 
 > [!NOTE]
-> Serwer HTTP przyjmuje nieszyfrowany HTTP. Użyj proxy do zakończenia TLS. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
+> Serwer HTTP przyjmuje wyłącznie nieszyfrowany HTTP. Zakończ TLS na [reverse proxy](/pl/docs/deployment).
 
-## Sprawdzanie żądania
+## Kontrola żądań
 
-Serwer HTTP sprawdza każde żądanie przed uruchomieniem PHP. Nie wywołuje PHP dla żądania, które nie przejdzie kontroli.
+Rapira waliduje każde żądanie przed wywołaniem PHP i odrzuca nieprawidłowe żądania w warstwie HTTP.
 
-Rapira przekazuje żądanie `CONNECT` do PHP jak każdą inną metodę. Serwer HTTP nie tworzy tuneli: po odpowiedzi `2xx` na `CONNECT` zamyka połączenie.
+Rapira przekazuje żądania `CONNECT` do PHP tak jak inne metody bez tworzenia tuneli; po odpowiedzi `2xx` na `CONNECT` Rapira zamyka połączenie.
 
-Rapira przyjmuje cel żądania w formie bezwzględnej, na przykład `GET http://host.example/admin?x=1 HTTP/1.1`, bez zmian. Część authority pochodzi z pola `Host`. PHP otrzymuje ścieżkę i zapytanie w formie origin-form w `$_SERVER['REQUEST_URI']`. W trybie Dispatcher `Request::$target` zachowuje pełną formę.
+Rapira akceptuje cele żądania w formie bezwzględnej, takie jak `GET http://host.example/admin?x=1 HTTP/1.1`. `Request::$authority` używa nagłówka `Host`, gdy jest obecny, lub części authority URI w żądaniach HTTP/1.0 bez `Host`. PHP otrzymuje ścieżkę i zapytanie w formie origin-form w `$_SERVER['REQUEST_URI']`, podczas gdy `Request::$target` w trybie Dispatcher zachowuje pełny cel.
 
-`http.keepalive_timeout_secs` ogranicza każdy odczyt od klienta. Dotyczy bezczynnego połączenia i nagłówków żądania. Rapira zwraca `408`, jeśli nie otrzyma danych treści żądania przed upływem limitu. Następnie zamyka połączenie. Wartość domyślna to 60 sekund.
+`http.keepalive_timeout_secs` (domyślnie `60` sekund) ogranicza bezczynne oczekiwanie keep-alive, odczyty nagłówków i przerwy między ramkami treści żądania. Rapira zwraca `408` i zamyka połączenie, jeśli ramka treści żądania nie dotrze przed upływem limitu:
 
 ```toml
 [http]
 keepalive_timeout_secs = 60
 ```
 
-## Od nazwy nagłówka do klucza `$_SERVER`
+## Nazwy nagłówków i klucze `$_SERVER`
 
-CGI zmienia nazwę pola żądania na wielkie litery, zastępuje każdy `-` znakiem `_` i dodaje `HTTP_`. Zobacz [RFC 3875 §4.1.18](https://www.rfc-editor.org/rfc/rfc3875#section-4.1.18). Dlatego `X-Forwarded-For` staje się `HTTP_X_FORWARDED_FOR`.
+CGI zamienia nazwę nagłówka na wielkie litery, zastępuje `-` znakiem `_` i dodaje `HTTP_` ([RFC 3875 §4.1.18](https://www.rfc-editor.org/rfc/rfc3875#section-4.1.18)), więc `X-Forwarded-For` staje się `HTTP_X_FORWARDED_FOR`. PHP dodatkowo zamienia `.` na `_`, mapując trzy różne nazwy sieciowe na ten sam klucz:
 
-PHP wykonuje dodatkową konwersję podczas rejestracji zmiennej. Zastępuje także `.` znakiem `_`. Dlatego te trzy nazwy pól sieciowych wskazują jeden klucz PHP:
+| W sieci | W PHP |
+| --- | --- |
+| `X-Forwarded-For` | `$_SERVER['HTTP_X_FORWARDED_FOR']` |
+| `X_Forwarded_For` | `$_SERVER['HTTP_X_FORWARDED_FOR']` |
+| `X.Forwarded.For` | `$_SERVER['HTTP_X_FORWARDED_FOR']` |
 
-| Nazwa w żądaniu   | Klucz w PHP                         |
-| ----------------- | ----------------------------------- |
-| `X-Forwarded-For` | `$_SERVER['HTTP_X_FORWARDED_FOR']`  |
-| `X_Forwarded_For` | `$_SERVER['HTTP_X_FORWARDED_FOR']`  |
-| `X.Forwarded.For` | `$_SERVER['HTTP_X_FORWARDED_FOR']`  |
+W trybach Classic i Worker Rapira dopuszcza w nazwach nagłówków żądań wyłącznie znaki `A-Z`, `a-z`, `0-9` i `-`. Usuwa każdy nagłówek z innym znakiem (takim jak `_`, `.` lub `~`) przed uruchomieniem PHP. Nie można wyłączyć tej kontroli ani zezwolić na wyjątki. Tryb Dispatcher zachowuje wszystkie nazwy nagłówków, ponieważ nie kopiuje nagłówków do `$_SERVER`.
 
 > [!WARNING]
-> Bez obowiązkowej kontroli nazw pól w Rapirze ta kolizja może stwarzać zagrożenie bezpieczeństwa. Proxy może ustawić `X-Forwarded-For`, a klient może wysłać `X_Forwarded_For`. Obie nazwy wskazują ten sam klucz `$_SERVER`. Filtr proxy dla nazwy z łącznikami może nie usunąć nazwy z podkreśleniami. Aplikacja może wtedy zaufać wartości od klienta.
+> Ta kontrola zapobiega atakom przemycania nagłówków, w których klient wysyła `X_Forwarded_For` obok proxy filtrującego wyłącznie `X-Forwarded-For`. Zmień nazwy własnych nagłówków proxy używających podkreśleń na nazwy z łącznikami, zanim dotrą do Rapiry.
 
-Rapira ustawia też zmienne żądania CGI. `SERVER_NAME` pochodzi z `http.server_name`, a wartość domyślna to `localhost`. `SERVER_PORT` pochodzi z `http.server_port`, a wartość domyślna to port TCP z `http.listen` lub `80` dla gniazda Unix. Dla klienta na gnieździe Unix `REMOTE_ADDR` to `127.0.0.1`, a `REMOTE_PORT` to `0`. Rapira nie ustawia `PATH_INFO`.
+Rapira ustawia również zmienne serwera CGI:
 
-Rapira przyjmuje tylko nieszyfrowany HTTP. Dlatego `$_SERVER['HTTPS']` jest zawsze puste, a `REQUEST_SCHEME` to zawsze `http`. Za proxy TLS skonfiguruj aplikację, aby odczytywała pola proxy.
+- `SERVER_NAME` używa `http.server_name` (domyślnie `localhost`).
+- `SERVER_PORT` używa `http.server_port` (domyślnie: port nasłuchu TCP albo `80` dla gniazda Unix).
+- Dla klientów na gnieździe Unix `REMOTE_ADDR` wynosi `127.0.0.1`, a `REMOTE_PORT` wynosi `0`.
+- `PATH_INFO` nie jest ustawiane. `$_SERVER['HTTPS']` jest zawsze puste, a `REQUEST_SCHEME` to zawsze `http`. Skonfiguruj aplikację, aby odczytywała nagłówki przekazane zza proxy TLS.
 
-## Nazwy kolidujące ze zmienną CGI
+## Powtarzane nagłówki
 
-W trybach Classic i Worker Rapira przyjmuje w nazwie pola żądania tylko bajty `A-Z`, `a-z`, `0-9` i `-`. Każde pole z innym znakiem, na przykład `_`, `.` lub `~`, usuwa, zanim PHP otrzyma żądanie. Nie można wyłączyć tej kontroli ani dodać wyjątków dla pojedynczych nazw. W trybie Dispatcher Rapira zachowuje wszystkie nazwy, ponieważ w tym trybie nie umieszcza pól żądania w `$_SERVER`.
+HTTP dopuszcza powtarzane nagłówki, podczas gdy CGI przechowuje jeden ciąg na klucz. Rapira łączy powtarzane nagłówki zgodnie ze składnią:
 
-Zmień wymaganą nazwę pola z podkreśleniami na nazwę z łącznikami. Rapira stosuje tę samą regułę do pól od proxy. Nie może ustalić, czy pole z podkreśleniami wysłał klient, czy zaufane proxy. Skonfiguruj proxy, aby zmieniało nazwę przed wysłaniem pola.
+- **Nagłówki listowe:** łączone przez `, ` (na przykład dwie linie `Accept` stają się `text/*, image/*`; [RFC 9110 §5.3](https://www.rfc-editor.org/rfc/rfc9110#section-5.3)).
+- **`Cookie`:** łączone przez `; ` dla parsera ciasteczek PHP.
+- **Nagłówki jednowartościowe:** zachowują wyłącznie pierwszą linię `Authorization`, `Proxy-Authorization`, `Content-Type`, `Content-Length`, `Referer` lub `From`.
+- **`Host`:** wiele linii `Host` zwraca `400` ([RFC 9112 §3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2)).
 
-## Pola wysłane więcej niż raz
+Sprzeczne linie `Content-Length` zwracają `400` przed przetwarzaniem nagłówków. Wartości nagłówków trafiają do PHP jako niezmodyfikowane surowe bajty, zachowując ciasteczka Latin-1 oraz podpisane wartości nagłówków.
 
-HTTP pozwala na powtórzone pola, ale CGI udostępnia jedną wartość dla każdej zmiennej. Rapira łączy powtórzone wartości według składni pola:
+## Treść żądania {#request-bodies}
 
-- **Pola listowe:** Rapira łączy wartości przecinkiem i spacją. Na przykład dwie linie `Accept` stają się `text/*, image/*`. [RFC 9110 §5.3](https://www.rfc-editor.org/rfc/rfc9110#section-5.3) pozwala na ten format dla pól z wartościami rozdzielonymi przecinkami.
-- **`Cookie`:** Rapira łączy wartości średnikiem i spacją. Parser ciasteczek PHP oczekuje tego formatu.
-- **Pola jednowartościowe:** Rapira zachowuje pierwszą linię `Authorization`, `Proxy-Authorization`, `Content-Type`, `Referer` lub `From`. Pomija pozostałe linie, ponieważ połączona wartość ma inne znaczenie.
-- **`Host`:** Rapira zwraca `400` dla więcej niż jednej linii `Host`. [RFC 9112 §3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2) wymaga tego zachowania.
+Rapira egzekwuje `http.max_body_size_mb` (domyślnie `8` MiB, zgodnie z domyślną wartością `post_max_size` w PHP) na całkowitej treści przed uruchomieniem PHP. Surowe treści oraz treści w trybach Classic i Worker są buforowane w pamięci; tryb Dispatcher zapisuje części plikowe `multipart/form-data` na dysku w `http.uploads.dir`. Treści przekraczające limit otrzymują `413` i natychmiast zamykają połączenie.
 
-Przed tym przetwarzaniem Rapira zwraca `400` dla linii `Content-Length` o różnych wartościach.
+Rapira sprawdza rozmiar dwukrotnie: najpierw względem zadeklarowanego `Content-Length`, a następnie przy odbiorze fragmentów treści dla żądań chunked.
 
-PHP otrzymuje wartości pól jako niezmienione bajty. Dlatego ciasteczko Latin-1 lub podpisane pole zachowuje każdy bajt wysłany przez klienta.
-
-## Treść żądania
-
-Rapira odczytuje treść żądania do pamięci przed uruchomieniem PHP. `http.max_body_size_mb` ogranicza pamięć dla jednej treści. Wartość domyślna to 8 MiB, tak samo jak domyślne `post_max_size` w PHP. Rapira zwraca `413` dla większej treści i zamyka połączenie. Nie odczytuje pozostałych danych treści.
-
-Rapira sprawdza limit dwa razy:
-
-- Najpierw Rapira sprawdza zadeklarowany `Content-Length` przed odczytem danych treści.
-- Następnie sprawdza limit przy odbiorze każdego fragmentu treści. To drugie sprawdzenie ogranicza żądania chunked bez zadeklarowanej długości.
-
-Rapira obsługuje `Expect: 100-continue` dla żądań HTTP/1.1. Wysyła `100 Continue`, zanim klient wyśle treść. Rapira najpierw sprawdza `Content-Length`. Dlatego może zwrócić `413`, zanim klient prześle zbyt dużą treść. Dla HTTP/1.0 Rapira ignoruje to oczekiwanie, jak wymaga [RFC 9110 §10.1.1](https://www.rfc-editor.org/rfc/rfc9110#section-10.1.1).
+Rapira obsługuje `Expect: 100-continue` w HTTP/1.1 i sprawdza `Content-Length` przed odpowiedzią `100 Continue`, dzięki czemu zbyt duże przesyłki kończą się kodem `413` przed wysłaniem danych. Rapira ignoruje `Expect: 100-continue` w HTTP/1.0 ([RFC 9110 §10.1.1](https://www.rfc-editor.org/rfc/rfc9110#section-10.1.1)).
 
 ```toml
 [http]
 max_body_size_mb = 8
 ```
 
-## Przesyłanie odpowiedzi
+## Przesyłanie odpowiedzi {#response-transmission}
 
-Tryb określa, kiedy serwer HTTP otrzymuje odpowiedź od PHP:
+Buforowanie odpowiedzi zależy od trybu wykonania:
 
-- W trybach Classic i Worker Rapira przechowuje pełną odpowiedź w pamięci. Wysyła odpowiedź po zakończeniu żądania lub gdy skrypt wywoła `rapira_finish_request()`.
-- W trybie Dispatcher Rapira wysyła nagłówki odpowiedzi przy pierwszym zapisie treści lub przy `Exchange::flush()`. Następnie wysyła każdy fragment treści, gdy skrypt go zapisze.
+- **Tryby Classic i Worker:** Rapira buforuje pełną odpowiedź w pamięci i wysyła ją po zakończeniu żądania lub wywołaniu `rapira_finish_request()`. Jeśli bufor przekroczy 1 GiB, Rapira przerywa żądanie z niekompletną odpowiedzią. Funkcja PHP `flush()` nie strumieniuje danych do klienta.
+- **Tryb Dispatcher:** Rapira wysyła nagłówek przy pierwszym zapisie treści lub `Exchange::flush()`, a następnie strumieniuje każdy fragment w miarę jego zapisywania przez PHP.
 
-`http.write_timeout_secs` ogranicza czas, przez który jeden zapis do klienta może stać w miejscu. Po upływie limitu Rapira zamyka połączenie. Wartość domyślna to 30 sekund.
+`http.write_timeout_secs` (domyślnie `30` sekund) ogranicza czas, przez jaki pojedynczy zapis do klienta może stać w miejscu, zanim Rapira zamknie połączenie.
 
-Serwer kontroluje granice odpowiedzi. Dlatego nieprawidłowa długość z PHP nie zmienia granic wiadomości. Serwer usuwa te pola ustawione przez PHP: `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `Trailer`, `TE` i `Proxy-Connection`. [RFC 9110 §7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) definiuje te pola specyficzne dla połączenia.
+Rapira kontroluje ramkowanie wiadomości HTTP. Usuwa `Content-Length` oraz nagłówki specyficzne dla połączenia (`Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `Trailer`, `TE`, `Proxy-Connection`; [RFC 9110 §7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1)). Usuwa także każdy nagłówek wymieniony w `Connection`. Następnie Rapira stosuje własne ramkowanie, dzięki czemu `Connection: content-length` nie może zepsuć granic wiadomości:
 
-Gdy PHP wysyła `Connection`, Rapira usuwa również każde pole wymienione w nim. Rapira dodaje własny `Content-Length` po tym kroku. Dlatego `Connection: content-length` nie może usunąć granic odpowiedzi.
+- **Tryby Classic i Worker:** ustawia `Content-Length` na długość zbuforowanej treści.
+- **Tryb Dispatcher z zadeklarowanym `Content-Length`:** używa zadeklarowanej długości. Jeśli treść skończy się przedwcześnie, Rapira zamyka połączenie. Jeśli PHP zapisze powyżej zadeklarowanej długości, Rapira wysyła tylko mieszczące się bajty, kończy odpowiedź i rzuca `ContentLengthExceededError`.
+- **Tryb Dispatcher z pojedynczym końcowym zapisem:** oblicza `Content-Length` automatycznie, gdy pierwsze `writeBody()` lub `sendFile()` kończy odpowiedź przed wysłaniem nagłówka przez Rapirę. Odpowiedź zawierająca wyłącznie trailery dostaje `Content-Length: 0`.
+- **Strumieniowanie w trybie Dispatcher lub wczesne `flush()`:** używa kodowania transferu chunked w HTTP/1.1 oraz zamyka połączenie po treści w HTTP/1.0.
 
-Następnie Rapira ustawia długość:
+Dla odpowiedzi `204` i `304` Rapira zawsze usuwa `Content-Length` i nie wysyła treści. Dla odpowiedzi PHP na `HEAD` Rapira nie wysyła treści i nie wylicza `Content-Length` z odrzuconego wyjścia. Zachowuje `Content-Length` jawnie zadeklarowany przez PHP, chyba że status to `204`/`304` lub kompresja koduje odpowiedź. Odpowiedzi `HEAD` dla plików statycznych zachowują długość pliku; zobacz [Pliki statyczne](/pl/docs/static-files).
 
-- W trybach Classic i Worker Rapira ustawia `Content-Length` na długość pełnej treści.
-- W trybie Dispatcher Rapira używa `Content-Length`, który skrypt deklaruje w nagłówkach. Zamyka połączenie, gdy treść jest krótsza, aby klient nie odczytał następnej odpowiedzi jako części bieżącej. Dłuższą treść przycina.
-- W trybie Dispatcher Rapira oblicza `Content-Length`, gdy pierwsze `writeBody()` lub `sendFile()` kończy odpowiedź przed wysłaniem nagłówka. Zadeklarowana długość ma pierwszeństwo. Odpowiedź zawierająca tylko trailery otrzymuje długość zero.
-- Jeśli nagłówek nie ma zadeklarowanej ani obliczonej długości, Rapira używa kodowania chunked dla HTTP/1.1. Dla HTTP/1.0 zamyka połączenie po treści. Dotyczy to zapisu strumieniowego i wcześniejszego wywołania `Exchange::flush()`.
+Rapira przekazuje pozostałe nagłówki PHP bez zmian, w tym powtarzane nagłówki `Set-Cookie`, `Vary` i `Link`. W trybach Classic i Worker nieprawidłowe nagłówki odpowiedzi są odrzucane z wpisem logu `debug`, podczas gdy reszta odpowiedzi nadal zostaje wysłana. Rapira nie emituje tymczasowych odpowiedzi `1xx` (`103 Early Hints`) ani trailerów HTTP z PHP.
 
-W odpowiedziach PHP Rapira usuwa `Content-Length` i nie wysyła treści dla `204`, `304` i `HEAD`. Odpowiedzi `HEAD` dla plików statycznych zachowują długość pliku. Zobacz [Pliki statyczne](/pl/docs/static-files).
-
-Rapira wysyła pozostałe pola PHP bez zmian, na przykład powtórzone pola `Set-Cookie`, `Vary` i `Link`. W trybach Classic i Worker usuwa nieprawidłowe pole i zapisuje wpis `debug` w logu, ale wysyła pozostałą część odpowiedzi. Rapira nie wysyła tymczasowych nagłówków (`1xx`) ani trailerów z PHP. Dlatego `103 Early Hints` nie dociera do klienta.
-
-Jeśli worker zatrzyma się przed końcem treści, serwer zamyka połączenie bez pełnego terminatora. Błąd krytyczny po rozpoczęciu wysyłania może także uciąć odpowiedź. W trybie Worker nieprzechwycony wyjątek handlera po rozpoczęciu wysyłania ucina odpowiedź, ale pętla działa dalej. Klient może wykryć każdą niekompletną wiadomość.
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>Czy <code>flush()</code> wysyła wyjście wcześniej w trybach Classic i Worker?</summary>
-<div class="faq-answer">
-
-Nie. Funkcja PHP `flush()` nie wysyła danych do klienta. Użyj trybu Dispatcher, aby przesyłać odpowiedź strumieniowo. Gdy buforowana treść przekroczy 1 GiB, Rapira zatrzymuje żądanie, a klient otrzymuje niekompletną odpowiedź.
-
-</div>
-</details>
-</section>
+Jeśli worker zatrzyma się lub napotka błąd krytyczny po rozpoczęciu wyjścia, Rapira przerywa połączenie bez terminatora. Nieprzechwycony wyjątek w trybie Worker po rozpoczęciu wyjścia działa tak samo, dzięki czemu klient wykrywa niekompletną odpowiedź.
 
 ## Odpowiedzi błędów
 
-Serwer HTTP wysyła odpowiedź błędu, gdy żądanie nie dociera do PHP lub PHP nie wysyła nagłówków odpowiedzi. Ta odpowiedź nie ma treści. Zawiera `cache-control: private, no-store` i `connection: close`.
+Gdy Rapira odrzuci żądanie przed wysłaniem nagłówka odpowiedzi przez PHP, wysyła odpowiedź błędu bez treści z nagłówkami `cache-control: private, no-store` oraz `connection: close`:
 
 | Status | Przyczyna |
 | --- | --- |
-| `400` | Żądanie ma więcej niż jedno pole `Host`. Żądanie HTTP/1.1 nie ma pola `Host` lub ma puste pole `Host`. Odczyt treści się nie udał. W trybie Dispatcher treść multipart jest nieprawidłowa lub żądanie multipart ma więcej niż jedno pole `Content-Type`. |
-| `408` | Żadne dane treści nie dotarły w czasie `http.keepalive_timeout_secs`. |
-| `413` | Treść jest większa niż `http.max_body_size_mb` lub treść multipart przekracza limit `[http.uploads]`. |
-| `431` | Nagłówek żądania jest większy niż 64 KiB. |
-| `500` | Pula workerów się zatrzymała. W trybie Dispatcher Rapira nie może zapisać przesłanego pliku w `[http.uploads].dir`. |
-| `502` | Worker PHP zakończył się przed wysłaniem nagłówków odpowiedzi. |
-| `503` | Kolejka puli była pełna przez 30 sekund. |
+| `400` | Zduplikowany `Host`, brakujący/pusty `Host` w HTTP/1.1, nieudany odczyt treści lub (w trybie Dispatcher) nieprawidłowa treść multipart albo zduplikowany `Content-Type`. |
+| `408` | Treść żądania zablokowała się powyżej `http.keepalive_timeout_secs`. |
+| `413` | Treść przekracza `http.max_body_size_mb` lub limit `[http.uploads]`. |
+| `431` | Nagłówek żądania przekracza 64 KiB. |
+| `500` | Błąd buforowania uploadu w trybie Dispatcher, błąd kompresji, zwolniona wymiana Dispatcher przed nagłówkiem lub błąd PHP przed nagłówkiem. |
+| `502` | Pula workerów została zatrzymana, worker PHP zakończył pracę przed wysłaniem nagłówka odpowiedzi albo PHP wysłał końcowy status poniżej `200` (taki jak `101`). |
+| `503` | Kolejka puli pozostała pełna przez 30 sekund, budżet 64 MiB oczekujących treści jest pełny albo żaden worker nie jest gotowy w trakcie opóźnienia po nieudanym rozruchu. |
 
-Rapira wysyła te statusy bez tych dwóch pól:
+Odpowiedzi `503` dla trybów Classic i Worker podczas opóźnienia po nieudanym rozruchu pomijają `cache-control: private, no-store` i utrzymują otwarte połączenie, chyba że trwa wygaszanie. Odpowiedzi `502` dla statusu PHP poniżej `200` zachowują się tak samo.
 
-- `503`, gdy żaden worker w puli nie jest gotowy podczas opóźnienia po nieudanym rozruchu.
-- `502`, gdy PHP ustawia końcowy status poniżej `200`, na przykład `101`.
-- `500`, gdy skrypt Dispatcher zwalnia wymianę, zanim Rapira wyśle nagłówki odpowiedzi.
+## Wczesne kończenie odpowiedzi {#finishing-the-response-early}
 
-## Tryb Dispatcher
-
-W trybie Dispatcher Rapira nie umieszcza pól żądania w `$_SERVER`. Skrypt odczytuje żądanie z obiektu `Rapira\Http\Exchange` i zapisuje odpowiedź jego metodami. Rapira parsuje treść `multipart/form-data`, zanim skrypt ją otrzyma. Zobacz [Tryb Dispatcher](/pl/docs/dispatcher), aby poznać API, przesyłanie plików i `sendFile()`.
-
-## Wcześniejsze zakończenie odpowiedzi
-
-Handler może kontynuować pracę po przygotowaniu odpowiedzi. Może na przykład wysłać webhook, dodać wpis do kolejki lub zaktualizować dane w cache. Klient nie musi czekać na tę pracę.
-
-`rapira_finish_request()` kończy odpowiedź w tym miejscu. PHP opróżnia bufory wyjścia i przekazuje odpowiedź serwerowi HTTP. Serwer HTTP wysyła odpowiedź, gdy handler kontynuuje pracę. Funkcja działa jak funkcja `fastcgi_finish_request()` z php-fpm. Rapira nie udostępnia `fastcgi_finish_request()`. Zastąp każde jej wywołanie wywołaniem `rapira_finish_request()`:
+`rapira_finish_request(): bool` opróżnia bufory wyjścia i natychmiast wysyła odpowiedź. Handler może wtedy wykonać zadania po odpowiedzi (webhooki, logi audytu, zapisy w pamięci podręcznej) bez opóźniania klienta. Rapira nie udostępnia funkcji `fastcgi_finish_request()` z php-fpm; zastąp ją przez `rapira_finish_request()`:
 
 ```php
 <?php
@@ -154,16 +119,14 @@ echo "Order accepted\n";
 
 rapira_finish_request();
 
-// Ten kod działa po otrzymaniu odpowiedzi przez klienta.
+// Działa po odebraniu odpowiedzi przez klienta.
 $mailer->sendConfirmation($order);
 $metrics->flush();
 ```
 
-Sygnatura to `rapira_finish_request(): bool`. Plik [`crates/sapi/rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php) deklaruje ją oraz pozostałe funkcje i klasy PHP. Skonfiguruj IDE, aby używało tego pliku do uzupełniania i informacji o typach.
+`rapira_finish_request()` działa w trybach Classic i Worker, a w trybie Dispatcher rzuca `\Error` (zamiast tego sfinalizuj wymianę). Zobacz [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php).
 
-`rapira_finish_request()` działa w trybach Classic i Worker. W trybie Dispatcher wywołanie rzuca `\Error`. W tym trybie zakończ wymianę zwróconą przez `receive()`, a następnie kontynuuj pracę. Zobacz [Tryb Dispatcher](/pl/docs/dispatcher) i [Tryby wykonania](/pl/docs/execution-modes).
+Obowiązują dwa ograniczenia:
 
-Funkcja ma następujące ograniczenia:
-
-- **Rapira odrzuca wyjście po wywołaniu.** Zapisz całe wyjście dla klienta przed wywołaniem.
-- **Worker dalej wykonuje handler.** Nie może przyjąć kolejnego żądania przed zakończeniem handlera. Dlatego wywołanie może skrócić czas oczekiwania klienta, ale nie zwiększa współbieżności. Przekaż długie operacje do kolejki. Zobacz [Model procesów](/pl/docs/process-model), aby poznać współbieżność workerów.
+- **Brak późniejszego wyjścia:** Rapira odrzuca każde wyjście wypisane po `rapira_finish_request()`.
+- **Brak dodatkowej współbieżności:** worker pozostaje zajęty aż do powrotu z handlera i nie może wcześniej przyjąć kolejnego żądania. Przenieś wolne zadania do kolejki w tle. Zobacz [Model procesów](/pl/docs/process-model).

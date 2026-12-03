@@ -1,64 +1,56 @@
 ---
 title: 执行模式
-description: "Rapira 的三种执行模式：Classic、Worker 和 Dispatcher 各自做什么、怎么选定一种，以及如何在 PHP 里读出当前模式。"
+description: "Classic、Worker 和 Dispatcher 模式的行为、选择与运行时识别。"
 ---
 
-HTTP 线程池使用三种执行模式之一运行 PHP。[gRPC 线程池](./grpc)使用 Dispatcher 模式。
+HTTP 线程池使用三种执行模式之一运行 PHP。[gRPC 线程池](/zh/docs/grpc)始终使用 Dispatcher 模式。
 
-| 模式 | 说明 |
+| 模式 | 行为 |
 | --- | --- |
-| [Classic](/zh/docs/classic) | 入口脚本每次都在新的 PHP 请求中运行，与 php-fpm 相同。 |
-| [Worker](/zh/docs/worker) | 常驻脚本在循环里处理请求。Rapira 为每个请求重新填充超全局变量。 |
-| [Dispatcher](/zh/docs/dispatcher) | worker 通过 API 调用取得每个请求，并使用请求对象，而不是超全局变量。 |
+| [Classic](/zh/docs/classic) | 每次在新的 PHP 请求中运行入口脚本，与 php-fpm 相同。 |
+| [Worker](/zh/docs/worker) | 初始化应用一次，并在循环中处理请求，同时重新填充 PHP 超全局变量。 |
+| [Dispatcher](/zh/docs/dispatcher) | 初始化应用一次，并通过 API 调用将每个请求作为对象传递。 |
 
-这些名字既是配置文件里 `http.pool.mode` 的取值，也是 PHP 中 `Rapira\Mode` 枚举的各个 case。Classic 在每个请求结束时清除应用的请求状态。Worker 和 Dispatcher 让同一个已初始化的应用处理多个请求。应用的状态和 API 依赖决定它能使用哪些模式。
+这些模式名称是 `http.pool.mode` 的取值，也是 `Rapira\Mode` 枚举的成员。Classic 在每次请求后清除应用状态；Worker 和 Dispatcher 在多次请求之间保留同一个已初始化的应用。
 
 ## Classic
 
-每个请求都在新的 PHP 请求中运行入口脚本，其行为与 php-fpm 相同。Rapira 填充超全局变量，运行脚本，发送响应，然后删除请求状态。持久连接和扩展状态会保留在 worker 线程中。
-
-用 Rapira 替换 php-fpm 时，现有应用可以在不更改代码的情况下运行。Rapira 将 PHP 嵌入服务器进程，不使用 FastCGI。
-
-更多内容见 [Classic 模式](/zh/docs/classic)。
+Rapira 每次在新的 PHP 请求中运行入口脚本，重新填充超全局变量，发送响应并清除请求状态。持久连接和扩展状态会保留在 worker 线程上。现有的 php-fpm 应用无需修改代码即可运行，且 PHP 直接嵌入在服务器进程中，不通过 FastCGI 通信。请参阅 [Classic 模式](/zh/docs/classic)。
 
 ## Worker
 
-Worker 模式使用与 Classic 相同的请求和响应接口。应用读取超全局变量，并可以使用 `echo` 输出响应。worker 脚本初始化应用一次，然后进入循环。对于每个请求，Rapira 重新填充超全局变量并运行处理函数。脚本在循环外创建的对象保持可用。
+Worker 模式使用与 Classic 模式相同的超全局变量和输出函数（`echo`、`header()`）。入口脚本初始化应用一次并在循环中等待。对于每个请求，Rapira 重新填充超全局变量并调用处理函数。
 
-初始化为每个 worker 运行一次，而不是为每个请求运行一次。这可以减少请求时间。但是，静态属性、单例和全局状态会保留到下一个请求。设置 [`http.pool.max_requests`](/zh/docs/configuration)，在处理一定数量的请求后回收应用实例。这可以限制内存泄漏的影响。
-
-worker 脚本和它的循环见 [Worker 模式](/zh/docs/worker)。请求与响应的处理方式见 [HTTP](/zh/docs/http)。
+每个应用实例仅在启动时初始化一次，而不是每次请求都初始化，从而降低了请求延迟。静态属性、单例和全局状态会在请求之间保留。设置 [`http.pool.max_requests`](/zh/docs/configuration#http-pool) 可定期回收应用实例并限制内存泄漏的影响。请参阅 [Worker 模式](/zh/docs/worker)和 [HTTP](/zh/docs/http)。
 
 ## Dispatcher
 
-在 Dispatcher 模式下，worker 脚本通过 API 调用取得每个工作单元。`Rapira\get_dispatcher()` 返回线程池的 dispatcher，它的 `receive()` 方法等待下一个单元。使用 HTTP 插件时，每个单元是 `Rapira\Http\Exchange`。exchange 提供一个 `Rapira\Http\Request` 对象，并有写入响应的方法。使用 gRPC 插件时，每个单元是 `Rapira\Grpc\UnaryCall` 或 `Rapira\Grpc\ServerStreamingCall`。
+在 Dispatcher 模式下，入口脚本通过 `\Rapira\get_dispatcher()->receive()` 获取每个工作单元。HTTP 线程池传递 `Rapira\Http\Exchange` 对象（封装了 `Rapira\Http\Request` 和响应方法）；gRPC 线程池传递 `Rapira\Grpc\UnaryCall` 或 `Rapira\Grpc\ServerStreamingCall` 对象。
 
-应用可以将请求对象传给函数或中间件。Rapira 在此模式下不填充超全局变量。读取超全局变量的应用需要 Worker 模式，或者需要一个把请求数据复制到这些变量的适配器。`echo` 和其他 PHP 输出不会发给客户端。Rapira 把这些输出以 `info` 级别写入 `php` 目标的日志。
+Rapira 在此模式下不填充超全局变量。读取超全局变量的代码需要 Worker 模式或适配器。来自 `echo` 的 PHP 输出不会发往客户端，而是以 `info` 级别写入 `php` 日志目标。
 
-每个 worker 一次处理一个工作单元。再次调用 `receive()` 之前，先完成当前单元。要同时处理更多请求，请增大 `http.pool.workers`。
+在再次调用 `receive()` 之前，请先终结当前工作单元。增大 `http.pool.workers` 或 `grpc.pool.workers` 可同时处理更多工作单元。请参阅 [Dispatcher 模式](/zh/docs/dispatcher)和 [gRPC](/zh/docs/grpc)。
 
-循环、请求与响应 API 以及异常见 [Dispatcher 模式](/zh/docs/dispatcher)。gRPC 调用 API 见 [gRPC](/zh/docs/grpc)。
+## 第一个请求之前的 `$_SERVER` {#server-before-the-first-request}
 
-## 第一个请求之前的 `$_SERVER`
-
-在 Worker 和 Dispatcher 模式下，入口脚本在第一个请求之前启动。此时，Rapira 按照 PHP CLI 执行 `php entrypoint.php` 时的方式填充 `$_SERVER`。
+在 Worker 和 Dispatcher 模式下，入口脚本会在第一个请求到来之前启动。启动时，Rapira 会按 PHP CLI 执行 `php entrypoint.php` 的方式填充 `$_SERVER`：
 
 | 键 | 值 |
 | --- | --- |
-| 每个线程池和进程环境变量 | 来自[线程池 env 表](/zh/docs/configuration#http-pool-env)或启动环境的值 |
+| 线程池和进程环境变量 | 来自 [`[http.pool.env]`](/zh/docs/configuration#http-pool-env)、`[grpc.pool.env]` 或启动环境的值 |
 | `PHP_SELF`、`SCRIPT_NAME`、`SCRIPT_FILENAME`、`PATH_TRANSLATED` | 入口脚本的绝对路径 |
 | `DOCUMENT_ROOT` | 空字符串 |
-| `REQUEST_TIME`、`REQUEST_TIME_FLOAT` | 入口脚本的启动时间 |
+| `REQUEST_TIME`、`REQUEST_TIME_FLOAT` | 入口脚本启动时间 |
 | `argv` | 包含入口脚本绝对路径的列表 |
 | `argc` | `1` |
 
-当 `variables_order` 包含 `S` 时，`$_SERVER` 获得环境变量。只有当 `variables_order` 包含 `E` 时，`$_ENV` 才获得环境变量。生产值 `GPCS` 不包含 `E`。入口脚本路径会替换同名的环境变量，例如 `SCRIPT_FILENAME`。全局变量 `$argv` 和 `$argc` 包含与 `$_SERVER` 相同的值。
+当 `variables_order` 包含 `S` 时，`$_SERVER` 接收环境变量；只有当 `variables_order` 包含 `E` 时，`$_ENV` 才接收环境变量（生产环境配置 `GPCS` 不含 `E`）。入口脚本路径会替换同名的环境变量，例如 `SCRIPT_FILENAME`。`$argv` 和 `$argc` 与 `$_SERVER` 一致。
 
-在 Dispatcher 模式下，`$_SERVER` 保留这些值，直到入口脚本再次启动。请求数据在请求对象中。在 Worker 模式下，Rapira 为每个请求用 [`[http.pool.env]`](/zh/docs/configuration#http-pool-env) 条目和请求数据重新填充 `$_SERVER`。请求变量覆盖同名的线程池条目，`SCRIPT_NAME` 包含带前导斜杠的入口脚本名称。在 Classic 模式下，每个请求的 `$_SERVER` 也包含 `[http.pool.env]` 变量，不包含其他环境变量。
+在 Dispatcher 模式下，`$_SERVER` 会保留这些启动值直到入口脚本重启，请求数据保存在请求对象上。在 Worker 模式下，Rapira 为每个请求使用 [`[http.pool.env]`](/zh/docs/configuration#http-pool-env) 条目和请求数据重新填充 `$_SERVER`；请求变量会覆盖同名线程池条目，`SCRIPT_NAME` 保存 `/<entry-script>`。在 Classic 模式下，每个请求的 `$_SERVER` 也只包含 [`[http.pool.env]`](/zh/docs/configuration#http-pool-env) 条目，不包含其他进程环境变量。
 
-## 在运行时读出模式
+## 在运行时读取模式 {#reading-the-mode-at-runtime}
 
-`Rapira\get_mode()` 将线程池模式作为 `Rapira\Mode` 枚举 case 返回。case 包括 `Classic`、`Worker` 和 `Dispatcher`。case 是该 worker 所属线程池的模式，服务器运行期间不会更改。此函数不接受参数，也不抛出异常。入口脚本可以使用它支持多个模式。
+`\Rapira\get_mode()` 以 `Rapira\Mode` 枚举成员（`Classic`、`Worker` 或 `Dispatcher`）返回线程池模式。它不接受参数，也不会抛出异常。Rapira 在启动时读取一次模式并忽略重载，因此更改模式需要重启服务器。
 
 ```php
 <?php
@@ -75,20 +67,9 @@ match (\Rapira\get_mode()) {
 };
 ```
 
-<section class="faq-section">
-<details class="faq-item">
-<summary>为什么服务器运行期间模式不会更改？</summary>
-<div class="faq-answer">
-
-Rapira 在启动解释器之前读取线程池的模式。该 worker 中的每个请求都返回相同的 case。重载不会再次读取 `rapira.toml`。要更改模式，请重启 Rapira。
-
-</div>
-</details>
-</section>
-
 ## 模式选择
 
-线程池表的 `mode` 键选择模式。默认值是 `dispatcher`。请在 `rapira.toml` 中显式设置模式。
+`[http.pool]` 中的 `mode` 键选择 HTTP 模式（默认 `"dispatcher"`）。请在 `rapira.toml` 中显式设置它：
 
 ```toml
 [http]
@@ -96,20 +77,18 @@ listen = "127.0.0.1:8000"
 
 [http.pool]
 entrypoint = "public/index.php"
-mode = "classic"                      # Use "classic", "worker", or "dispatcher". Default: "dispatcher".
+mode = "classic"                      # "classic"、"worker" 或 "dispatcher"。默认："dispatcher"。
 ```
 
 ```sh
 rapira serve rapira.toml
 ```
 
-HTTP 线程池支持三种模式。gRPC 线程池只支持 `dispatcher`。`grpc.pool.mode` 使用其他值时，Rapira 在启动时报错并停止。
+HTTP 线程池支持全部三种模式。gRPC 线程池仅支持 `"dispatcher"`，并在启动时拒绝其他值。
 
-在 Worker 和 Dispatcher 模式下，入口脚本必须在循环中取得请求。如果脚本在取得请求之前结束，启动会失败。在默认模式下，普通的 php-fpm 入口脚本会以这种方式失败。启动失败后 Rapira 的行为见[进程模型](/zh/docs/process-model)。
+在 Worker 和 Dispatcher 模式下，入口脚本必须循环处理传入的请求。如果普通的 php-fpm 脚本在接收请求前退出，Rapira 会记为一次启动失败。请参阅[线程池管理](/zh/docs/process-model#pool-management)。
 
-应用代码和依赖项可能限制选择。全局状态不能在请求之间保留时，请使用 Classic。读取超全局变量的代码没有适配器就不能使用 Dispatcher。部分框架集成支持 Worker 模式。已有文档的集成见[框架集成](/zh/docs/frameworks/)。
-
-模式适用于整个线程池，因此线程池中的所有路由使用相同模式。HTTP 和 gRPC 线程池可以在同一个服务器中使用不同模式。请在单独的 Classic 模式 Rapira 实例中运行不兼容的 HTTP 路由。更多信息请参阅[配置](/zh/docs/configuration)和[命令行参考](/zh/docs/cli)。
+当全局状态不能在请求之间保留时，请使用 Classic。当应用读取超全局变量且能彻底重置请求状态时，请使用 Worker（请参阅[框架集成](/zh/docs/frameworks/)）。单个模式作用于整个线程池；HTTP 和 gRPC 线程池可以在同一台服务器中使用不同模式。请在单独的 Classic 实例中运行不兼容的 HTTP 路由。
 
 > [!TIP]
-> 替换 php-fpm 时，先使用 Classic。验证应用是否正常运行。确认应用正确初始化且不保留请求状态后，再选择 Worker。
+> 从 php-fpm 迁移时可先使用 Classic 模式。确认应用能在请求之间彻底重置请求状态后，再切换到 Worker 模式。

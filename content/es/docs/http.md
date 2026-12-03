@@ -1,150 +1,115 @@
 ---
 title: Peticiones y respuestas HTTP
-description: "Cómo convierte Rapira las peticiones HTTP en peticiones de PHP y devuelve las respuestas de PHP: campos, límites del cuerpo, delimitación de la respuesta y rapira_finish_request()."
+description: "Cómo asigna Rapira las peticiones HTTP a PHP y devuelve las respuestas, incluidos cabeceras, límites de cuerpo, delimitación y rapira_finish_request()."
 ---
 
-El servidor HTTP convierte una conexión de cliente en una petición de PHP y convierte la respuesta de PHP en datos de red. Usa la biblioteca [hyper](https://hyper.rs) en fragmentos de E/S dedicados de un solo hilo (uno por CPU, limitado a `1..=16`) y acepta HTTP/1.1 y HTTP/1.0. No reenvía peticiones a otro servidor.
-
-Un middleware puede responder o transformar una petición antes de ejecutar PHP. Los middleware integrados incluyen [archivos estáticos](/es/docs/static-files) y compresión de respuestas (`compress`).
+El servidor HTTP de Rapira usa [hyper](https://hyper.rs) en shards de E/S dedicados de un solo hilo (uno por CPU, de `1` a `16`) y atiende HTTP/1.1 y HTTP/1.0. El middleware integrado ([archivos estáticos](/es/docs/static-files) y [compresión](/es/docs/configuration#http-compress)) puede responder o transformar peticiones antes de que PHP se ejecute.
 
 > [!NOTE]
-> El servidor HTTP acepta HTTP sin cifrar. Usa un proxy para terminar TLS. Consulta [En producción](/es/docs/deployment).
+> El servidor HTTP acepta únicamente HTTP sin cifrar. Termina TLS en un [proxy inverso](/es/docs/deployment).
 
-## Comprobación de peticiones
+## Comprobaciones de peticiones
 
-El servidor HTTP comprueba cada petición antes de ejecutar PHP. No llama a PHP para una petición que no supera una comprobación.
+Rapira valida cada petición antes de invocar a PHP y rechaza las peticiones no válidas en la capa HTTP.
 
-Rapira pasa una petición `CONNECT` a PHP como cualquier otro método. El servidor HTTP no crea túneles: después de una respuesta `2xx` a `CONNECT`, cierra la conexión.
+Rapira pasa las peticiones `CONNECT` a PHP como cualquier otro método sin crear túneles; tras una respuesta `2xx` a `CONNECT`, Rapira cierra la conexión.
 
-Rapira acepta tal cual un objetivo de petición en forma absoluta, como `GET http://host.example/admin?x=1 HTTP/1.1`. La autoridad procede del campo `Host`. PHP recibe la ruta y la consulta en forma de origen en `$_SERVER['REQUEST_URI']`. En modo Dispatcher, `Request::$target` conserva la forma completa.
+Rapira acepta objetivos de petición en forma absoluta como `GET http://host.example/admin?x=1 HTTP/1.1`. `Request::$authority` usa `Host` cuando está presente, o la autoridad de la URI en peticiones HTTP/1.0 sin `Host`. PHP recibe la ruta y la consulta en forma de origen en `$_SERVER['REQUEST_URI']`, mientras que `Request::$target` en modo Dispatcher conserva el objetivo completo.
 
-`http.keepalive_timeout_secs` limita cada lectura del cliente. Se aplica a una conexión inactiva y a las cabeceras de la petición. Rapira devuelve `408` si no recibe datos del cuerpo antes del límite. Después cierra la conexión. El valor predeterminado es 60 segundos.
+`http.keepalive_timeout_secs` (por defecto `60` segundos) limita las esperas keep-alive inactivas, las lecturas de cabecera y las pausas entre fragmentos del cuerpo de la petición. Rapira devuelve `408` y cierra la conexión si no llega un fragmento del cuerpo dentro del límite:
 
 ```toml
 [http]
 keepalive_timeout_secs = 60
 ```
 
-## Del nombre de una cabecera a una clave de `$_SERVER`
+## Nombres de cabeceras y claves de `$_SERVER`
 
-CGI convierte el nombre de un campo de la petición a mayúsculas, sustituye cada `-` por `_` y añade `HTTP_`. Consulta [RFC 3875 §4.1.18](https://www.rfc-editor.org/rfc/rfc3875#section-4.1.18). Por tanto, `X-Forwarded-For` se convierte en `HTTP_X_FORWARDED_FOR`.
+CGI convierte el nombre de una cabecera a mayúsculas, sustituye `-` por `_` y añade `HTTP_` ([RFC 3875 §4.1.18](https://www.rfc-editor.org/rfc/rfc3875#section-4.1.18)), por lo que `X-Forwarded-For` se convierte en `HTTP_X_FORWARDED_FOR`. PHP también sustituye `.` por `_`, asignando tres nombres distintos de red a la misma clave:
 
-PHP aplica otra conversión al registrar la variable. También sustituye `.` por `_`. Por tanto, estos tres nombres de campo de red se asignan a una clave de PHP:
+| En la red | En PHP |
+| --- | --- |
+| `X-Forwarded-For` | `$_SERVER['HTTP_X_FORWARDED_FOR']` |
+| `X_Forwarded_For` | `$_SERVER['HTTP_X_FORWARDED_FOR']` |
+| `X.Forwarded.For` | `$_SERVER['HTTP_X_FORWARDED_FOR']` |
 
-| En la red         | En PHP                              |
-| ----------------- | ----------------------------------- |
-| `X-Forwarded-For` | `$_SERVER['HTTP_X_FORWARDED_FOR']`  |
-| `X_Forwarded_For` | `$_SERVER['HTTP_X_FORWARDED_FOR']`  |
-| `X.Forwarded.For` | `$_SERVER['HTTP_X_FORWARDED_FOR']`  |
+En los modos Classic y Worker, Rapira permite solo `A-Z`, `a-z`, `0-9` y `-` en los nombres de cabecera de la petición. Descarta cualquier cabecera con otro carácter (como `_`, `.` o `~`) antes de ejecutar PHP. No puedes desactivar esta comprobación ni permitir excepciones. El modo Dispatcher conserva todos los nombres de cabecera porque no copia las cabeceras en `$_SERVER`.
 
 > [!WARNING]
-> Sin la comprobación obligatoria de nombres de campo de Rapira, esta colisión puede crear un riesgo de seguridad. Un proxy puede establecer `X-Forwarded-For` y un cliente puede enviar `X_Forwarded_For`. Ambos nombres se asignan a la misma clave de `$_SERVER`. Un filtro del proxy para el nombre con guiones podría no eliminar el nombre con guiones bajos. La aplicación podría entonces confiar en un valor del cliente.
+> Esta comprobación previene ataques de contrabando de cabeceras en los que un cliente envía `X_Forwarded_For` saltándose un proxy que solo filtra `X-Forwarded-For`. Renombra cualquier cabecera de proxy personalizada que use guiones bajos para que use guiones antes de llegar a Rapira.
 
-Rapira también establece las variables de petición de CGI. `SERVER_NAME` viene de `http.server_name`, y el valor predeterminado es `localhost`. `SERVER_PORT` viene de `http.server_port`, y el valor predeterminado es el puerto TCP de `http.listen` o `80` para un socket Unix. Para un cliente en un socket Unix, `REMOTE_ADDR` es `127.0.0.1` y `REMOTE_PORT` es `0`. Rapira no establece `PATH_INFO`.
+Rapira también establece las variables de servidor CGI:
 
-Rapira solo acepta HTTP sin cifrar. Por tanto, `$_SERVER['HTTPS']` siempre está vacío y `REQUEST_SCHEME` siempre es `http`. Detrás de un proxy TLS, configura la aplicación para leer los campos del proxy.
+- `SERVER_NAME` usa `http.server_name` (por defecto `localhost`).
+- `SERVER_PORT` usa `http.server_port` (por defecto: puerto TCP de escucha, u `80` para un socket Unix).
+- Para clientes en socket Unix, `REMOTE_ADDR` es `127.0.0.1` y `REMOTE_PORT` es `0`.
+- `PATH_INFO` no se define. `$_SERVER['HTTPS']` está siempre vacío y `REQUEST_SCHEME` es siempre `http`. Configura tu aplicación para leer cabeceras reenviadas detrás de un proxy TLS.
 
-## Nombres que colisionan con una variable CGI
+## Cabeceras repetidas
 
-En los modos Classic y Worker, Rapira solo acepta los bytes `A-Z`, `a-z`, `0-9` y `-` en el nombre de un campo de la petición. Elimina cada campo con otro carácter, como `_`, `.` o `~`, antes de que PHP reciba la petición. No puedes desactivar esta comprobación ni añadir excepciones para nombres concretos. En modo Dispatcher, Rapira conserva todos los nombres, porque en este modo no pone los campos de la petición en `$_SERVER`.
+HTTP permite cabeceras repetidas, mientras que CGI almacena una cadena por clave. Rapira combina las cabeceras repetidas según su sintaxis:
 
-Cambia un nombre de campo obligatorio con guiones bajos para que use guiones. Rapira aplica la misma regla a los campos de un proxy. No puede determinar si un cliente o un proxy de confianza envió un campo con guiones bajos. Configura el proxy para cambiar el nombre antes de enviar el campo.
+- **Cabeceras de lista:** Se unen con `, ` (por ejemplo, dos líneas `Accept` pasan a `text/*, image/*`; [RFC 9110 §5.3](https://www.rfc-editor.org/rfc/rfc9110#section-5.3)).
+- **`Cookie`:** Se unen con `; ` para el analizador de cookies de PHP.
+- **Cabeceras de valor único:** Conserva solo la primera línea `Authorization`, `Proxy-Authorization`, `Content-Type`, `Content-Length`, `Referer` o `From`.
+- **`Host`:** Múltiples líneas `Host` devuelven `400` ([RFC 9112 §3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2)).
 
-## Campos que llegan más de una vez
+Líneas `Content-Length` en conflicto devuelven `400` antes de procesar las cabeceras. Los valores de cabecera pasan a PHP como bytes sin modificar, preservando cookies Latin-1 y valores de cabecera firmados.
 
-HTTP permite campos repetidos, pero CGI proporciona un valor por variable. Rapira combina los valores repetidos según la sintaxis del campo:
+## Cuerpos de petición {#request-bodies}
 
-- **Campos de lista:** Rapira une los valores con una coma y un espacio. Por ejemplo, dos líneas `Accept` se convierten en `text/*, image/*`. [RFC 9110 §5.3](https://www.rfc-editor.org/rfc/rfc9110#section-5.3) permite este formato para campos separados por comas.
-- **`Cookie`:** Rapira une los valores con un punto y coma y un espacio. El analizador de cookies de PHP espera este formato.
-- **Campos de valor único:** Rapira conserva la primera línea `Authorization`, `Proxy-Authorization`, `Content-Type`, `Referer` o `From`. Ignora las demás líneas, porque un valor combinado tiene otro significado.
-- **`Host`:** Rapira devuelve `400` si hay más de una línea `Host`. [RFC 9112 §3.2](https://www.rfc-editor.org/rfc/rfc9112#section-3.2) exige este comportamiento.
+Rapira aplica `http.max_body_size_mb` (por defecto `8` MiB, coincidiendo con el valor predeterminado `post_max_size` de PHP) al cuerpo total antes de ejecutar PHP. Los cuerpos sin procesar y los cuerpos de Classic/Worker se almacenan en búfer en memoria; el modo Dispatcher guarda en disco las partes de archivo `multipart/form-data` bajo `http.uploads.dir`. Los cuerpos que superan el límite reciben `413` y cierran la conexión inmediatamente.
 
-Antes de este procesamiento, Rapira devuelve `400` para líneas `Content-Length` con valores distintos.
+Rapira comprueba el tamaño dos veces: primero frente al `Content-Length` declarado y de nuevo conforme llegan los fragmentos en peticiones chunked.
 
-PHP recibe los valores de campo como bytes sin modificar. Por tanto, una cookie Latin-1 o un campo firmado conserva cada byte que envió el cliente.
-
-## Cuerpos de petición
-
-Rapira lee el cuerpo de la petición en memoria antes de ejecutar PHP. `http.max_body_size_mb` limita la memoria para un cuerpo. El valor predeterminado es 8 MiB, igual que el valor predeterminado de `post_max_size` en PHP. Rapira devuelve `413` para un cuerpo mayor y cierra la conexión. No lee el resto de los datos del cuerpo.
-
-Rapira comprueba el límite dos veces:
-
-- Rapira comprueba primero el `Content-Length` declarado antes de leer datos del cuerpo.
-- Comprueba otra vez cuando llegan los fragmentos del cuerpo. Esta segunda comprobación limita las peticiones chunked sin longitud declarada.
-
-Rapira admite `Expect: 100-continue` para peticiones HTTP/1.1. Envía `100 Continue` antes de que el cliente envíe el cuerpo. Rapira comprueba primero `Content-Length`. Por tanto, puede devolver `413` antes de que el cliente suba un cuerpo demasiado grande. Rapira ignora esta expectativa para HTTP/1.0, como exige [RFC 9110 §10.1.1](https://www.rfc-editor.org/rfc/rfc9110#section-10.1.1).
+Rapira admite `Expect: 100-continue` en HTTP/1.1 y comprueba `Content-Length` antes de responder `100 Continue`, de modo que las subidas excesivas fallan con `413` antes de enviar datos. Rapira ignora `Expect: 100-continue` en HTTP/1.0 ([RFC 9110 §10.1.1](https://www.rfc-editor.org/rfc/rfc9110#section-10.1.1)).
 
 ```toml
 [http]
 max_body_size_mb = 8
 ```
 
-## Transmisión de la respuesta
+## Transmisión de la respuesta {#response-transmission}
 
-El modo controla cuándo recibe el servidor HTTP la respuesta de PHP:
+El almacenamiento en búfer de la respuesta depende del modo de ejecución:
 
-- En los modos Classic y Worker, Rapira mantiene la respuesta completa en memoria. Envía la respuesta cuando termina la petición o cuando el script llama a `rapira_finish_request()`.
-- En modo Dispatcher, Rapira envía las cabeceras con la primera escritura del cuerpo o con `Exchange::flush()`. Después envía cada fragmento del cuerpo cuando el script lo escribe.
+- **Modos Classic y Worker:** Rapira almacena en búfer la respuesta completa en memoria y la envía al terminar la petición o al llamar a `rapira_finish_request()`. Si el búfer supera 1 GiB, Rapira aborta la petición con una respuesta incompleta. `flush()` de PHP no transmite datos al cliente.
+- **Modo Dispatcher:** Rapira envía la cabecera con la primera escritura de cuerpo o con `Exchange::flush()`, y luego transmite cada fragmento conforme PHP lo escribe.
 
-`http.write_timeout_secs` limita el tiempo que una escritura al cliente puede quedar detenida. Cuando el límite expira, Rapira cierra la conexión. El valor predeterminado es 30 segundos.
+`http.write_timeout_secs` (por defecto `30` segundos) limita cuánto puede bloquearse una escritura al cliente antes de que Rapira cierre la conexión.
 
-El servidor controla la delimitación de la respuesta. Por tanto, una longitud incorrecta de PHP no cambia los límites de los mensajes. El servidor elimina estos campos que establece PHP: `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `Trailer`, `TE` y `Proxy-Connection`. [RFC 9110 §7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) define estos campos específicos de conexión.
+Rapira controla la delimitación de mensajes HTTP. Elimina `Content-Length` y cabeceras específicas de conexión (`Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `Trailer`, `TE`, `Proxy-Connection`; [RFC 9110 §7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1)). También elimina cualquier cabecera nombrada en `Connection`. Después Rapira aplica su propia delimitación para que `Connection: content-length` no pueda romper los límites de mensaje:
 
-Cuando PHP envía `Connection`, Rapira también elimina cada campo que nombra. Rapira añade su propio `Content-Length` después de este paso. Por tanto, `Connection: content-length` no puede eliminar la delimitación de la respuesta.
+- **Modos Classic y Worker:** Establece `Content-Length` con la longitud del cuerpo en búfer.
+- **Modo Dispatcher con `Content-Length` declarado:** Usa la longitud declarada. Si el cuerpo termina antes, Rapira cierra la conexión. Si PHP escribe más allá de la longitud declarada, Rapira envía solo los bytes que caben, finaliza la respuesta y lanza `ContentLengthExceededError`.
+- **Modo Dispatcher con una única escritura final:** Calcula `Content-Length` automáticamente cuando el primer `writeBody()` o `sendFile()` finaliza la respuesta antes de que Rapira envíe la cabecera. Una respuesta solo con trailers recibe `Content-Length: 0`.
+- **Modo Dispatcher en streaming o `flush()` temprano:** Usa codificación chunked en HTTP/1.1 y cierra la conexión tras el cuerpo en HTTP/1.0.
 
-Después, Rapira establece la longitud:
+Para respuestas `204` y `304`, Rapira siempre elimina `Content-Length` y no envía cuerpo. Para respuestas PHP a `HEAD`, Rapira no envía cuerpo y no calcula `Content-Length` a partir de salida descartada. Conserva un `Content-Length` declarado explícitamente por PHP salvo que el estado sea `204`/`304` o la compresión codifique la respuesta. Las respuestas `HEAD` de archivos estáticos conservan la longitud del archivo; consulta [Archivos estáticos](/es/docs/static-files).
 
-- En los modos Classic y Worker, Rapira establece `Content-Length` con la longitud del cuerpo completo.
-- En modo Dispatcher, Rapira usa el `Content-Length` que el script declara en las cabeceras. Cierra la conexión cuando el cuerpo es más corto, para que el cliente no lea la siguiente respuesta como parte de esta. Corta un cuerpo más largo.
-- En modo Dispatcher, Rapira calcula `Content-Length` cuando el primer `writeBody()` o `sendFile()` finaliza la respuesta antes de enviar la cabecera. Una longitud declarada tiene prioridad. Una respuesta que solo contiene trailers recibe longitud cero.
-- Si la cabecera no tiene longitud declarada ni calculada, Rapira usa la codificación de transferencia chunked para HTTP/1.1. Para HTTP/1.0, cierra la conexión después del cuerpo. Esto se aplica a las escrituras en streaming y a una llamada temprana a `Exchange::flush()`.
+Rapira reenvía las demás cabeceras de PHP sin cambios, incluidas cabeceras repetidas `Set-Cookie`, `Vary` y `Link`. En los modos Classic y Worker, las cabeceras de respuesta no válidas se descartan con un registro `debug` mientras el resto de la respuesta se sigue enviando. Rapira no emite respuestas provisionales `1xx` (`103 Early Hints`) ni trailers HTTP desde PHP.
 
-Para las respuestas PHP, Rapira elimina `Content-Length` y no envía cuerpo en `204`, `304` y `HEAD`. Las respuestas `HEAD` de archivos estáticos conservan la longitud del archivo. Consulta [Archivos estáticos](/es/docs/static-files).
-
-Rapira envía los demás campos de PHP sin cambios, por ejemplo campos `Set-Cookie`, `Vary` y `Link` repetidos. En los modos Classic y Worker, elimina un campo no válido y escribe un registro `debug`, pero envía el resto de la respuesta. Rapira no envía cabeceras provisionales (`1xx`) ni trailers de PHP. Por tanto, `103 Early Hints` no llega al cliente.
-
-Si un worker se detiene antes de completar el cuerpo, el servidor cierra la conexión sin un terminador completo. Un error fatal después de iniciar la salida también puede cortar la respuesta. En modo Worker, una excepción no capturada del handler después de iniciar la salida corta la respuesta, pero el bucle continúa. El cliente puede detectar cada mensaje incompleto.
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>¿<code>flush()</code> envía la salida antes en los modos Classic y Worker?</summary>
-<div class="faq-answer">
-
-No. La función `flush()` de PHP no envía datos al cliente. Usa el modo Dispatcher para transmitir una respuesta por partes. Cuando el cuerpo almacenado supera 1 GiB, Rapira detiene la petición y el cliente recibe una respuesta incompleta.
-
-</div>
-</details>
-</section>
+Si un worker se detiene o sufre un error fatal tras empezar la salida, Rapira corta la conexión sin terminador. Una excepción no capturada en modo Worker tras empezar la salida hace lo mismo para que el cliente detecte la respuesta incompleta.
 
 ## Respuestas de error
 
-El servidor HTTP envía una respuesta de error cuando una petición no llega a PHP o PHP no envía las cabeceras de la respuesta. Esta respuesta no tiene cuerpo. Incluye `cache-control: private, no-store` y `connection: close`.
+Cuando Rapira rechaza una petición antes de que PHP envíe una cabecera de respuesta, envía una respuesta de error sin cuerpo con `cache-control: private, no-store` y `connection: close`:
 
 | Estado | Causa |
 | --- | --- |
-| `400` | La petición tiene más de un campo `Host`. Una petición HTTP/1.1 no tiene campo `Host` o tiene un campo `Host` vacío. La lectura del cuerpo falló. En modo Dispatcher, un cuerpo multipart no es válido o una petición multipart tiene más de un campo `Content-Type`. |
-| `408` | No llegaron datos del cuerpo dentro de `http.keepalive_timeout_secs`. |
-| `413` | El cuerpo es mayor que `http.max_body_size_mb`, o un cuerpo multipart supera un límite de `[http.uploads]`. |
+| `400` | `Host` duplicado, `Host` ausente o vacío en HTTP/1.1, lectura fallida del cuerpo o (en modo Dispatcher) cuerpo multiparte no válido o `Content-Type` duplicado. |
+| `408` | El cuerpo de la petición se detuvo superando `http.keepalive_timeout_secs`. |
+| `413` | El cuerpo supera `http.max_body_size_mb` o un límite de `[http.uploads]`. |
 | `431` | La cabecera de la petición supera los 64 KiB. |
-| `500` | El pool de workers se detuvo. En modo Dispatcher, Rapira no puede escribir un archivo subido en `[http.uploads].dir`. |
-| `502` | El worker de PHP terminó antes de enviar las cabeceras de la respuesta. |
-| `503` | La cola del pool estuvo llena durante 30 segundos. |
+| `500` | Fallo de almacenamiento temporal de subidas en Dispatcher, fallo de compresión, exchange de Dispatcher liberado antes de la cabecera o fallo de PHP antes de la cabecera. |
+| `502` | Pool de workers detenido o worker PHP terminado antes de enviar la cabecera de respuesta, o PHP envió un estado final inferior a `200` (como `101`). |
+| `503` | La cola del pool permaneció llena 30 segundos, se llenó el presupuesto de 64 MiB para cuerpos pendientes o no hay ningún worker listo durante la espera ante fallos de arranque. |
 
-Rapira envía estos estados sin los dos campos:
+Las respuestas `503` en Classic/Worker durante la espera ante fallos de arranque omiten `cache-control: private, no-store` y mantienen la conexión abierta salvo durante el drenaje. Las respuestas `502` para un estado PHP inferior a `200` se comportan igual.
 
-- `503` cuando ningún worker del pool está listo durante una espera exponencial tras un arranque fallido.
-- `502` cuando PHP establece un estado final menor que `200`, como `101`.
-- `500` cuando un script de Dispatcher libera un exchange antes de que Rapira envíe las cabeceras de la respuesta.
+## Finalizar la respuesta antes de tiempo {#finishing-the-response-early}
 
-## Modo Dispatcher
-
-En modo Dispatcher, Rapira no pone los campos de la petición en `$_SERVER`. El script lee la petición de un objeto `Rapira\Http\Exchange` y escribe la respuesta con sus métodos. Rapira analiza un cuerpo `multipart/form-data` antes de que el script lo reciba. Consulta [Modo Dispatcher](/es/docs/dispatcher) para ver la API, las subidas de archivos y `sendFile()`.
-
-## Terminar la respuesta antes de tiempo
-
-Un handler puede continuar su trabajo después de preparar la respuesta. Por ejemplo, puede enviar un webhook, escribir una entrada de cola o actualizar datos en caché. El cliente no necesita esperar este trabajo.
-
-`rapira_finish_request()` termina la respuesta en ese punto. PHP vacía sus búferes de salida y entrega la respuesta al servidor HTTP. El servidor HTTP envía la respuesta mientras el handler continúa. La función funciona como la función `fastcgi_finish_request()` de php-fpm. Rapira no proporciona `fastcgi_finish_request()`. Sustituye cada llamada a esta función por `rapira_finish_request()`:
+`rapira_finish_request(): bool` vacía los búferes de salida y envía la respuesta inmediatamente. El handler puede entonces ejecutar tareas posteriores a la respuesta (webhooks, registros de auditoría, escrituras en caché) sin retrasar al cliente. Rapira no proporciona `fastcgi_finish_request()` de php-fpm; sustitúyela por `rapira_finish_request()`:
 
 ```php
 <?php
@@ -154,16 +119,14 @@ echo "Order accepted\n";
 
 rapira_finish_request();
 
-// Este código se ejecuta después de que el cliente recibe la respuesta.
+// Se ejecuta después de que el cliente recibe la respuesta.
 $mailer->sendConfirmation($order);
 $metrics->flush();
 ```
 
-La firma es `rapira_finish_request(): bool`. El archivo [`crates/sapi/rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php) la declara junto con las demás funciones y clases de PHP. Configura el IDE para usar este archivo para el autocompletado y la información de tipos.
+`rapira_finish_request()` funciona en los modos Classic y Worker y lanza `\Error` en modo Dispatcher (finaliza el exchange en su lugar). Consulta [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php).
 
-`rapira_finish_request()` funciona en los modos Classic y Worker. En modo Dispatcher, la llamada lanza `\Error`. En este modo, finaliza el exchange que devuelve `receive()` y después continúa el trabajo. Consulta [Modo Dispatcher](/es/docs/dispatcher) y [Modos de ejecución](/es/docs/execution-modes) para más información.
+Se aplican dos límites:
 
-La función tiene estos límites:
-
-- **Rapira descarta la salida después de la llamada.** Escribe toda la salida para el cliente antes de la llamada.
-- **El worker sigue ejecutando el handler.** No puede aceptar su siguiente petición hasta que el handler termina. Por tanto, la llamada puede reducir el tiempo de espera del cliente, pero no añade concurrencia. Pon las operaciones largas en una cola. Consulta [Modelo de procesos](/es/docs/process-model) para ver la concurrencia de los workers.
+- **Sin salida posterior:** Rapira descarta cualquier salida impresa después de `rapira_finish_request()`.
+- **Sin concurrencia añadida:** El worker permanece ocupado hasta que el handler retorna y no puede aceptar antes la siguiente petición. Mueve los trabajos lentos a una cola en segundo plano. Consulta [Modelo de procesos](/es/docs/process-model).

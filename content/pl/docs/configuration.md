@@ -1,197 +1,185 @@
 ---
 title: Konfiguracja
-description: "Wszystkie klucze rapira.toml, ich typy, wartości domyślne i reguły walidacji."
+description: "Wszystkie klucze rapira.toml, typy, wartości domyślne i reguły walidacji."
 ---
 
-Rapira wymaga pliku konfiguracyjnego. Polecenie `rapira serve` przyjmuje jego ścieżkę jako jedyny argument. Spakowany plik wykonywalny wczytuje osadzony `rapira.toml` automatycznie po uruchomieniu bez argumentów; zobacz [Pakowanie aplikacji](/pl/docs/packing). Dowolna nazwa pliku działa, a ta dokumentacja używa `rapira.toml`:
+Przekaż ścieżkę pliku konfiguracyjnego jako jedyny argument do `rapira serve` (spakowany plik wykonywalny wczytuje osadzony `rapira.toml` automatycznie; zobacz [Pakowanie aplikacji](/pl/docs/packing)):
 
-```bash
+```sh
 rapira serve /etc/rapira/rapira.toml
 ```
 
-Plik ustawia nasłuchy, liczbę workerów, zasady ponownego uruchamiania aplikacji, limity czasu, pidfile i poziom logowania. Wartość z pliku zastępuje wbudowaną wartość domyślną.
-
-`[http]` i `[grpc]` konfigurują osobne nasłuchy i pule workerów PHP. Skonfiguruj co najmniej jedną z tych sekcji. Opcjonalna sekcja `[observability]` konfiguruje nasłuch dla metryk i kontroli stanu. `[server]` konfiguruje ustawienia całego serwera. `[log]` konfiguruje wyjście stderr.
-
-Każda włączona pula HTTP lub gRPC wymaga skryptu wejściowego PHP. Ustaw `http.pool.entrypoint`, `grpc.pool.entrypoint` lub oba klucze.
+Skonfiguruj co najmniej jedną sekcję protokołu: `[http]`, `[grpc]` lub obie. Opcjonalne sekcje to `[observability]` (metryki i sondy stanu), `[server]` (ustawienia całego serwera) i `[log]` (logowanie na stderr). Pominięte klucze używają wbudowanych wartości domyślnych.
 
 > [!NOTE]
-> **Aktualizujesz z v0.9?** Wersja v0.10 zmienia nazwę `[supervisor]` na `[server]`, `process_control_timeout_secs` na `stop_timeout_secs` oraz `processes` na `workers`, a także usuwa `max_memory_mb` i `io_threads`. Przykłady przed i po zmianie znajdziesz w sekcji [Zmiany niezgodne wstecz i aktualizacja](/pl/docs/releases/#v0-10-0-breaking-changes).
+> **Aktualizujesz z v0.9?** v0.10 zmienia nazwę `[supervisor]` na `[server]`, `process_control_timeout_secs` na `stop_timeout_secs` oraz `processes` na `workers`, a także usuwa `max_memory_mb` i `io_threads`. Zobacz [Zmiany niezgodne wstecz i aktualizacja](/pl/docs/releases/#v0-10-0-breaking-changes).
 
-## Kompletny rapira.toml
+## Kompletny `rapira.toml`
 
-Poniższa konfiguracja włącza oba protokoły i pokazuje obsługiwane tabele. Większość brakujących kluczy używa wartości domyślnej. Każda pula wymaga `entrypoint`. Tabela `[http.static]` wymaga `http.static.root`.
-
-Niektóre klucze muszą występować razem. Tabela `[http.static]` wymaga wpisu `"static"` w `middleware`, a wpis wymaga tabeli. Tabela `[http.compress]` wymaga `"compress"` w `middleware` (natomiast `"compress"` działa z wartościami domyślnymi, gdy tabela jest pominięta). Tabela `[grpc.auth]` i wpis `"auth"` w `interceptors` również wymagają siebie nawzajem.
+Każda włączona pula wymaga `entrypoint`. Niektóre funkcje łączą wpis na liście z tabelą: `"static"` wymaga `[http.static]` (z `root`), `"compress"` przyjmuje opcjonalną tabelę `[http.compress]`, a `"auth"` w gRPC wymaga `[grpc.auth]`.
 
 ```toml
 [http]
 listen = "127.0.0.1:8000"
-server_name = "localhost"             # Optional. Sets SERVER_NAME for PHP.
-server_port = 8000                    # Optional. Uses the TCP listen port by default.
-max_body_size_mb = 8                  # Optional. Rapira returns 413 for larger request bodies.
-write_timeout_secs = 30               # Optional. Closes a connection after a response write times out.
-keepalive_timeout_secs = 60           # Optional. Limits idle periods and read operations.
-middleware = ["static", "compress"]   # Optional. Rapira uses the list order.
+server_name = "localhost"             # Opcjonalny. Ustawia SERVER_NAME dla PHP.
+server_port = 8000                    # Opcjonalny. Domyślnie port nasłuchu TCP.
+max_body_size_mb = 8                  # Opcjonalny. Zwraca 413 dla większych treści żądań.
+write_timeout_secs = 30               # Opcjonalny. Zamyka połączenia po zablokowanym zapisie.
+keepalive_timeout_secs = 60           # Opcjonalny. Ogranicza bezczynne oczekiwanie i odczyty żądań.
+middleware = ["compress", "static"]   # Opcjonalny. Działa od warstwy zewnętrznej do wewnętrznej.
 
-[http.static]                         # Required when middleware contains "static".
-root = "public"                       # Required. Relative paths use this file's directory.
-forbid = [".php"]                     # Optional. Rapira does not serve these suffixes.
+[http.static]                         # Wymagana, gdy middleware zawiera "static".
+root = "public"                       # Wymagany. Ścieżki względne używają katalogu tego pliku.
+forbid = [".php"]                     # Opcjonalny. Przyrostki nigdy nieserwowane jako pliki statyczne.
 
-[http.compress]                       # Optional when middleware contains "compress".
-min_size = 1024                       # Optional. Minimum response size in bytes.
-gzip_level = 4                        # Optional. Compression level 1..=9.
-zstd_level = 3                        # Optional. Compression level 1..=19.
+[http.compress]                       # Opcjonalna, gdy middleware zawiera "compress".
+min_size = 1024                       # Opcjonalny. Minimalny rozmiar odpowiedzi w bajtach.
+gzip_level = 4                        # Opcjonalny. Poziom kompresji 1..=9.
+zstd_level = 3                        # Opcjonalny. Poziom kompresji 1..=19.
 
-[http.sendfile]                       # Optional. Sets the sendFile() root in Dispatcher mode.
-root = "public"                       # Optional. Uses the entry script directory by default.
+[http.sendfile]                       # Opcjonalna. Ustawia katalog główny sendFile() w trybie Dispatcher.
+root = "public"                       # Opcjonalny. Domyślnie katalog skryptu wejściowego.
 
-[http.uploads]                        # Optional. Sets multipart limits in Dispatcher mode.
-dir = "/var/spool/rapira"             # Optional. Uses the system temporary directory by default.
-max_file_size_mb = 2                  # Optional. Limits one file part.
-max_field_size_kb = 256               # Optional. Limits one field part.
-max_files = 20                        # Optional. Limits file parts in one request.
-max_parts = 1024                      # Optional. Limits all parts in one request.
-max_part_headers = 32                 # Optional. Limits fields in one part.
+[http.uploads]                        # Opcjonalna. Limity multipart w trybie Dispatcher.
+dir = "/var/spool/rapira"             # Opcjonalny. Domyślnie katalog tymczasowy systemu.
+max_file_size_mb = 2                  # Opcjonalny. Ogranicza jedną część plikową.
+max_field_size_kb = 256               # Opcjonalny. Ogranicza jedną część z polem.
+max_files = 20                        # Opcjonalny. Ogranicza części plikowe w żądaniu.
+max_parts = 1024                      # Opcjonalny. Ogranicza wszystkie części w żądaniu.
+max_part_headers = 32                 # Opcjonalny. Ogranicza nagłówki w części.
 
-[http.pool]                           # The worker pool behind the http listener.
-entrypoint = "index.php"              # Relative paths use this file's directory.
-mode = "dispatcher"                   # Use "classic", "worker", or "dispatcher". Default: "dispatcher".
-workers = 4                           # Sets the fixed worker thread count.
-max_requests = 0                      # Recycles the app after this unit count. Zero disables the limit.
-max_boot_failures = 5                 # Consecutive boot failures before exit 70. Zero allows unlimited retries.
-request_terminate_timeout_secs = 0    # Watchdog wall-clock limit for one unit. Zero disables the limit.
-execution_clock = "wall"              # Use "wall" or "cpu" for max_execution_time on Linux. Default: "wall".
+[http.pool]                           # Pula workerów dla nasłuchu HTTP.
+entrypoint = "index.php"              # Ścieżki względne używają katalogu tego pliku.
+mode = "dispatcher"                   # "classic", "worker" lub "dispatcher". Domyślnie: "dispatcher".
+workers = 4                           # Stała liczba wątków workerów.
+max_requests = 0                      # Poddaje aplikację recyklingowi po tej liczbie jednostek. 0 wyłącza.
+max_boot_failures = 5                 # Kolejne nieudane rozruchy przed wyjściem 70. 0 pozwala na nieskończone próby.
+request_terminate_timeout_secs = 0    # Limit watchdoga czasu rzeczywistego na jednostkę. 0 wyłącza.
+execution_clock = "wall"              # "wall" lub "cpu" dla linuksowych timerów per wątek. Domyślnie: "wall".
 
-[http.pool.env]                       # Optional. Pool environment variables for PHP.
+[http.pool.env]                       # Opcjonalna. Zmienne środowiskowe puli dla PHP.
 APP_ENV = "prod"
 
 [grpc]
 listen = "127.0.0.1:50051"
-descriptor_set = "api.binpb"          # Required. A path or an http(s) URL of a FileDescriptorSet with its imports.
-services = ["example.v1.Echo"]        # Optional. Default: the services of the files that no other file imports.
+descriptor_set = "api.binpb"          # Wymagany. Ścieżka pliku lub URL http(s) do FileDescriptorSet.
+services = ["example.v1.Echo"]        # Opcjonalny. Domyślnie usługi najwyższego poziomu w zestawie.
 reflection = false
-default_timeout_secs = 30             # Optional. Deadline of a call without a client timeout.
-max_timeout_secs = 60                 # Optional. Upper limit for a client timeout.
-keepalive_interval_secs = 10          # Optional. Idle time before an HTTP/2 PING.
-keepalive_timeout_secs = 10           # Optional. Closes a connection that does not answer the PING.
-interceptors = ["auth"]               # Optional. Rapira uses the list order.
+default_timeout_secs = 30             # Opcjonalny. Termin ważności, gdy klient nie wyśle limitu czasu.
+max_timeout_secs = 60                 # Opcjonalny. Górny limit dla limitów czasu klienta.
+keepalive_interval_secs = 10          # Opcjonalny. Sekundy bezczynności przed HTTP/2 PING.
+keepalive_timeout_secs = 10           # Opcjonalny. Zamyka połączenia bez odpowiedzi na PING.
+interceptors = ["auth"]               # Opcjonalny. Działają w kolejności listy.
 
-[grpc.auth]                           # Required when interceptors contains "auth".
-tokens_file = "grpc-tokens"           # Required. One bearer token on each line.
+[grpc.auth]                           # Wymagana, gdy interceptors zawiera "auth".
+tokens_file = "grpc-tokens"           # Wymagany. Jeden token bearer w wierszu.
 
 [grpc.pool]
 entrypoint = "grpc.php"
-mode = "dispatcher"                   # Required mode for gRPC.
+mode = "dispatcher"                   # Wymagany tryb dla gRPC.
 workers = 4
 max_requests = 0
 max_boot_failures = 5
 request_terminate_timeout_secs = 0
 execution_clock = "wall"
 
-[observability]                       # Optional. Starts a listener thread without PHP for metrics and probes.
-listen = "127.0.0.1:9180"             # Required.
-keepalive_timeout_secs = 60           # Optional.
+[observability]                       # Opcjonalna. Dedykowany wątek bez PHP dla metryk i sond.
+listen = "127.0.0.1:9180"             # Wymagany.
+keepalive_timeout_secs = 60           # Opcjonalny.
 
-[observability.metrics]               # Enables GET /metrics. Set this table, the probes table, or both.
+[observability.metrics]               # Włącza GET /metrics. Włącz tę sekcję, sondy lub obie.
 
-[observability.probes]                # Enables GET /livez and GET /readyz.
+[observability.probes]                # Włącza GET /livez i GET /readyz.
 
-[server]                              # Optional. Sets server-wide behavior.
-pidfile = "/run/rapira.pid"           # Optional. Relative paths use this file's directory.
-stop_timeout_secs = 30                # Stop deadline for connection drain and PHP shutdown.
+[server]                              # Opcjonalna. Ustawienia całego serwera.
+pidfile = "/run/rapira.pid"           # Opcjonalny. Ścieżki względne używają katalogu tego pliku.
+stop_timeout_secs = 30                # Łączny termin na wygaszenie połączeń i zamknięcie PHP.
 
-[log]                                 # Optional. Sets the level and record format.
-level = "error"                       # Use error, warn, info, debug, or trace. Default: error.
-format = "plain"                      # Use plain or json. Default: plain.
+[log]                                 # Opcjonalna. Logowanie na stderr.
+level = "error"                       # "error", "warn", "info", "debug" lub "trace". Domyślnie: "error".
+format = "plain"                      # "plain" lub "json". Domyślnie: "plain".
 
-[log.targets]                         # Optional. Overrides the level for each target.
+[log.targets]                         # Opcjonalna. Nadpisania poziomu dla poszczególnych celów.
 php = "debug"
 http = "warn"
 ```
 
 ## Sekcja `[http]`
 
-Ta sekcja definiuje nasłuch i informacje o serwerze, które Rapira przekazuje do PHP. Definiuje też limity treści żądania i middleware, które działa przed PHP.
+Definiuje nasłuch HTTP, tożsamość serwera CGI, limity treści i łańcuch middleware.
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `listen` | tekst | `"127.0.0.1:8000"` | Adres nasłuchu. Użyj `host:port` z adresem IP, `:port` dla wszystkich interfejsów IPv4 albo `unix:/run/rapira.sock` dla gniazda uniksowego. Użyj `[::]:8080` dla wszystkich interfejsów IPv6. Literał IPv6 podaj w nawiasach kwadratowych, na przykład `[::1]:8000`. Rapira odrzuca nazwy hostów i port bez dwukropka, na przykład `8000`. |
-| `server_name` | tekst | `"localhost"` | To, co PHP odczyta jako `$_SERVER['SERVER_NAME']`. |
-| `server_port` | liczba całkowita | port z `listen`, `80` dla `unix:` | Wartość `$_SERVER['SERVER_PORT']`. Ustaw ją, gdy port proxy jest inny niż port Rapiry. |
-| `max_body_size_mb` | liczba całkowita | `8` | Największa treść żądania w MiB. Na większą treść Rapira odpowiada `413`. Minimum to 1. |
-| `write_timeout_secs` | liczba całkowita | `30` | Maksymalny czas bez postępu podczas zapisu odpowiedzi. Po tym czasie Rapira zamyka połączenie. Zakres to od 1 do `86400`. |
-| `keepalive_timeout_secs` | liczba całkowita | `60` | Limit czasu na odebranie nagłówków żądania. Obejmuje czekanie na bezczynnym połączeniu. Jest też maksymalnym czasem między dwiema ramkami treści żądania. Po przekroczeniu limitu Rapira zamyka połączenie. Jeśli przesyłanie treści żądania nie postępuje, Rapira najpierw zwraca `408`. Zakres to od 1 do `86400`. |
-| `middleware` | lista tekstów | pusta | Middleware, które działa przed PHP, w kolejności listy. Wbudowane nazwy to `"static"` i `"compress"`. Rapira odrzuca powtórzone nazwy, nieznane nazwy i nieużywane tabele middleware. |
+| `listen` | tekst | `"127.0.0.1:8000"` | Adres bindowania: `host:port` (IPv4 lub IPv6 w nawiasach, jak `[::1]:8000`), `:port` (wszystkie IPv4), `[::]:8080` (wszystkie IPv6) albo `unix:/run/rapira.sock` (tylko Linux i macOS; Windows obsługuje tylko TCP). Odrzuca nazwy hostów i same numery portów. |
+| `server_name` | tekst | `"localhost"` | Wartość dla `$_SERVER['SERVER_NAME']`. |
+| `server_port` | liczba całkowita | port nasłuchu lub `80` dla `unix:` | Wartość dla `$_SERVER['SERVER_PORT']`. Ustaw, gdy proxy używa innego portu. |
+| `max_body_size_mb` | liczba całkowita | `8` | Maksymalna treść żądania w MiB (minimum `1`). Większe treści otrzymują `413`. |
+| `write_timeout_secs` | liczba całkowita | `30` | Maksymalny czas zablokowanego zapisu (`1` do `86400`) przed zamknięciem połączenia. |
+| `keepalive_timeout_secs` | liczba całkowita | `60` | Limit czasu (`1` do `86400`) dla bezczynnego oczekiwania keep-alive, odczytu nagłówków i przerw między ramkami treści żądania. Zablokowana treść otrzymuje `408` przed zamknięciem. |
+| `middleware` | lista tekstów | pusta | Middleware działające przed PHP w kolejności listy (`"static"`, `"compress"`). Odrzuca duplikaty, nieznane nazwy, brakujące wymagane tabele i nieużywane tabele middleware. |
 
 ### Tabela `[http.static]`
 
-Middleware `static` może zwrócić plik, zanim PHP otrzyma żądanie. Obsługuje `GET` i `HEAD`. PHP otrzymuje inne metody i ścieżki, które nie wskazują pliku. PHP otrzymuje też ukryte ścieżki i ścieżki katalogów. Middleware nie serwuje plików indeksu.
+Serwuje pasujące pliki dla `GET` i `HEAD` przed uruchomieniem PHP. Ukryte ścieżki, ścieżki katalogów i niepasujące żądania trafiają do PHP. Zobacz [Pliki statyczne](/pl/docs/static-files).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `root` | tekst | brak, wymagane | Serwowany katalog. Ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Katalog musi istnieć i być dostępny podczas inicjalizacji. |
-| `forbid` | lista tekstów | `[".php"]` | Końcówki nazw plików, których middleware nie serwuje. Każdy wpis zaczyna się od kropki i ma co najmniej dwa znaki. Nie może zawierać `/` ani białych znaków. Dopasowanie nie rozróżnia wielkości liter. Jawna lista zastępuje wartość domyślną. |
-
-Pamięć podręczną plików i inne szczegóły opisuje strona [Pliki statyczne](/pl/docs/static-files).
+| `root` | tekst | wymagany | Serwowany katalog. Ścieżki względne używają katalogu pliku konfiguracyjnego jako podstawy. Musi istnieć i być przeszukiwalny przy starcie. |
+| `forbid` | lista tekstów | `[".php"]` | Przyrostki nigdy nieserwowane jako pliki statyczne. Każdy wpis zaczyna się od `.`, ma co najmniej dwa znaki i nie zawiera `/` ani białych znaków. Dopasowanie nie rozróżnia wielkości liter ASCII; jawna lista zastępuje domyślną. |
 
 ### Tabela `[http.compress]` {#http-compress}
 
-Middleware `compress` kompresuje odpowiedzi HTTP za pomocą gzip lub zstd zgodnie z nagłówkiem `Accept-Encoding`. Dodaj `"compress"` do `http.middleware`, aby włączyć je z wartościami domyślnymi; tabela jest opcjonalna. Lista `http.middleware` działa od warstwy najbardziej zewnętrznej. Umieść `"compress"` przed `"static"` (`["compress", "static"]`), aby kompresować zarówno pliki statyczne, jak i odpowiedzi PHP. Umieść `"compress"` po `"static"` (`["static", "compress"]`), aby kompresować wyłącznie odpowiedzi PHP.
+Kompresuje odpowiedzi HTTP algorytmem `zstd` lub `gzip` zgodnie z `Accept-Encoding`. Dodaj `"compress"` do `http.middleware`, aby włączyć ustawienia domyślne. Tabela `[http.compress]` jest opcjonalna. `http.middleware` działa od warstwy zewnętrznej do wewnętrznej. Umieść `"compress"` przed `"static"` (`["compress", "static"]`), aby kompresować pliki statyczne i odpowiedzi PHP. Umieść `"compress"` po `"static"`, aby kompresować tylko odpowiedzi PHP.
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
 | `min_size` | liczba całkowita | `1024` | Minimalny rozmiar odpowiedzi w bajtach przed zastosowaniem kompresji. |
-| `gzip_level` | liczba całkowita | `4` | Poziom kompresji gzip, od `1` do `9`. |
-| `zstd_level` | liczba całkowita | `3` | Poziom kompresji zstd, od `1` do `19`. |
+| `gzip_level` | liczba całkowita | `4` | Poziom kompresji gzip (`1` do `9`). |
+| `zstd_level` | liczba całkowita | `3` | Poziom kompresji zstd (`1` do `19`). |
 
-### Tabela `[http.sendfile]`
+### Tabela `[http.sendfile]` {#the-http-sendfile-table}
 
-Katalog sendfile to katalog, który `sendFile()` może czytać. Rapira sprowadza ten katalog i żądaną ścieżkę do ścieżek kanonicznych. Odrzuca ścieżkę spoza tego katalogu. Rapira sprowadza ten katalog do ścieżki kanonicznej osobno dla każdej instancji aplikacji, przy pierwszym wywołaniu `sendFile()` w tej instancji. Dlatego katalog podąża za przełączeniem dowiązania symbolicznego przy następnym starcie aplikacji, na przykład przy przeładowaniu.
-
-`sendFile()` jest metodą `Rapira\Http\Exchange`. Tylko tryb Dispatcher przekazuje skryptowi obiekt wymiany. Dlatego ta tabela dotyczy tylko trybu Dispatcher. Tryby Classic i Worker przyjmują ją, ale jej nie używają.
+Ogranicza katalog, z którego `Rapira\Http\Exchange::sendFile()` może czytać w trybie Dispatcher. Tryby Classic i Worker przyjmują tę tabelę bez efektu. Rapira rozwiązuje katalog główny raz na instancję aplikacji przy pierwszym wywołaniu `sendFile()`, a każdą żądaną ścieżkę rozwiązuje przy każdym wywołaniu. Zmiany dowiązań symbolicznych katalogu głównego zaczynają działać przy następnym starcie lub przeładowaniu aplikacji.
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `root` | tekst | katalog `http.pool.entrypoint` | Jedyny katalog, który `sendFile()` może czytać. Ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. |
+| `root` | tekst | katalog `http.pool.entrypoint` | Dozwolony katalog główny dla `sendFile()`. Ścieżki względne używają katalogu pliku konfiguracyjnego jako podstawy. |
 
-Jeśli katalog nie istnieje przy pierwszym wywołaniu `sendFile()` w instancji aplikacji, Rapira zapisuje ostrzeżenie w logu. `sendFile()` odrzuca wtedy każdą ścieżkę w tej instancji. Katalog utworzony później działa po następnym starcie aplikacji, na przykład po przeładowaniu. Utwórz katalog, zanim uruchomisz serwer.
+Jeśli katalog główny nie istnieje przy pierwszym wywołaniu `sendFile()`, Rapira zapisuje ostrzeżenie w logu. Następnie odrzuca każdą ścieżkę do kolejnego startu lub przeładowania aplikacji. Utwórz katalog przed uruchomieniem Rapiry.
 
-### Tabela `[http.uploads]`
+### Tabela `[http.uploads]` {#the-http-uploads-table}
 
-Tabela `[http.uploads]` ustawia limity parsowania `multipart/form-data` po stronie hosta. Tylko tryb Dispatcher parsuje treść multipart w hoście. Tryby Classic i Worker parsują ją w PHP i używają limitów z `php.ini`. Rapira odrzuca tę tabelę w tych dwóch trybach.
+Ustawia limity parsowania `multipart/form-data` po stronie hosta w trybie Dispatcher. Tryby Classic i Worker parsują treści multipart w PHP z użyciem limitów z `php.ini` i odrzucają tę tabelę przy starcie.
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `dir` | tekst | katalog tymczasowy systemu | Katalog na części plikowe. Ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Rapira tworzy i sprawdza ten katalog. Proces serwera tworzy jeden podkatalog `rapira-spool-<pid>` i usuwa go podczas zamykania. Rapira umieszcza części plikowe w jego numerowanych podkatalogach. |
-| `max_file_size_mb` | liczba całkowita | `2` | Największa pojedyncza część plikowa, w MiB. |
-| `max_field_size_kb` | liczba całkowita | `256` | Największa pojedyncza część z polem, w KiB. |
-| `max_files` | liczba całkowita | `20` | Dozwolona liczba części plikowych w jednym żądaniu. |
-| `max_parts` | liczba całkowita | `1024` | Dozwolona liczba części plikowych i części z polami w jednym żądaniu. |
-| `max_part_headers` | liczba całkowita | `32` | Dozwolona liczba pól nagłówka w jednej części. |
+| `dir` | tekst | systemowy katalog tymczasowy | Katalog buforowania dla przesyłanych plików. Ścieżki względne używają katalogu pliku konfiguracyjnego jako podstawy. Rapira tworzy `rapira-spool-<pid>` z numerowanymi podkatalogami i usuwa go przy zamykaniu. |
+| `max_file_size_mb` | liczba całkowita | `2` | Maksymalny rozmiar jednej części plikowej w MiB. |
+| `max_field_size_kb` | liczba całkowita | `256` | Maksymalny rozmiar jednego pola formularza w KiB. |
+| `max_files` | liczba całkowita | `20` | Maksymalna liczba części plikowych w żądaniu. |
+| `max_parts` | liczba całkowita | `1024` | Maksymalna łączna liczba części w żądaniu. |
+| `max_part_headers` | liczba całkowita | `32` | Maksymalna liczba nagłówków w części. |
 
-Każdy limit musi wynosić co najmniej 1. Rapira zwraca `413`, gdy żądanie przekracza limit.
+Każdy limit musi wynosić co najmniej `1`. Żądania przekraczające dowolny limit otrzymują `413`.
 
 ### Tabela `[http.pool]` {#http-pool}
 
-Wątki workerów wykonują PHP. Ta tabela określa, co wykonują, ile wątków działa oraz jak Rapira ponownie uruchamia w nich aplikacje lub je przerywa. [Model procesów](/pl/docs/process-model) wyjaśnia, jak serwer używa tych wartości.
-
-Wtyczka `http` zarządza tą pulą workerów PHP. Nasłuch gRPC używa osobnej tabeli `[grpc.pool]`.
+Konfiguruje pulę wątków workerów PHP dla HTTP. Zobacz [Model procesów](/pl/docs/process-model).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `entrypoint` | tekst | brak, wymagane | Skrypt PHP, który wykonuje każdy worker. Ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Ścieżka musi wskazywać zwykły plik dostępny do odczytu. |
-| `mode` | `"classic"` \| `"worker"` \| `"dispatcher"` | `"dispatcher"` | Jak worker wykonuje skrypt wejściowy. `classic` za każdym razem uruchamia nowe żądanie PHP. `worker` zachowuje skrypt i ponownie wypełnia zmienne superglobalne. `dispatcher` zachowuje skrypt i przekazuje mu obiekt dyspozytora. Zobacz [tryby wykonania](/pl/docs/execution-modes). |
-| `workers` | liczba całkowita | dostępna równoległość lub `1`, jeśli nie można jej ustalić | Liczba wątków workerów. Minimum to `1`. W kompilacji PHP NTS Rapira ogranicza liczbę do `1` z ostrzeżeniem. Więcej niż jeden worker łącznie we wszystkich pulach przy włączonym OPcache wymaga PHP 8.4.29+, 8.5.14+ lub 8.6.1+; w starszych wydaniach poprawkowych ustaw łączną liczbę workerów na `1` albo ustaw `opcache.enable = 0` w `php.ini`. |
-| `max_requests` | liczba całkowita | `0` | Limit jednostek pracy jednej instancji aplikacji w trybach Worker i Dispatcher. Po osiągnięciu limitu worker ponownie uruchamia aplikację w tym samym wątku. Rapira nieznacznie zmienia ten limit, aby uniknąć jednoczesnych ponownych uruchomień. Tryb Classic ignoruje ten klucz. `0` wyłącza limit. |
-| `max_boot_failures` | liczba całkowita | `5` | Kolejne nieudane rozruchy w trybie Worker lub Dispatcher, po których Rapira kończy działanie z kodem `70` (gdy pula nie obsłużyła jeszcze jednostki pracy). Udany rozruch zeruje licznik. Tryb Classic ignoruje ten klucz. `0` pozwala na nieograniczoną liczbę prób. Zobacz [Model procesów](/pl/docs/process-model#pool-management). |
-| `request_terminate_timeout_secs` | liczba całkowita | `0` | Limit czasu rzeczywistego watchdoga dla jednej jednostki pracy, od `0` do `86400`. Po przekroczeniu limitu watchdog przerywa PHP i wybudza zablokowany zapis odpowiedzi. Po kolejnych pięciu sekundach Rapira zapisuje raz w logu nadal zablokowanego workera i kończy działanie z kodem `124`, jeśli wszystkie workery w puli pozostają zablokowane. `0` wyłącza tę kontrolę. |
-| `execution_clock` | `"wall"` \| `"cpu"` | `"wall"` | Zegar używany dla `max_execution_time` w PHP na kompilacjach dla Linuksa z zegarami na wątek. `"wall"` zlicza czas rzeczywisty jednostki pracy; `"cpu"` zlicza tylko czas CPU wątku workera, więc `sleep()` i oczekiwanie na bazę danych nie zużywają limitu. |
+| `entrypoint` | tekst | wymagany | Ścieżka skryptu wejściowego PHP (zwykły plik z prawem odczytu). Ścieżki względne używają katalogu pliku konfiguracyjnego jako podstawy. |
+| `mode` | `"classic"` \| `"worker"` \| `"dispatcher"` | `"dispatcher"` | Tryb wykonania (`classic`, `worker` lub `dispatcher`). Zobacz [Tryby wykonania](/pl/docs/execution-modes). |
+| `workers` | liczba całkowita | dostępne rdzenie CPU lub `1` | Liczba wątków workerów (minimum `1`). Własne kompilacje NTS ze źródeł ograniczają ją do `1` z ostrzeżeniem. Użycie więcej niż jednego workera we wszystkich pulach z włączonym OPcache wymaga PHP 8.4.29+, 8.5.14+ lub 8.6.1+; w starszych wydaniach poprawkowych ustaw łączną liczbę workerów na `1` albo ustaw `opcache.enable = 0` w `php.ini`. |
+| `max_requests` | liczba całkowita | `0` | Próg recyklingu aplikacji w trybach Worker i Dispatcher. Rapira dodaje losowe przesunięcie do połowy limitu, aby uniknąć jednoczesnych recyklingów. Classic ignoruje go; `0` go wyłącza. |
+| `max_boot_failures` | liczba całkowita | `5` | Kolejne nieudane rozruchy przed wyjściem `70` (gdy pula nie obsłużyła jeszcze żadnej jednostki). Udany rozruch resetuje licznik. Classic ignoruje go; `0` wyłącza limit. |
+| `request_terminate_timeout_secs` | liczba całkowita | `0` | Limit watchdoga czasu rzeczywistego (`0` do `86400`) na jednostkę. Przerywa PHP i wybudza zablokowane zapisy po limicie; wychodzi z kodem `124`, jeśli każdy worker pozostaje zablokowany po kolejnych 5 sekundach. `0` wyłącza. |
+| `execution_clock` | `"wall"` \| `"cpu"` | `"wall"` | Zegar dla `max_execution_time` w PHP na kompilacjach dla Linuksa z timerami per wątek. `"wall"` zlicza czas rzeczywisty. `"cpu"` zlicza wyłącznie czas CPU wątku workera, wyłączając `sleep()` i oczekiwanie I/O. Kompilacje inne niż Linux przyjmują `"cpu"` i używają zachowania timera platformy. |
 | `[http.pool.env]` | tabela tekst na tekst | pusta | Zmienne środowiskowe puli dla PHP. Zobacz [Tabela `[http.pool.env]`](#http-pool-env). |
 
 ### Tabela `[http.pool.env]` {#http-pool-env}
 
-Każdy klucz jest nazwą zmiennej środowiskowej, a każda wartość musi być ciągiem znaków (string). Wartości inne niż tekstowe zatrzymują uruchamianie. Rapira nie rozwija `$VAR` ani `${VAR}` wewnątrz wartości.
+Klucze są nazwami zmiennych środowiskowych, a wartości muszą być ciągami znaków (wartości innego typu powodują błąd startu). Rapira nie rozwija `$VAR` ani `${VAR}` w wartościach.
 
 ```toml
 [http.pool.env]
@@ -199,105 +187,103 @@ APP_ENV = "prod"
 APP_DEBUG = "0"
 ```
 
-Rapira sprawdza tabelę podczas uruchamiania, zanim wystartują workery. Pusta nazwa, nazwa zawierająca `=` lub znak NUL oraz wartość zawierająca znak NUL zatrzymują uruchamianie, a błąd podaje nazwę klucza.
+Start odrzuca puste nazwy, nazwy zawierające `=` lub NUL oraz wartości zawierające NUL.
 
-Zmienne puli dotyczą tylko własnej puli: `[http.pool.env]` nie jest widoczna dla workerów gRPC, a `[grpc.pool.env]` nie jest widoczna dla workerów HTTP. Zmienna puli nadpisuje zmienną środowiskową uruchomienia o tej samej nazwie. Pozostałe zmienne uruchomienia pozostają widoczne dla `getenv()`, początkowego `$_SERVER` oraz początkowego `$_ENV`, gdy `variables_order` zawiera `E`.
+Zmienne puli dotyczą wyłącznie własnej puli (`[http.pool.env]` jest odizolowana od workerów gRPC, a `[grpc.pool.env]` od workerów HTTP). Wpisy puli nadpisują zmienne środowiskowe startowe o tej samej nazwie. Pozostałe zmienne startowe pozostają widoczne dla `getenv()`, startowego `$_SERVER` i startowego `$_ENV` (gdy `variables_order` zawiera `E`).
 
-W trybach Classic i Worker każde żądanie w `$_SERVER` zawiera zmienne z `[http.pool.env]` i żadnych innych zmiennych środowiskowych procesu. Zmienna żądania o tej samej nazwie ma pierwszeństwo: na przykład przy `SERVER_SOFTWARE = "x"` żądanie otrzymuje `$_SERVER['SERVER_SOFTWARE'] === 'Rapira'`, podczas gdy `getenv('SERVER_SOFTWARE')` zwraca `'x'`. W trybie Dispatcher `$_SERVER` zachowuje wartości początkowe (w tym `[http.pool.env]`).
+W trybach Classic i Worker tablica `$_SERVER` każdego żądania zawiera wpisy `[http.pool.env]` i żadnych innych zmiennych środowiskowych procesu. Zmienne żądania nadpisują wpisy puli o tej samej nazwie (na przykład `SERVER_SOFTWARE = "x"` nadal daje `$_SERVER['SERVER_SOFTWARE'] === 'Rapira'`, podczas gdy `getenv('SERVER_SOFTWARE')` zwraca `'x'`). W trybie Dispatcher `$_SERVER` zachowuje swoje wartości startowe wraz z `[http.pool.env]`.
 
-`getenv()` czyta najpierw lokalne dla wątku zapisy `putenv()`, potem `[http.pool.env]`, a następnie środowisko procesu z chwili uruchomienia serwera. Zapisy `putenv()` utrzymują się przez jedno żądanie w trybie Classic oraz przez jedną instancję aplikacji w trybach Worker i Dispatcher, bez modyfikowania środowiska procesu w systemie operacyjnym. `${NAME}` w `parse_ini_file()` i `parse_ini_string()` czyta tę samą warstwową tabelę. Biblioteki natywne i procesy potomne uruchomione bez jawnego argumentu środowiska dziedziczą tylko środowisko uruchomienia systemu operacyjnego; przekaż `getenv()` jako argument środowiska do `proc_open()`, aby przekazać wartości puli i `putenv()`.
+`getenv()` sprawdza najpierw lokalne dla wątku zapisy `putenv()`, potem `[http.pool.env]`, a następnie środowisko startowe procesu. `putenv()` trwa przez jedno żądanie w trybie Classic i jedną instancję aplikacji w trybie Worker lub Dispatcher bez zmieniania środowiska systemu operacyjnego. `${NAME}` w `parse_ini_file()` i `parse_ini_string()` czyta tę samą warstwową tabelę. Biblioteki natywne oraz procesy potomne bez jawnego środowiska dziedziczą wyłącznie środowisko startowe systemu operacyjnego. Przekaż `getenv()` do `proc_open()`, aby przekazać dalej wartości puli i `putenv()`.
 
-Rapira parsuje `php.ini` i wykonuje start modułów PHP (`MINIT`) raz w wątku głównym, zanim wątki workerów wejdą do swoich pul. Dlatego `${VAR}` w `php.ini`, rozszerzenia odczytujące zmienne środowiskowe podczas `MINIT` oraz zmienne startowe procesu takie jak `LD_PRELOAD` czy `MIMALLOC_*` nie widzą `[http.pool.env]`.
+Zmienne startowe procesu, takie jak `LD_PRELOAD` lub `MIMALLOC_*`, `${VAR}` w `php.ini` oraz odczyty rozszerzeń w `MINIT` uruchamiają się przed wejściem wątków workerów do swoich pul. Żadne z nich nie widzi `[http.pool.env]`.
 
 ## Sekcja `[grpc]` {#grpc}
 
-Ta sekcja włącza wywołania gRPC, gRPC-Web i Connect na jednym nasłuchu. Kompletną usługę PHP i polecenia klienta opisuje [gRPC](/pl/docs/grpc).
+Włącza gRPC, gRPC-Web i Connect na jednym nasłuchu. Zobacz [gRPC](/pl/docs/grpc).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `listen` | tekst | `"127.0.0.1:50051"` | Adres TCP lub ścieżka gniazda `unix:`. Używa tej samej składni adresu co `http.listen`. |
-| `descriptor_set` | tekst | brak, wymagane | Ścieżka lub adres URL binarnego `google.protobuf.FileDescriptorSet`, który zawiera wszystkie importowane pliki. Wartość zaczynająca się od `http://` lub `https://` to adres URL, który Rapira pobiera przy uruchomieniu; zobacz [Wczytywanie zestawu deskryptorów gRPC z adresu URL](/pl/docs/grpc#descriptor-set-url). Zbuduj zestaw poleceniem `buf build --as-file-descriptor-set` lub `protoc --include_imports`. |
-| `services` | lista tekstów | nieustawione | W pełni kwalifikowane nazwy obsługiwanych usług. Gdy klucz nie jest ustawiony, pula obsługuje usługi z plików, których nie importuje żaden inny plik zestawu. Lista nie może być pusta. |
-| `reflection` | logiczny | `false` | Włącza usługi `grpc.reflection.v1` i `v1alpha`. |
-| `default_timeout_secs` | liczba całkowita | nieustawione | Termin zakończenia wywołania, dla którego klient nie podał limitu czasu. Gdy klucz nie jest ustawiony, takie wywołanie nie ma terminu zakończenia. |
-| `max_timeout_secs` | liczba całkowita | nieustawione | Górna granica limitu czasu klienta. Gdy klucz nie jest ustawiony, granica nie istnieje. |
-| `keepalive_interval_secs` | liczba całkowita | `10` | Czas bezczynności, po którym Rapira wysyła PING keepalive HTTP/2. Nie dotyczy klientów HTTP/1.1. Zakres to od 1 do `86400`. |
-| `keepalive_timeout_secs` | liczba całkowita | `10` | Czas, przez który Rapira czeka na odpowiedź na PING. Jeśli odpowiedź nie nadejdzie w tym czasie, Rapira zamyka połączenie. Zakres to od 1 do `86400`. |
-| `interceptors` | lista tekstów | pusta | Interceptory, które działają przed PHP, w kolejności listy. Dostępne jest tylko `"auth"`. Rapira odrzuca powtórzone nazwy, nieznane nazwy i nazwy bez tabeli konfiguracji. Odrzuca też tabelę `[grpc.auth]`, której lista nie wymienia. |
+| `listen` | tekst | `"127.0.0.1:50051"` | Adres TCP lub ścieżka gniazda `unix:` (taka sama składnia jak `http.listen`; wyłącznie TCP na Windowsie). |
+| `descriptor_set` | tekst | wymagany | Ścieżka pliku lub URL `http://`/`https://` binarnego `google.protobuf.FileDescriptorSet` z importami (`buf build --as-file-descriptor-set` lub `protoc --include_imports`). Zobacz [Wczytywanie z adresu URL](/pl/docs/grpc#descriptor-set-url). |
+| `services` | lista tekstów | nieustawiony | W pełni kwalifikowane nazwy obsługiwanych usług. Domyślnie usługi w plikach nieimportowanych przez żaden inny plik w zestawie. Musi być niepusta, gdy jest ustawiona. |
+| `reflection` | boolean | `false` | Włącza `grpc.reflection.v1` i `v1alpha`. |
+| `default_timeout_secs` | liczba całkowita | nieustawiony | Termin ważności dla wywołań bez limitu czasu klienta. Brak ustawienia oznacza brak terminu ważności. |
+| `max_timeout_secs` | liczba całkowita | nieustawiony | Górny limit dla limitów czasu klienta. Brak ustawienia oznacza brak górnego limitu. |
+| `keepalive_interval_secs` | liczba całkowita | `10` | Sekundy bezczynności (`1` do `86400`) przed wysłaniem HTTP/2 keepalive PING (tylko HTTP/2). |
+| `keepalive_timeout_secs` | liczba całkowita | `10` | Sekundy (`1` do `86400`) oczekiwania na odpowiedź na PING przed zamknięciem połączenia. |
+| `interceptors` | lista tekstów | pusta | Interceptory przed PHP w kolejności listy (tylko `"auth"`). Odrzuca duplikaty, nieznane nazwy, brakujące tabele i nieużywaną sekcję `[grpc.auth]`. |
 
-Rapira wczytuje zestaw deskryptorów przy uruchomieniu przed startem workerów. Te błędy zatrzymują inicjalizację: zestaw, którego Rapira nie może odczytać, pobrać ani zdekodować, zestaw bez importowanych plików i zestaw bez usługi do obsługi. Zatrzymuje ją też wpis `services`, którego nie ma w zestawie, powtórzony wpis oraz wpis, który wskazuje usługę health lub refleksji. `default_timeout_secs` nie może być większe niż `max_timeout_secs`.
+Start kończy się błędem, jeśli Rapira nie może odczytać, pobrać lub zdekodować zestawu deskryptorów, jeśli brakuje importów albo zestaw nie definiuje żadnej usługi do obsługi. Start kończy się błędem również wtedy, gdy `services` wymienia brakującą nazwę, duplikat lub wbudowaną usługę kontroli stanu albo refleksji, lub gdy `default_timeout_secs` przekracza `max_timeout_secs`.
 
 ### Tabela `[grpc.auth]` {#grpc-auth}
 
-Interceptor `auth` przyjmuje wywołanie tylko z prawidłowym tokenem bearer. PHP nie otrzymuje odrzuconego wywołania. Stronę klienta i usługę health opisuje [uwierzytelnianie gRPC](/pl/docs/grpc#authentication).
+Wymaga prawidłowego tokena bearer przed wywołaniem PHP. Zobacz [Uwierzytelnianie](/pl/docs/grpc#authentication).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `tokens_file` | tekst | brak, wymagane | Plik z akceptowanymi tokenami. Ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Zapisz jeden token w każdej linii. Rapira usuwa białe znaki na początku i na końcu każdej linii, a następnie pomija puste linie i linie zaczynające się od `#`. Każdy token musi być [tokenem bearer według RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-2.1). Plik musi zawierać co najmniej jeden token. |
+| `tokens_file` | tekst | wymagany | Ścieżka do pliku z jednym [tokenem bearer RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-2.1) na wiersz (co najmniej jeden token). Ścieżki względne używają katalogu pliku konfiguracyjnego jako podstawy. Przycina białe znaki oraz pomija puste wiersze i komentarze `#`. |
 
 ### Tabela `[grpc.pool]` {#grpc-pool}
 
-Ta tabela używa [kluczy i wartości domyślnych puli HTTP](#http-pool), z wymaganym `entrypoint` i `mode = "dispatcher"`. Tryby Classic i Worker są odrzucane. Liczba workerów, ponowne uruchamianie aplikacji, zegar wykonania i watchdog dotyczą tej puli niezależnie. Tabela `[grpc.pool.env]` ustawia zmienne środowiskowe dla workerów gRPC według tych samych reguł co [Tabela `[http.pool.env]`](#http-pool-env).
+Używa tych samych kluczy i wartości domyślnych co [`[http.pool]`](#http-pool) z wymaganym `entrypoint` i `mode = "dispatcher"` (Rapira odrzuca tryby Classic i Worker). `[grpc.pool.env]` stosuje te same reguły co [`[http.pool.env]`](#http-pool-env).
 
-HTTP i gRPC mogą działać razem na ZTS PHP. Każdy nasłuch używa własnej puli i skryptu wejściowego. Rapira czyta zestaw deskryptorów i plik tokenów raz, przy starcie. Uruchom ponownie Rapirę, aby wczytać zmieniony plik lub zmieniony zestaw pod adresem URL. Przeładowanie zachowuje stare dane.
+HTTP i gRPC mogą działać razem w jednym serwerze z osobnymi pulami i skryptami wejściowymi. Rapira wczytuje zestaw deskryptorów i plik tokenów raz przy starcie; zrestartuj Rapirę po ich zmianie.
 
 ## Sekcja `[observability]` {#observability}
 
-Ta sekcja uruchamia nasłuch w osobnym wątku (`rapira-obs`) w procesie serwera, aby serwować metryki i sondy stanu przez HTTP. Ten wątek nie wykonuje kodu PHP. Ta sekcja nie jest tabelą wtyczki, więc plik nadal wymaga `[http]` lub `[grpc]`. Punkty końcowe i metryki opisuje [Metryki i kontrole stanu](/pl/docs/observability).
+Uruchamia dedykowany wątek bez PHP (`rapira-obs`) serwujący metryki oraz sondy stanu przez HTTP. Wymaga `[http]` lub `[grpc]` w tym samym pliku. Zobacz [Metryki i kontrole stanu](/pl/docs/observability).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `listen` | tekst | brak, wymagane | Adres nasłuchu. Używa tej samej składni co `http.listen`. Użyj adresu, którego nie używają nasłuchy `http` i `grpc`. |
-| `keepalive_timeout_secs` | liczba całkowita | `60` | Limit czasu na odebranie nagłówków żądania. Obejmuje czekanie na bezczynnym połączeniu. Zakres to od 1 do `86400`. |
-| `[observability.metrics]` | pusta tabela | brak | Włącza `GET /metrics` w formacie tekstowym Prometheus. |
-| `[observability.probes]` | pusta tabela | brak | Włącza `GET /livez` i `GET /readyz`. |
+| `listen` | tekst | wymagany | Adres bindowania w składni `http.listen` (wyłącznie TCP na Windowsie). Nie może kolidować z `http` ani `grpc`. |
+| `keepalive_timeout_secs` | liczba całkowita | `60` | Limit czasu (`1` do `86400`) dla bezczynnego oczekiwania i odczytów nagłówków. |
+| `[observability.metrics]` | pusta tabela | nieobecna | Włącza `GET /metrics` w formacie tekstowym Prometheus. |
+| `[observability.probes]` | pusta tabela | nieobecna | Włącza `GET /livez` i `GET /readyz`. |
 
-Ustaw co najmniej jedną z tych dwóch podtabel. Podtabele nie przyjmują kluczy.
+Włącz co najmniej jedną podtabelę. Żadna podtabela nie przyjmuje kluczy.
 
 ## Sekcja `[server]`
 
-Ta sekcja określa ustawienia całego serwera dla procesu Rapiry. Plik jednostki systemd opisuje [wdrożenie produkcyjne](/pl/docs/deployment).
+Ustawienia procesu dla całego serwera. Zobacz [Wdrożenie produkcyjne](/pl/docs/deployment).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `pidfile` | tekst | brak | Plik na identyfikator procesu serwera. Ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Wysyłaj sygnały procesu na ten identyfikator. Zobacz [model procesów](/pl/docs/process-model). |
-| `stop_timeout_secs` | liczba całkowita | `30` | Całkowity termin zakończenia zamykania w sekundach, od `1` do `86400`. |
+| `pidfile` | tekst | brak | Plik przechowujący PID serwera dla skryptów sygnałów. Ścieżki względne używają katalogu pliku konfiguracyjnego jako podstawy. |
+| `stop_timeout_secs` | liczba całkowita | `30` | Łączny termin zamknięcia w sekundach (`1` do `86400`). |
 
-Otwarte połączenia mają czas na zakończenie przez `stop_timeout_secs` minus pięć sekund lub przez połowę limitu zatrzymywania, jeśli wynosi on poniżej dziesięciu sekund. Domyślny budżet na obsługę bieżących połączeń to 25 sekund, co pozostawia 5 sekund na zamknięcie PHP.
+Połączenia wygasają przez `stop_timeout_secs - 5` sekund lub przez połowę `stop_timeout_secs`, gdy wartość jest poniżej 10 sekund. Domyślne `30` sekund daje 25 sekund na wygaszanie i 5 sekund na zamknięcie PHP.
 
-## Sekcja `[log]`
+## Sekcja `[log]` {#log}
 
-Ta sekcja steruje poziomem i formatem logów stderr. Cele, formaty i poziomy diagnostyki PHP opisują [Logi](/pl/docs/logging).
+Steruje logowaniem na stderr. Zobacz [Logi](/pl/docs/logging).
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
-| `level` | `"error"` \| `"warn"` \| `"info"` \| `"debug"` \| `"trace"` | `"error"` | Poziom szczegółowości, wspólny od razu dla wszystkich celów. |
-| `format` | `"plain"` \| `"json"` | `"plain"` | Format rekordu. Wyjście `plain` zawiera czytelne linie i może używać kolorów. Wyjście JSON zawiera jeden obiekt na linię. |
-| `[log.targets]` | tabela cel na poziom | pusta | Nadpisania poziomu logowania dla celów. Klucze dopasowują się do prefiksów celów. Listę celów opisują [Logi](/pl/docs/logging#nadpisania-dla-poszczegolnych-celow). |
+| `level` | `"error"` \| `"warn"` \| `"info"` \| `"debug"` \| `"trace"` | `"error"` | Globalny poziom logowania dla wszystkich celów. |
+| `format` | `"plain"` \| `"json"` | `"plain"` | Czytelne linie terminalowe (`plain`) lub jeden obiekt JSON na wiersz (`json`). |
+| `[log.targets]` | tabela cel na poziom | pusta | Nadpisania poziomu dopasowywane po prefiksie dla poszczególnych celów. Zobacz [Nadpisania dla poszczególnych celów](/pl/docs/logging#per-target-overrides). |
 
-Klucz `[log.targets]` może zawierać litery, cyfry, `_`, `:`, `.` i `-`. Musi zaczynać się literą, cyfrą lub `_`. Rapira odrzuca inne znaki, ponieważ filtr logów może odczytać je jako składnię. Klucz celu zawierający `:` lub `.` musi być ujęty w cudzysłów, ponieważ TOML nie zezwala na te znaki w prostym kluczu bez cudzysłowu. Na przykład:
+Klucze `[log.targets]` muszą zaczynać się od litery, cyfry lub `_` i zawierać wyłącznie litery, cyfry, `_`, `:`, `.` albo `-`. W TOML ujmuj w cudzysłów klucze zawierające `:` lub `.`:
 
 ```toml
 [log.targets]
 "h2::proto" = "debug"
 ```
 
-`RUST_LOG` i `NO_COLOR` wpływają tylko na wyjście stderr. `RUST_LOG` zastępuje cały filtr stderr podczas jednego uruchomienia. Niepusta wartość `NO_COLOR` wyłącza kolory formatu `plain`.
+`RUST_LOG` zastępuje `level` i `[log.targets]` dla jednego uruchomienia. Niepusty `NO_COLOR` wyłącza kolory ANSI w formacie `plain`.
 
-## Nieznane klucze są odrzucane
+## Reguły walidacji
 
-Rapira akceptuje tylko udokumentowane tabele i klucze. Na przykład `[htttp]` albo `lissten = ":8000"` zatrzymuje inicjalizację. Błąd wskazuje nieznaną nazwę. Każdy klucz należy do jednej tabeli. Na przykład `max_requests` należy do `[http.pool]`, a `pidfile` należy do `[server]`. Tabela `env` puli (`[http.pool.env]` lub `[grpc.pool.env]`) jest wyjątkiem: przyjmuje każdą nazwę zmiennej środowiskowej jako klucz i odrzuca pustą nazwę, nazwę zawierającą `=` lub NUL oraz wartość zawierającą NUL.
-
-Rapira sprawdza również wartości. Odrzuca nieobsługiwane wartości i nie zastępuje ich wartościami domyślnymi. Na przykład odrzuca `level = "verbose"` i `format = "pretty"`. Liczby workerów, rozmiary treści i limity przesyłanych plików muszą wynosić co najmniej 1. Każdy klucz `*_secs` musi mieć wartość od 1 do `86400`. Tylko `request_terminate_timeout_secs` przyjmuje też `0`.
+Rapira odrzuca nieznane tabele, nieznane klucze, błędnie umieszczone klucze i nieprawidłowe wartości przy starcie zamiast wracać do wartości domyślnych. Jedynymi tabelami z otwartymi kluczami są `[http.pool.env]`, `[grpc.pool.env]` i `[log.targets]`. Tabele `env` pul odrzucają puste nazwy, nazwy z `=` lub NUL oraz wartości z NUL. `[log.targets]` akceptuje nazwy celów zgodne z [`[log]`](#log). Liczby workerów, rozmiary treści i limity uploadu muszą wynosić co najmniej `1`; każdy klucz `*_secs` musi mieścić się od `1` do `86400` (`request_terminate_timeout_secs` akceptuje też `0`).
 
 > [!WARNING]
-> Rapira czyta plik konfiguracyjny tylko przy starcie. Przeładowanie przez `SIGHUP` lub `SIGUSR2` nie czyta go ponownie. Uruchom ponownie Rapirę, aby zastosować zmieniony plik.
+> Rapira odczytuje `rapira.toml` raz przy starcie. Sygnały przeładowania (`SIGHUP`, `SIGUSR2`) nie wczytują ponownie konfiguracji; zrestartuj Rapirę po edycji `rapira.toml`.
 
 ## Ścieżki względne {#relative-paths}
 
-Ścieżki systemu plików obejmują skrypty wejściowe obu pul, `grpc.descriptor_set`, `grpc.auth.tokens_file`, `server.pidfile`, `http.static.root`, `http.sendfile.root`, `http.uploads.dir` oraz względne ścieżki nasłuchu `unix:`. Każda ścieżka względna używa katalogu pliku konfiguracyjnego jako podstawy. Na przykład ustaw `entrypoint = "app/worker.php"` w `/etc/rapira/rapira.toml`. Rapira użyje wtedy `/etc/rapira/app/worker.php`. Wartość `grpc.descriptor_set`, która zaczyna się od `http://` lub `https://`, jest adresem URL, a nie ścieżką.
+Ścieżki względne rozwiązują się względem katalogu zawierającego `rapira.toml` dla: punktów wejścia pul, ścieżek plikowych `grpc.descriptor_set`, `grpc.auth.tokens_file`, `server.pidfile`, `http.static.root`, `http.sendfile.root`, `http.uploads.dir` oraz względnych ścieżek nasłuchu `unix:`. Wartość `grpc.descriptor_set` zaczynająca się od `http://` lub `https://` jest adresem URL, a nie ścieżką pliku.
 
-W spakowanym pliku binarnym działającym z VFS `/app` w pamięci ścieżki względne rozwiązują się pod `/app` dla skryptów wejściowych obu pul, `http.static.root`, `http.sendfile.root`, ścieżek plikowych `grpc.descriptor_set` oraz `grpc.auth.tokens_file`. Klucze `http.uploads.dir`, `server.pidfile` i gniazda nasłuchu `unix:` zawsze używają systemu plików hosta i muszą wskazywać zapisywalne ścieżki na hoście. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
+Gdy spakowany plik binarny działa z VFS `/app`, ścieżki względne rozwiązują się pod `/app` dla punktów wejścia, `http.static.root`, `http.sendfile.root`, ścieżek plikowych `grpc.descriptor_set` i `grpc.auth.tokens_file`. `http.uploads.dir`, `server.pidfile` i gniazda `unix:` zawsze używają zapisywalnych ścieżek hosta. Zobacz [Pakowanie aplikacji](/pl/docs/packing#vfs).
 
 > [!TIP]
-> Przechowuj plik konfiguracyjny `rapira.toml` w aplikacji. Zapisuj jego ścieżki względem pliku konfiguracyjnego. Możesz przenieść katalog aplikacji. Te ścieżki się nie zmieniają.
+> Trzymanie `rapira.toml` wewnątrz katalogu aplikacji pozwala zapisywać przenośne ścieżki względne, które nadal działają po przeniesieniu katalogu.

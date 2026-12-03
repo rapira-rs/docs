@@ -1,64 +1,56 @@
 ---
 title: Tryby wykonania
-description: "Działanie trybów Classic, Worker i Dispatcher, wybór trybu i odczyt trybu w trakcie pracy."
+description: "Działanie trybów Classic, Worker i Dispatcher, wybór trybu i identyfikacja w czasie działania."
 ---
 
-Pula HTTP uruchamia PHP w jednym z trzech trybów wykonania. [Pula gRPC](./grpc) używa trybu Dispatcher.
+Pula HTTP uruchamia PHP w jednym z trzech trybów wykonania. [Pula gRPC](/pl/docs/grpc) zawsze używa trybu Dispatcher.
 
-| Tryb | Opis |
+| Tryb | Zachowanie |
 | --- | --- |
-| [Classic](/pl/docs/classic) | Skrypt wejściowy wykonuje się w nowym żądaniu PHP za każdym razem, tak jak pod php-fpm. |
-| [Worker](/pl/docs/worker) | Trwały skrypt obsługuje żądania w pętli. Rapira ponownie wypełnia zmienne superglobalne dla każdego żądania. |
-| [Dispatcher](/pl/docs/dispatcher) | Worker pobiera każde żądanie przez wywołanie API i używa obiektu żądania zamiast zmiennych superglobalnych. |
+| [Classic](/pl/docs/classic) | Za każdym razem uruchamia skrypt wejściowy w nowym żądaniu PHP, jak php-fpm. |
+| [Worker](/pl/docs/worker) | Inicjalizuje aplikację raz i obsługuje żądania w pętli, wypełniając na nowo zmienne superglobalne PHP. |
+| [Dispatcher](/pl/docs/dispatcher) | Inicjalizuje aplikację raz i dostarcza każde żądanie jako obiekt przez wywołanie API. |
 
-Nazwy trybów to wartości klucza `http.pool.mode` i przypadki enuma `Rapira\Mode`. Classic usuwa stan żądania aplikacji po każdym żądaniu. Worker i Dispatcher utrzymują jedną zainicjalizowaną aplikację przez wiele żądań. Stan aplikacji i jej zależności od API określają, których trybów aplikacja może używać.
+Te nazwy trybów to wartości `http.pool.mode` oraz przypadki typu wyliczeniowego `Rapira\Mode`. Classic czyści stan aplikacji po każdym żądaniu. Worker i Dispatcher utrzymują jedną zainicjalizowaną aplikację między żądaniami.
 
 ## Classic
 
-Skrypt wejściowy wykonuje się w nowym żądaniu PHP za każdym razem, tak jak pod php-fpm. Rapira wypełnia zmienne superglobalne, wykonuje skrypt, wysyła odpowiedź, a następnie usuwa stan żądania. Trwałe połączenia i stan rozszerzeń pozostają w wątku workera.
-
-Istniejąca aplikacja może działać bez zmian w kodzie, gdy Rapira zastępuje php-fpm. Rapira osadza PHP w procesie serwera i nie używa FastCGI.
-
-Więcej informacji znajdziesz w [trybie Classic](/pl/docs/classic).
+Rapira uruchamia skrypt wejściowy za każdym razem w nowym żądaniu PHP, ponownie wypełnia zmienne superglobalne, wysyła odpowiedź i czyści stan żądania. Trwałe połączenia oraz stan rozszerzeń pozostają w wątku workera. Istniejące aplikacje php-fpm działają bez zmian w kodzie, z PHP osadzonym bezpośrednio w procesie serwera zamiast przez FastCGI. Zobacz [Tryb Classic](/pl/docs/classic).
 
 ## Worker
 
-Worker używa tych samych interfejsów żądania i odpowiedzi co Classic. Aplikacja odczytuje zmienne superglobalne i może używać `echo` dla odpowiedzi. Skrypt workera inicjalizuje aplikację raz, a następnie uruchamia pętlę. Dla każdego żądania Rapira ponownie wypełnia zmienne superglobalne i uruchamia handler. Obiekty, które skrypt tworzy poza pętlą, pozostają dostępne.
+Tryb Worker używa tych samych zmiennych superglobalnych oraz funkcji wyjścia (`echo`, `header()`) co tryb Classic. Skrypt wejściowy inicjalizuje aplikację raz i czeka w pętli. Dla każdego żądania Rapira wypełnia na nowo zmienne superglobalne i wywołuje handler.
 
-Inicjalizacja wykonuje się raz dla każdego workera, a nie raz dla każdego żądania. Może to skrócić czas żądania. Jednak właściwości statyczne, singletony i stan globalny pozostają dla następnego żądania. Ustaw [`http.pool.max_requests`](/pl/docs/configuration), aby ponownie uruchomić instancję aplikacji po określonej liczbie żądań. To ogranicza wpływ wycieku pamięci.
-
-O skrypcie workera i jego pętli przeczytasz w [trybie Worker](/pl/docs/worker). O obsłudze żądań i odpowiedzi przeczytasz w [HTTP](/pl/docs/http).
+Inicjalizacja wykonuje się raz na instancję aplikacji, a nie dla każdego żądania, co zmniejsza opóźnienia żądań. Właściwości statyczne, singletony i stan globalny utrzymują się między żądaniami. Ustaw [`http.pool.max_requests`](/pl/docs/configuration#http-pool), aby poddawać recyklingowi instancje aplikacji i ograniczać wycieki pamięci. Zobacz [Tryb Worker](/pl/docs/worker) i [HTTP](/pl/docs/http).
 
 ## Dispatcher
 
-W trybie Dispatcher skrypt workera pobiera każdą jednostkę pracy przez wywołanie API. `Rapira\get_dispatcher()` zwraca dyspozytora puli, a jego metoda `receive()` czeka na kolejną jednostkę. We wtyczce HTTP każda jednostka to `Rapira\Http\Exchange`. Obiekt exchange daje obiekt `Rapira\Http\Request` i ma metody, które zapisują odpowiedź. We wtyczce gRPC każda jednostka to `Rapira\Grpc\UnaryCall` lub `Rapira\Grpc\ServerStreamingCall`.
+W trybie Dispatcher skrypt wejściowy pobiera każdą jednostkę pracy przez `\Rapira\get_dispatcher()->receive()`. Pule HTTP dostarczają obiekty `Rapira\Http\Exchange` (opakowujące `Rapira\Http\Request` i metody odpowiedzi). Pule gRPC dostarczają obiekty `Rapira\Grpc\UnaryCall` lub `Rapira\Grpc\ServerStreamingCall`.
 
-Aplikacja może przekazać obiekt żądania do funkcji lub middleware. Rapira nie wypełnia zmiennych superglobalnych w tym trybie. Aplikacja, która odczytuje zmienne superglobalne, potrzebuje trybu Worker albo adaptera, który kopiuje dane żądania do tych zmiennych. `echo` i inne wyjście PHP nie trafiają do klienta. Rapira zapisuje to wyjście do logu w celu `php` na poziomie `info`.
+Rapira nie wypełnia zmiennych superglobalnych w tym trybie. Kod odczytujący zmienne superglobalne wymaga trybu Worker lub adaptera. Wyjście PHP z `echo` trafia do celu logowania `php` na poziomie `info` zamiast do klienta.
 
-Każdy worker obsługuje jedną jednostkę pracy naraz. Zakończ bieżącą jednostkę, zanim ponownie wywołasz `receive()`. Aby obsługiwać więcej żądań jednocześnie, zwiększ `http.pool.workers`.
+Zakończ bieżącą jednostkę pracy przed kolejnym wywołaniem `receive()`. Zwiększ `http.pool.workers` lub `grpc.pool.workers`, aby obsługiwać więcej jednostek współbieżnie. Zobacz [Tryb Dispatcher](/pl/docs/dispatcher) i [gRPC](/pl/docs/grpc).
 
-Pętlę, API żądania i odpowiedzi oraz wyjątki opisuje [tryb Dispatcher](/pl/docs/dispatcher). API wywołań gRPC opisuje [gRPC](/pl/docs/grpc).
+## `$_SERVER` przed pierwszym żądaniem {#server-before-the-first-request}
 
-## `$_SERVER` przed pierwszym żądaniem
-
-W trybach Worker i Dispatcher skrypt wejściowy startuje przed pierwszym żądaniem. W tym momencie Rapira wypełnia `$_SERVER` tak jak PHP CLI dla `php entrypoint.php`.
+W trybach Worker i Dispatcher skrypt wejściowy uruchamia się przed pierwszym żądaniem. Przy starcie Rapira wypełnia `$_SERVER` tak jak PHP CLI dla `php entrypoint.php`:
 
 | Klucz | Wartość |
 | --- | --- |
-| Każda zmienna środowiskowa puli i procesu | Wartość z [tabeli env puli](/pl/docs/configuration#http-pool-env) lub ze środowiska startowego |
+| Zmienne środowiskowe puli i procesu | Wartości z [`[http.pool.env]`](/pl/docs/configuration#http-pool-env), `[grpc.pool.env]` lub środowiska startowego |
 | `PHP_SELF`, `SCRIPT_NAME`, `SCRIPT_FILENAME`, `PATH_TRANSLATED` | Bezwzględna ścieżka skryptu wejściowego |
 | `DOCUMENT_ROOT` | Pusty ciąg znaków |
 | `REQUEST_TIME`, `REQUEST_TIME_FLOAT` | Czas startu skryptu wejściowego |
-| `argv` | Lista, która zawiera bezwzględną ścieżkę skryptu wejściowego |
+| `argv` | Lista zawierająca bezwzględną ścieżkę skryptu wejściowego |
 | `argc` | `1` |
 
-`$_SERVER` otrzymuje zmienne środowiskowe, gdy `variables_order` zawiera `S`. `$_ENV` otrzymuje je tylko wtedy, gdy `variables_order` zawiera `E`. Wartość produkcyjna `GPCS` nie zawiera `E`. Ścieżka skryptu wejściowego zastępuje zmienną środowiskową o tej samej nazwie, na przykład `SCRIPT_FILENAME`. Zmienne globalne `$argv` i `$argc` zawierają te same wartości co `$_SERVER`.
+`$_SERVER` otrzymuje zmienne środowiskowe, gdy `variables_order` zawiera `S`. `$_ENV` otrzymuje je wyłącznie wtedy, gdy `variables_order` zawiera `E` (produkcyjne `GPCS` pomija `E`). Ścieżka skryptu wejściowego zastępuje dowolną zmienną środowiskową o tej samej nazwie, na przykład `SCRIPT_FILENAME`. `$argv` i `$argc` odpowiadają `$_SERVER`.
 
-W trybie Dispatcher `$_SERVER` zachowuje te wartości do ponownego startu skryptu wejściowego. Dane żądania znajdują się w obiekcie żądania. W trybie Worker Rapira ponownie wypełnia `$_SERVER` wpisami z [`[http.pool.env]`](/pl/docs/configuration#http-pool-env) oraz danymi żądania dla każdego żądania. Zmienne żądania nadpisują wpisy puli o tej samej nazwie, a `SCRIPT_NAME` zawiera nazwę skryptu wejściowego z początkowym ukośnikiem. W trybie Classic `$_SERVER` każdego żądania zawiera również zmienne z `[http.pool.env]` i żadnych innych zmiennych środowiskowych.
+W trybie Dispatcher `$_SERVER` zachowuje te wartości startowe do restartu skryptu wejściowego, a dane żądania znajdują się w obiekcie żądania. W trybie Worker Rapira w każdym żądaniu wypełnia `$_SERVER` na nowo wpisami z [`[http.pool.env]`](/pl/docs/configuration#http-pool-env) oraz danymi żądania. Zmienne żądania nadpisują wpisy puli o tej samej nazwie, a `SCRIPT_NAME` zawiera `/<entry-script>`. W trybie Classic `$_SERVER` każdego żądania również zawiera wyłącznie wpisy [`[http.pool.env]`](/pl/docs/configuration#http-pool-env) i żadnych innych zmiennych środowiskowych procesu.
 
-## Odczyt trybu w trakcie pracy
+## Odczyt trybu w czasie działania {#reading-the-mode-at-runtime}
 
-`Rapira\get_mode()` zwraca tryb puli jako przypadek `Rapira\Mode`. Przypadki to `Classic`, `Worker` i `Dispatcher`. Przypadek to tryb puli workera i nie zmienia się w trakcie działania serwera. Funkcja nie przyjmuje argumentów ani nie rzuca wyjątków. Skrypt wejściowy może jej użyć do obsługi wielu trybów.
+`\Rapira\get_mode()` zwraca tryb puli jako przypadek enuma `Rapira\Mode` (`Classic`, `Worker` lub `Dispatcher`). Nie przyjmuje argumentów i nigdy nie rzuca wyjątków. Rapira odczytuje tryb raz przy starcie i ignoruje przeładowania, więc w celu zmiany trybu zrestartuj serwer.
 
 ```php
 <?php
@@ -75,20 +67,9 @@ match (\Rapira\get_mode()) {
 };
 ```
 
-<section class="faq-section">
-<details class="faq-item">
-<summary>Dlaczego tryb nie zmienia się w trakcie działania serwera?</summary>
-<div class="faq-answer">
-
-Rapira odczytuje tryb puli, zanim uruchomi interpreter. Wszystkie żądania w tym workerze zwracają ten sam przypadek. Przeładowanie nie odczytuje ponownie `rapira.toml`. Aby zmienić tryb, uruchom ponownie Rapirę.
-
-</div>
-</details>
-</section>
-
 ## Wybór trybu
 
-Klucz `mode` tabeli puli wybiera tryb. Wartość domyślna to `dispatcher`. Ustaw tryb jawnie w `rapira.toml`.
+Klucz `mode` w `[http.pool]` wybiera tryb HTTP (domyślnie `"dispatcher"`). Ustaw go jawnie w `rapira.toml`:
 
 ```toml
 [http]
@@ -96,20 +77,18 @@ listen = "127.0.0.1:8000"
 
 [http.pool]
 entrypoint = "public/index.php"
-mode = "classic"                      # Use "classic", "worker", or "dispatcher". Default: "dispatcher".
+mode = "classic"                      # "classic", "worker" lub "dispatcher". Domyślnie: "dispatcher".
 ```
 
 ```sh
 rapira serve rapira.toml
 ```
 
-Pula HTTP obsługuje wszystkie trzy tryby. Pula gRPC obsługuje tylko `dispatcher`. Inna wartość `grpc.pool.mode` zatrzymuje Rapirę przy starcie z błędem.
+Pula HTTP obsługuje wszystkie trzy tryby. Pula gRPC obsługuje wyłącznie `"dispatcher"` i odrzuca inne wartości przy starcie.
 
-W trybach Worker i Dispatcher skrypt wejściowy musi pobierać żądania w pętli. Jeśli skrypt zakończy się, zanim pobierze żądanie, rozruch kończy się błędem. Zwykły skrypt wejściowy php-fpm kończy się w ten sposób w trybie domyślnym. Co Rapira robi po nieudanym rozruchu, opisuje [model procesów](/pl/docs/process-model).
+W trybach Worker i Dispatcher skrypt wejściowy musi odbierać przychodzące żądania w pętli. Jeśli zwykły skrypt php-fpm zakończy działanie przed przyjęciem żądania, Rapira zliczy nieudany rozruch. Zobacz [Zarządzanie pulą](/pl/docs/process-model#pool-management).
 
-Kod i zależności aplikacji mogą ograniczyć wybór. Użyj Classic, jeśli stan globalny nie może pozostać między żądaniami. Kod, który odczytuje zmienne superglobalne, nie może używać Dispatcher bez adaptera. Niektóre integracje frameworków obsługują tryb Worker. Opisane integracje zawiera sekcja [Frameworki](/pl/docs/frameworks/).
-
-Tryb dotyczy całej puli, więc wszystkie trasy w tej puli używają tego samego trybu. Pule HTTP i gRPC mogą używać różnych trybów w jednym serwerze. Uruchom niezgodne trasy HTTP w osobnej instancji Rapiry w trybie Classic. Więcej informacji zawiera [Konfiguracja](/pl/docs/configuration) i [opis CLI](/pl/docs/cli).
+Użyj Classic, gdy stan globalny nie może utrzymywać się między żądaniami. Użyj Worker, gdy aplikacja czyta zmienne superglobalne i czysto resetuje stan żądania (zobacz [Frameworki](/pl/docs/frameworks/)). Jeden tryb dotyczy całej puli. Pule HTTP i gRPC mogą używać różnych trybów w jednym serwerze. Niezgodne trasy HTTP uruchamiaj w osobnej instancji Classic.
 
 > [!TIP]
-> Zacznij od Classic podczas zastępowania php-fpm. Sprawdź działanie aplikacji. Wybierz Worker po potwierdzeniu, że aplikacja inicjalizuje się prawidłowo i nie zachowuje stanu żądania.
+> Zacznij od trybu Classic podczas migracji z php-fpm. Przełącz się na tryb Worker po potwierdzeniu, że aplikacja resetuje stan żądania między kolejnymi żądaniami.

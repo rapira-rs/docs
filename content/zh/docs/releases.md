@@ -3,15 +3,13 @@ title: 版本发布
 description: "Rapira 各版本的重要变更、破坏性变更、升级指南与示例。"
 ---
 
-本页面列出每个 Rapira 版本的重要变更、迁移步骤以及可运行的示例。所有二进制文件和校验和请参阅 [GitHub Releases](https://github.com/rapira-rs/rapira/releases) 页面，或打开[下载页](/zh/download/)。
+打开[下载页](/zh/download/)获取 Linux、macOS 和 Windows 的二进制文件、软件包和 SHA-256 校验和。
 
 ## v0.10.0 {#v0-10-0}
 
 Rapira v0.10.0 迁移到单进程 ZTS worker 线程运行时，并增加了 gRPC 服务端流式传输和远程描述符 URL 支持。它还引入了带有内存 `/app` VFS 的 `rapira pack`、内置 HTTP 压缩中间件、PHP 8.6、静态 Linux 二进制文件以及 Distroless 容器镜像。
 
 ### 破坏性变更与升级指南 {#v0-10-0-breaking-changes icon="warning" badge="breaking"}
-
-从 v0.9 升级前，请逐项检查以下破坏性变更。
 
 #### 1. 更新 `rapira.toml` 的服务器与线程池键 {icon="warning"}
 
@@ -61,21 +59,19 @@ workers = 4
 
 #### 2. 将自托管的嵌入式 PHP 切换为 ZTS 并检查 OPcache 版本 {icon="warning"}
 
-Rapira 现在在单个服务器进程内将 PHP worker 作为线程运行。发布版二进制文件、软件包和容器镜像已默认随附线程安全（ZTS）PHP。
+单个服务器进程现在将 PHP worker 作为[线程](/zh/docs/process-model/)运行。发布版二进制文件、软件包和容器镜像已随附线程安全（ZTS）PHP。
 
-- 如果你从源码构建 PHP，请使用 `--enable-zts --disable-zend-signals --enable-embed=shared` 进行配置。请参阅[从源码构建](/zh/docs/intro/build-from-source/)。
-- NTS `libphp` 构建仍可运行，但只允许一个线程池，并将 `workers` 限制为 `1`。
+- 在 Linux 和 macOS 上从源码构建时，请使用 `--enable-zts --disable-zend-signals --enable-embed=shared` 配置 PHP。请参阅[从源码构建](/zh/docs/intro/build-from-source/)。
+- 在 Linux 或 macOS 上自定义构建的 NTS `libphp` 仍可运行，但只允许一个线程池，并将 `workers` 限制为 `1`。
 
 > [!WARNING]
 > **多 worker 启用 OPcache 的版本要求**
 >
 > 在启用 OPcache 的情况下，所有线程池的总 worker 数超过 1 个时，需要 PHP **8.4.29**、**8.5.14**、**8.6.1** 或更高版本。在较旧的补丁版本上，请将总 worker 数设为 `1`，或设置 `opcache.enable = 0`。
 
-关于线程如何共享服务器进程，请参阅[进程模型](/zh/docs/process-model/)。
-
 #### 3. 更新 Dockerfile 以使用完整的 ZTS 镜像并适配 `redis` 移除 {icon="warning"}
 
-`ghcr.io/rapira-rs/rapira:php8.x` 现在是一个包含 ZTS PHP 的完整 Debian Trixie 镜像，而不再是仅用于 `COPY --from` 的 `scratch` 产物镜像。Rapira 也移除了 `redis` PHP 扩展，因为该扩展在 ZTS PHP 下不安全。
+`ghcr.io/rapira-rs/rapira` 标签（`php8.4`、`php8.5`、`php8.6`）现在是完整的 Debian Trixie ZTS 镜像，而不再是用于 `COPY --from` 的 `scratch` 产物镜像。它们基于[官方 PHP 镜像](https://hub.docker.com/_/php)（`php:8.4-zts-trixie`、`php:8.5-zts-trixie` 和 `php:8.6-cli-trixie`）构建。Rapira 也移除了 `redis` PHP 扩展，因为 `redis` 在 ZTS PHP 下不安全。
 
 请将 `COPY --from` 镜像层替换为 `FROM ghcr.io/rapira-rs/rapira:php8.6` 或 `FROM ghcr.io/rapira-rs/rapira:php8.6-distroless`：
 
@@ -87,7 +83,7 @@ CMD ["rapira", "serve", "/app/rapira.toml"]
 ```
 
 > [!WARNING]
-> 如果你的应用使用了 `redis` 扩展，请改用 Predis 等纯 PHP 客户端，或自行构建支持 ZTS 的扩展层。请参阅 [Docker](/zh/docs/intro/installation/#docker) 和 [Distroless](/zh/docs/intro/installation/#distroless)。
+> 请将 `redis` 扩展替换为 Predis 等纯 PHP 客户端，或构建支持 ZTS 的扩展。请参阅 [Docker](/zh/docs/intro/installation/#docker) 和 [Distroless](/zh/docs/intro/installation/#distroless)。
 
 #### 4. 移除已删除的 Prometheus 指标 {icon="warning"}
 
@@ -101,7 +97,7 @@ CMD ["rapira", "serve", "/app/rapira.toml"]
 
 #### 5. 不要在调用结束之后继续保留 `$call->getResponseMetadata()` {icon="warning"}
 
-在 gRPC 插件中，`$call->getResponseMetadata()` 现在返回调用对象本身（`UnaryCall` 或 `ServerStreamingCall`）。不要将该返回值保存在对象属性或静态变量中跨迭代保留。
+在 gRPC 插件中，`$call->getResponseMetadata()` 返回调用对象本身（`UnaryCall` 或 `ServerStreamingCall`）。不要将该返回值保存在对象属性或静态变量中跨迭代保留。
 
 ```php
 $call->getResponseMetadata()->addHeader('x-server', 'rapira');
@@ -112,13 +108,13 @@ $call->respond($payload);
 
 #### 6. 在 HTTP Dispatcher 模式下校验 `Content-Length` 头 {icon="warning"}
 
-如果 `content-length` 重复或不是非负整数，`Exchange::writeHead()` 现在会抛出 `\ValueError`。请在调用 `writeHead()` 前移除重复的 `Content-Length` 项。请参阅 [Dispatcher 模式](/zh/docs/dispatcher/)。
+如果 `content-length` 重复或不是非负整数，`Exchange::writeHead()` 会抛出 `\ValueError`。请在调用 `writeHead()` 前移除重复的 `Content-Length` 项。请参阅 [Dispatcher 模式](/zh/docs/dispatcher/)。
 
 ---
 
 ### gRPC 服务端流式传输与远程描述符集 {#v0-10-0-grpc icon="stream" badge="major"}
 
-Rapira 现在通过 gRPC、二进制 gRPC-Web 和 Connect 流式传输提供服务端流式 RPC。`GrpcDispatcher::receive()` 会返回 `UnaryCall` 或 `ServerStreamingCall`。
+Rapira 通过 gRPC、二进制 gRPC-Web 和 Connect 流式传输提供服务端流式 RPC。`GrpcDispatcher::receive()` 返回 `UnaryCall` 或 `ServerStreamingCall`。
 
 在 `proto/echo.proto` 中定义一个服务端流式方法并构建描述符集：
 
@@ -207,14 +203,14 @@ grpcurl -plaintext -H 'authorization: Bearer ci.deploy-token' -d '{"text":"hello
 
 `rapira pack` 将你的 PHP 应用、`rapira.toml` 以及可选的 `php.ini` 嵌入到 64 位 Linux ELF 或 macOS Mach-O 的 `rapira` 二进制文件中。
 
-打包一个应用目录并直接从内存中运行生成的可执行文件：
+打包一个应用目录，然后直接从内存中运行生成的可执行文件：
 
 ```bash
 rapira pack . -o dist/my-app --php-ini php.ini
 ./dist/my-app
 ```
 
-配合 `--base` 使用[静态 Linux 二进制文件](/zh/docs/intro/installation/#static-linux)，即可创建嵌入了 PHP 和你的应用的单个自包含可执行文件：
+将[静态 Linux 二进制文件](/zh/docs/intro/installation/#static-linux)与 `--base` 结合使用，可创建嵌入了 PHP 和应用的单个自包含可执行文件：
 
 ```bash
 rapira pack . -o dist/my-app --base ./rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira
@@ -236,7 +232,7 @@ rapira pack . -o dist/my-app --base ./rapira-v0.10.0-php8.6-linux-x86_64-static/
 
 ### 单进程 ZTS 运行时与线程池控制 {#v0-10-0-runtime icon="layers" badge="major"}
 
-v0.10 增加了按线程池划分的环境变量、CPU 执行时钟、启动失败退避、存活对象检查以及协调的 OPcache 重载。
+v0.10 增加了[线程池环境变量](/zh/docs/configuration/#http-pool-env)、CPU 执行时钟、启动失败退避、[存活对象检查](/zh/docs/worker/#object-inspection)以及协调的 OPcache 重载。
 
 在 `rapira.toml` 中配置线程池环境变量、CPU 时间测量和启动失败限制：
 
@@ -275,18 +271,18 @@ foreach ($instances as $order => $_) {
 }
 ```
 
-切换符号链接部署的发布版本，并通过协调的 OPcache 重置重载每个线程池：
+在 Linux 和 macOS 上，切换符号链接部署的发布版本，并通过协调的 OPcache 重置重载每个线程池：
 
 ```bash
 ln -sfn /srv/releases/2026-12-03 /srv/current
 kill -HUP "$(cat /run/rapira.pid)"
 ```
 
-请参阅[进程模型](/zh/docs/process-model/)、[`[http.pool]` 表](/zh/docs/configuration/#http-pool)、[`[http.pool.env]` 表](/zh/docs/configuration/#http-pool-env)、[检查存活对象](/zh/docs/worker/#object-inspection)和[退出码](/zh/docs/cli/#exit-codes)。
+请参阅[进程模型](/zh/docs/process-model/)、[`[http.pool]` 表](/zh/docs/configuration/#http-pool)和[退出码](/zh/docs/cli/#exit-codes)。
 
 ### HTTP 压缩中间件与 I/O 性能 {#v0-10-0-http icon="bolt"}
 
-HTTP 连接现在运行在专用的单线程 `LocalSet` I/O 分片上，具有流式 multipart 解析和零拷贝原始请求体分片特性。
+HTTP 连接运行在专用的单线程 `LocalSet` I/O 分片上，具有流式 multipart 解析和零拷贝原始请求体分片特性。
 
 在 `http.middleware` 中添加 `"compress"` 以启用内置的 `zstd` 和 `gzip` 响应压缩：
 
@@ -310,17 +306,26 @@ forbid = [".php"]
 
 使用 `curl` 验证压缩效果：
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
 curl -i -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:8000/app.js
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe -i -H "Accept-Encoding: zstd, gzip" http://127.0.0.1:8000/app.js
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-`static_files` 在服务器进程内共享其文件缓存，并通过 inode 和设备 ID 检测原子重命名。它还将主机磁盘和 `/app` VFS 上的符号链接限制在配置的静态根目录内。
+静态中间件在服务器进程内共享其文件缓存，并通过文件标识检测原子重命名。它还将主机磁盘和 `/app` VFS 上的符号链接限制在配置的静态根目录内。
 
 请参阅[`[http.compress]` 表](/zh/docs/configuration/#http-compress)、[HTTP 请求与响应](/zh/docs/http/)和[静态文件](/zh/docs/static-files/)。
 
 ### 静态 Linux 二进制文件、Distroless 镜像与 PHP 8.6 {#v0-10-0-distribution icon="download"}
 
-v0.10 增加了 PHP 8.6 构建和静态单二进制 Linux 压缩包（适用于 PHP 8.5 和 8.6 的 `-static.tar.gz`）。它还提供了基于 `gcr.io/distroless/cc-debian13:nonroot` 的非 root Distroless 容器镜像。当上游 PHP 或 Distroless 基础镜像更新时，容器镜像会自动重建。
+v0.10 增加了 PHP 8.6 构建和静态单二进制 Linux 压缩包（适用于 PHP 8.5 和 8.6 的 `-static.tar.gz`）。它还提供了基于 `gcr.io/distroless/cc-debian13:nonroot` 的非 root Distroless 容器镜像。当官方 PHP 或 Distroless 基础镜像更新时，容器镜像会自动重建。
 
 下载并验证静态 Linux 二进制文件：
 

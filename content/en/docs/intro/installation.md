@@ -1,61 +1,41 @@
 ---
 title: Installation
-description: Install Rapira from a deb, RPM, or tarball. Verify its checksum. Identify the included libphp build.
+description: Install Rapira on Linux, macOS, Windows, or Docker. Verify checksums and configure php.ini.
 ---
 
-Each Linux or macOS package or tarball contains the `rapira` binary and its thread-safe (ZTS) `libphp` interpreter library. The server loads this library into its process. These packages and tarballs do not contain the `php` command, php-fpm, or an ini directory. Rapira does not require a system PHP installation. For Windows ZIP files, see [Windows](#windows).
+Each Rapira package or archive bundles the `rapira` executable and an embedded thread-safe (ZTS) PHP runtime. Rapira loads PHP directly into its process and requires no system PHP installation. Packages and archives do not include the `php` CLI command or `php-fpm`.
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>What is <code>libphp</code>, and how does it differ from the PHP command?</summary>
+<summary>What is <code>libphp</code>, and why does Rapira bundle PHP?</summary>
 <div class="faq-answer">
 
-PHP builds several interfaces to its engine. These interfaces are Server Application Programming Interfaces, or SAPIs. Each uses the Zend engine and extensions, but it has a different program interface:
+PHP builds several Server Application Programming Interfaces (SAPIs). `cli` produces `php`, `fpm` produces `php-fpm`, and `embed` produces a shared library (`libphp.so`, `libphp.dylib`, or `php8ts.dll`). Rapira uses the embed SAPI so the server controls request lifecycles directly without FastCGI or sockets.
 
-| SAPI | What it produces | Who is in charge |
-| --- | --- | --- |
-| CLI | the `php` command | PHP: it starts, runs a script, exits. |
-| FPM | `php-fpm` | PHP: it listens on the socket and keeps a worker pool. |
-| embed | `libphp.so` | The host program: it calls the interpreter like any other library. |
-
-Rapira includes the embed SAPI because the server controls requests. The `php` command uses a different SAPI, so artifacts do not contain it.
-
-</div>
-</details>
-<details class="faq-item">
-<summary>Why does Rapira include its own <code>libphp</code>?</summary>
-<div class="faq-answer">
-
-PHP must use `--enable-embed=shared` to create `libphp.so`. Few distributions provide this build. Fedora and RHEL provide `php-embedded`, and Arch provides `php-embed`. Deb.sury.org provides `libphpX.Y-embed` for Debian and Ubuntu.
-
-These packages have fixed PHP versions and extension sets. Homebrew PHP does not include the embed SAPI. Thus, each Rapira release builds `libphp` from an official PHP source archive and includes it with the binary.
-
-</div>
-</details>
-<details class="faq-item">
-<summary>What does &quot;PHP runs inside the Rapira process&quot; mean?</summary>
-<div class="faq-answer">
-
-During initialization, the `rapira` process loads `libphp` into its address space. Rapira calls PHP functions in the same process. It does not use a socket, FastCGI, or request serialization. The library remains a separate file next to the binary. Thus, do not move the binary without the library. See [Tarballs on Linux and macOS](#tarballs-on-linux-and-macos).
+Most operating systems do not ship a thread-safe (ZTS) embed build of PHP. Homebrew PHP omits the embed SAPI, and distribution packages such as `libphpX.Y-embed`, `php-embedded`, and `php-embed` are usually non-thread-safe (NTS). Each Rapira release builds ZTS PHP from the official PHP source archive and bundles it with the binary.
 
 </div>
 </details>
 </section>
 
-## Choosing a PHP version
+## Choosing a PHP version {#choosing-a-php-version}
 
-Each download name contains `php8.4`, `php8.5`, or `php8.6`. This text identifies the PHP minor version of its `libphp`. Select 8.5 or 8.6 unless an application dependency requires 8.4.
+Each release file name contains `php8.4`, `php8.5`, or `php8.6`. Select `php8.6` unless your application needs PHP 8.4 or PHP 8.5 (for example, `igbinary`).
 
-Multiple workers with OPcache enabled require the [PHP thread-locking fix](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347). Rapira checks for PHP 8.4.29, 8.5.14, or 8.6.1 or later in each minor version. On older patch releases (such as PHP 8.6.0), startup fails with exit code `1` whenever OPcache is enabled and total workers across all pools exceed `1`. Because PHP 8.5 and PHP 8.6 enable OPcache by default, upgrade to a fixed patch release, set total workers to `1`, or set `opcache.enable = 0` in `php.ini`.
+Running multiple workers with OPcache enabled requires the [PHP thread-locking fix](https://github.com/php/php-src/commit/36c6d1f500f7ec477f6eae0b0f5c46b041d82347) from PHP 8.4.29, 8.5.14, or 8.6.1 and newer. Older patch releases (such as PHP 8.6.0) exit with code `1` on Linux and macOS when OPcache runs with multiple workers. Because PHP 8.5 and 8.6 enable OPcache by default, apply one of these options on unfixed releases:
 
-Rapira does not use or change an existing system PHP, php-fpm pool, or Homebrew PHP. Composer, `bin/console`, and `artisan` continue to use the system PHP CLI.
+- Upgrade to PHP 8.4.29, 8.5.14, 8.6.1, or newer.
+- Set total workers across all pools to `1`.
+- Set `opcache.enable = 0` in `php.ini`.
+
+Rapira does not use or modify any installed system PHP, `php-fpm`, or Homebrew PHP. Composer, `bin/console`, and `artisan` keep using the system PHP CLI.
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Why does each PHP version get its own Rapira build?</summary>
+<summary>Why does each PHP minor version have its own Rapira build?</summary>
 <div class="faq-answer">
 
-The artifact `libphp` is part of the build and is not interchangeable. The `rapira` binary links to one specific library. The PHP ABI changes between minor versions. Thus, one Rapira build supports one PHP minor version. The file name identifies this version. You do not need to install PHP or configure `php-config`.
+The PHP binary interface (ABI) changes between minor versions. Each `rapira` binary links to one PHP minor version and cannot swap runtimes across minor versions.
 
 </div>
 </details>
@@ -63,7 +43,7 @@ The artifact `libphp` is part of the build and is not interchangeable. The `rapi
 <summary>How do I switch PHP minor versions?</summary>
 <div class="faq-answer">
 
-Install the package for the other PHP version. The package manager replaces the installed Rapira package. Both packages use the same paths. They declare `provides`, `conflicts`, and `replaces`, or `obsoletes` for RPM. Tarball installations use separate directories and can exist at the same time. Start each version from its own path.
+With `.deb` or `.rpm` packages, install the package for the target PHP version. The package manager replaces the previous Rapira package automatically. All versions share the same paths and declare `provides`, `conflicts`, and `replaces` (or `obsoletes` for RPM). Archive installations live in separate directories and can coexist on the same host.
 
 </div>
 </details>
@@ -71,101 +51,71 @@ Install the package for the other PHP version. The package manager replaces the 
 
 ## Release artifacts
 
-The [Rapira releases page](https://github.com/rapira-rs/rapira/releases) contains Linux and macOS release files. The [Rapira Windows releases page](https://github.com/rapira-rs/rapira-windows/releases) contains Windows release files. Use the [download page](/download) to select the operating system, architecture, PHP version, and package format. It also shows the SHA-256 value. Each `php8.5` artifact has corresponding `php8.4` and `php8.6` artifacts.
+Use the [Download page](/download/) to pick your operating system, architecture, PHP version, and package format, and to copy the SHA-256 checksum.
 
-On Linux, use a package for standard file locations and automatic library dependencies. Use a tarball for a single directory, container image, deployment artifact, or installation without root access. Tagged releases also ship [static Linux binaries](#static-linux) for PHP 8.5 and PHP 8.6 that need no `lib/rapira/` directory. Standard Linux tarballs also require system libraries. See [Tarballs on Linux and macOS](#tarballs-on-linux-and-macos) for the list.
+- **Linux:** `.deb`, `.rpm`, dynamic `.tar.gz`, and [static Linux binaries](#static-linux) (`-static.tar.gz`, PHP 8.5 and PHP 8.6 only).
+- **macOS:** Apple Silicon (`aarch64`) `.tar.gz` archives for macOS 26 or newer.
+- **Windows:** PowerShell installer and `.zip` archives for `x86_64` (Windows 10, Windows 11, Windows Server) and `arm64` (Windows 11).
 
-Check the file with `rapira-v0.10.0-SHA256SUMS.txt` before installation. See [Verifying checksums](#verifying-checksums).
-
-<section class="faq-section">
-<details class="faq-item">
-<summary>Why must I verify the checksum before installation?</summary>
-<div class="faq-answer">
-
-`.deb` and `.rpm` packages run installation scripts as root. A changed package could execute unwanted code with root permission. Checksum verification detects a changed package before installation.
-
-</div>
-</details>
-</section>
+Verify every downloaded file against its `SHA256SUMS.txt` file before installation. See [Verifying checksums](#verifying-checksums).
 
 ## Debian and Ubuntu
 
-Download the `.deb` file. Install it through `apt` with its path:
+Download the `.deb` package and install it with `apt`:
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5_0.10.0-1_amd64.deb
-sudo apt install ./rapira-php8.5_0.10.0-1_amd64.deb
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.6_0.10.0-1_amd64.deb
+sudo apt install ./rapira-php8.6_0.10.0-1_amd64.deb
 rapira --version
 ```
 
-The package installs the server without a service unit, configuration file, or ini directory. See [Running in production](/docs/deployment) to configure systemd.
+The package installs `/usr/bin/rapira`, `/usr/lib/rapira/libphp.so` (plus required libraries and `opcache.so` on PHP 8.4), and documentation under `/usr/share/doc/rapira/`. It does not install a systemd unit, `rapira.toml`, or `php.ini`. See [Running in production](/docs/deployment) for systemd setup.
 
-PHP 8.4 and PHP 8.5 packages require glibc 2.34 and OpenSSL 3.0 or newer, such as **Debian 12 and Ubuntu 22.04**. PHP 8.6 packages require OpenSSL 3.3 or newer, such as **Debian 13 and Ubuntu 26.04**. Use PHP 8.4 or PHP 8.5 on Debian 12 and Ubuntu 24.04, or update OpenSSL.
+PHP 8.4 and 8.5 packages require glibc 2.34 and OpenSSL 3.0+ (Debian 12, Ubuntu 22.04, Ubuntu 24.04). PHP 8.6 packages require glibc 2.34 and OpenSSL 3.3+ (Debian 13, Ubuntu 26.04). On Debian 12 or Ubuntu 24.04, install PHP 8.4 or 8.5 packages, or use a [static Linux binary](#static-linux).
 
-<section class="faq-section">
-<details class="faq-item">
-<summary>Why does the file path start with <code>./</code>?</summary>
-<div class="faq-answer">
+## RHEL, Rocky, and Fedora
 
-The leading `./` tells apt to use a local file instead of a repository package name.
-
-</div>
-</details>
-<details class="faq-item">
-<summary>Which files does the package install?</summary>
-<div class="faq-answer">
-
-The package installs `/usr/bin/rapira`, `/usr/lib/rapira/libphp.so`, and the libraries that `libphp.so` needs under `/usr/lib/rapira/`. On PHP 8.4, it also installs `/usr/lib/rapira/opcache.so`. It installs the license and README under `/usr/share/doc/rapira/`.
-
-</div>
-</details>
-</section>
-
-## RHEL, Rocky and Fedora
-
-Install the RPM through `dnf`:
+Download the `.rpm` package and install it with `dnf`:
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5-0.10.0-1.x86_64.rpm
-sudo dnf install ./rapira-php8.5-0.10.0-1.x86_64.rpm
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.6-0.10.0-1.x86_64.rpm
+sudo dnf install ./rapira-php8.6-0.10.0-1.x86_64.rpm
 rapira --version
 ```
 
-PHP 8.4 and PHP 8.5 RPMs require glibc 2.34 and OpenSSL 3.0 or newer, such as **RHEL 9**, Rocky 9, AlmaLinux 9, and Fedora. PHP 8.6 RPMs require OpenSSL 3.3 and **RHEL 9.7** or newer.
+PHP 8.4 and PHP 8.5 RPMs require glibc 2.34 and OpenSSL 3.0 or newer (RHEL 9, Rocky 9, AlmaLinux 9, Fedora). PHP 8.6 RPMs require OpenSSL 3.3 and RHEL 9.7 or newer.
 
-## Tarballs on Linux and macOS
+## Archives on Linux, macOS, and Windows
 
-A tarball unpacks into a single directory that holds the whole server:
+Each archive unpacks into a self-contained directory:
 
-```text
-rapira-v0.10.0-php8.5-linux-x86_64/
-├── bin/rapira
-├── lib/rapira/
-├── share/php/PHP_VERSION.txt
-├── README.md
-└── LICENSE
-```
+- **Linux and macOS (`.tar.gz`):** `bin/rapira`, `lib/rapira/` (`libphp.so` or `libphp.dylib`, runtime libraries, and `opcache.so` on PHP 8.4), `share/php/PHP_VERSION.txt`, `README.md`, and `LICENSE`.
+- **Windows (`.zip`):** `rapira.exe`, `php8ts.dll`, runtime DLLs, `ext\`, `php.ini`, `PHP_VERSION.txt`, `README.md`, and `LICENSE`.
 
-On Linux, `lib/rapira` contains `libphp.so` and the libraries that it needs. On PHP 8.4, `lib/rapira` also contains `opcache.so` on Linux and macOS.
-
-Move the directory to its permanent location. Add a symbolic link to the binary on `PATH`:
+Install Rapira for your platform:
 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
-tar xzf rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
-sudo mv rapira-v0.10.0-php8.5-linux-x86_64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64.tar.gz
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64.tar.gz
+sudo mv rapira-v0.10.0-php8.6-linux-x86_64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
-tar xzf rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
-sudo mv rapira-v0.10.0-php8.5-macos-aarch64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-macos-aarch64.tar.gz
+tar xzf rapira-v0.10.0-php8.6-macos-aarch64.tar.gz
+sudo mv rapira-v0.10.0-php8.6-macos-aarch64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
+rapira --version
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+irm https://rapira.rs/install.ps1 | iex
 rapira --version
 ```
 {{< /code-tab >}}
@@ -173,9 +123,9 @@ rapira --version
 
 ### Static Linux binaries {#static-linux}
 
-Tagged releases also include static Linux archives for PHP 8.5 and PHP 8.6 on `x86_64` and `aarch64` (`-static.tar.gz`). Each archive links `libphp.a` and its extension libraries into one `rapira` binary, with no `lib/rapira/` directory. Nightly builds do not include static archives.
+Tagged releases include static Linux archives for PHP 8.5 and PHP 8.6 on `x86_64` and `aarch64` (`-static.tar.gz`). Each archive links `libphp.a` and its extension libraries into one `rapira` executable with no `lib/rapira/` directory. Nightly builds do not include static archives.
 
-Download, extract, and install the binary anywhere on `PATH`:
+Install the static binary on `PATH`:
 
 ```bash
 curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
@@ -184,48 +134,85 @@ sudo install -m 0755 rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira /usr/l
 rapira --version
 ```
 
-The static binary requires glibc 2.34 or newer on the host. It exports PHP symbols so external `dlopen()` extensions can still load. When `SSL_CERT_FILE` and `SSL_CERT_DIR` are unset, Rapira probes standard system CA bundle paths at startup. Combine a static binary with [`rapira pack`](/docs/packing) to build a single self-contained executable for your PHP application.
+The static binary requires glibc 2.34 or newer and does not require a host OpenSSL version match. It exports PHP symbols so external `dlopen()` extensions still load. If you do not set `SSL_CERT_FILE` or `SSL_CERT_DIR`, Rapira probes standard system CA bundle paths at startup. Combine a static binary with [`rapira pack`](/docs/packing) to build one self-contained executable for your PHP application.
 
-### Installation without root access
+### Installation without root or administrator privileges
 
-For an installation without root access, keep the complete directory in your home directory. Create a symbolic link in `~/.local/bin`:
+Keep the complete unpacked directory in your user profile and add the binary to your user `PATH`:
 
+{{< code-group >}}
+{{< code-tab label="Linux" >}}
 ```bash
 mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
-mv rapira-v0.10.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
+mv rapira-v0.10.0-php8.6-linux-x86_64 "$HOME/.local/opt/rapira"
 ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 "$HOME/.local/bin/rapira" --version
 ```
+{{< /code-tab >}}
+{{< code-tab label="macOS" >}}
+```bash
+mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
+mv rapira-v0.10.0-php8.6-macos-aarch64 "$HOME/.local/opt/rapira"
+ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
+"$HOME/.local/bin/rapira" --version
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+# Installs to %LOCALAPPDATA%\Programs\Rapira and updates your user PATH without administrator privileges.
+irm https://rapira.rs/install.ps1 | iex
+rapira --version
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-On macOS, replace the source directory name with the extracted macOS directory name. Add `$HOME/.local/bin` to `PATH` if the shell does not include it.
+Add `$HOME/.local/bin` to `PATH` on Linux or macOS if your shell does not include it.
 
 > [!WARNING]
-> The binary uses a relative path to find its interpreter. Move the complete directory together. Do not copy only `bin/rapira` to `/usr/local/bin/`. Use a symbolic link as shown above.
+> Dynamic builds locate their bundled PHP libraries relative to the executable. Keep the unpacked directory intact. On Linux and macOS, create a symbolic link to `bin/rapira` instead of copying `bin/rapira` to `/usr/local/bin/`.
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Why does a symlink work when a copy of the binary does not?</summary>
+<summary>Why does a symbolic link work when copying <code>bin/rapira</code> fails?</summary>
 <div class="faq-answer">
 
-The binary contains a **relative rpath** to the interpreter. Linux uses `$ORIGIN/../lib/rapira`, and macOS uses `@loader_path/../lib/rapira`. The loader resolves a symbolic link before it resolves the rpath. Thus, the rpath starts from the actual binary location. A copy in `/usr/local/bin` has no adjacent `lib/rapira` directory and cannot find the interpreter.
+Dynamic binaries embed a relative rpath (`$ORIGIN/../lib/rapira` on Linux, `@loader_path/../lib/rapira` on macOS). The loader resolves a symbolic link before it resolves the rpath, so the binary finds the adjacent `lib/rapira` directory. A copied binary in `/usr/local/bin` has no adjacent `lib/rapira` directory and fails to load `libphp`.
 
 </div>
 </details>
 <details class="faq-item">
-<summary>Which system libraries does the tarball need?</summary>
+<summary>Which host libraries do dynamic archives require?</summary>
 <div class="faq-answer">
 
-On macOS, `lib/rapira` contains `libphp.dylib` and all required non-system libraries. The directory is self-contained.
-
-On Linux, `lib/rapira` contains `libphp.so` and the libraries from its build, such as ICU, libxml2, SQLite, Oniguruma, and libpq. The system must provide OpenSSL 3.0 (OpenSSL 3.3 or newer for PHP 8.6), libcurl, zlib, and libstdc++. The deb and RPM packages declare these libraries, glibc, and libgcc as dependencies.
+- **Linux:** `lib/rapira/` bundles `libphp.so`, ICU, libxml2, SQLite, Oniguruma, and libpq. The host must provide OpenSSL 3.0 (OpenSSL 3.3+ for PHP 8.6), libcurl, zlib, and libstdc++. `.deb` and `.rpm` packages declare these dependencies automatically.
+- **macOS:** `lib/rapira/` bundles `libphp.dylib` and all non-system libraries.
+- **Windows:** Install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) matching your architecture (`x64` or `ARM64`).
 
 </div>
 </details>
 </section>
 
-## Verifying checksums
+## Windows details {#windows}
 
-Each Linux and macOS release has one checksum file for all release files. Verify only the downloaded file. On Linux, use `--ignore-missing`. On macOS, use `grep` to pass the selected line to `shasum`:
+The PowerShell installer works in Windows PowerShell 5.1 and PowerShell 7:
+
+```powershell
+irm https://rapira.rs/install.ps1 | iex
+```
+
+The installer detects your architecture (`x86_64` or `arm64`), downloads the latest stable release, and verifies the SHA-256 checksum. It unpacks the bundle into `%LOCALAPPDATA%\Programs\Rapira`, configures `extension_dir` in `php.ini`, and adds that folder to your user `PATH`. It fails if the target directory already exists.
+
+Run Rapira from any directory after installation:
+
+```powershell
+rapira serve C:\app\rapira.toml
+```
+
+To pick a specific PHP version (`8.4`, `8.5`, or `8.6`) or another install directory, download `install.ps1` and pass `-PhpVersion` or `-InstallDirectory`. If you extract a Windows `.zip` archive manually from the [Download page](/download/), keep `rapira.exe`, `php8ts.dll`, runtime DLLs, `ext\`, and `php.ini` in the same folder. Run `.\rapira.exe` from that folder, or set `extension_dir` in `php.ini` to the absolute `ext` path.
+
+## Verifying checksums {#verifying-checksums}
+
+Verify your downloaded file against the release checksum file before installation:
 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
@@ -237,24 +224,31 @@ sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
 {{< code-tab label="macOS" >}}
 ```bash
 curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
-grep rapira-v0.10.0-php8.5-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
+grep rapira-v0.10.0-php8.6-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
+```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+$file = "rapira-v0.10.0-php8.6-windows-x86_64.zip"
+$expected = "<sha256-from-download-page>"
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
-## Docker
+## Docker {#docker}
 
-The `ghcr.io/rapira-rs/rapira` container image contains Rapira, thread-safe (ZTS) PHP, and common PHP extensions on Debian Trixie. Add your application to the image:
+The `ghcr.io/rapira-rs/rapira` image builds on the [official PHP images](https://hub.docker.com/_/php) on Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie`, and `php:8.6-cli-trixie`. The official PHP 8.6 CLI image includes ZTS and the embed library. Add your application directly on top of the image:
 
 > [!NOTE]
-> **Upgrading from v0.9?** The image is now a complete Debian Trixie ZTS PHP image instead of a `scratch` payload for `COPY --from`. It also omits the `redis` extension. See [Breaking changes and how to upgrade](/docs/releases/#v0-10-0-breaking-changes).
+> **Upgrading from v0.9?** The image is now a complete Debian Trixie ZTS PHP image instead of a `scratch` payload for `COPY --from`. See [Breaking changes and how to upgrade](/docs/releases/#v0-10-0-breaking-changes).
 
 ```dockerfile
-FROM ghcr.io/rapira-rs/rapira:php8.5
+FROM ghcr.io/rapira-rs/rapira:php8.6
 COPY . /app
 ```
 
-The image starts `rapira serve /app/rapira.toml`. Run the container with `docker run --init` so that an init process removes exited child processes. The application directory holds a `rapira.toml`:
+The container starts `rapira serve /app/rapira.toml`. Start containers with `docker run --init` so an init process reaps exited child processes. Place `rapira.toml` in `/app`:
 
 ```toml
 [http]
@@ -265,46 +259,44 @@ entrypoint = "/app/public/index.php"
 mode = "classic"
 ```
 
-The image contains `/usr/local/bin/rapira` and PHP in `/usr/local`, with `/usr/local/lib/libphp.so`. The `PHP_VERSION` environment variable contains the PHP patch version. For PHP 8.4, OPcache is a separate `opcache.so` with an INI file that enables it. For PHP 8.5 and PHP 8.6, OPcache is part of `libphp.so`.
+The image contains `/usr/local/bin/rapira`, PHP under `/usr/local`, and `/usr/local/lib/libphp.so`. `PHP_VERSION` holds the exact PHP patch version. On PHP 8.4, OPcache ships as `opcache.so` with an enabling INI file. PHP 8.5 and 8.6 build OPcache into `libphp.so`.
 
-All images include `bcmath`, `intl`, `mbstring`, `pdo_pgsql`, `pgsql`, and `sodium`. The PHP 8.4 and PHP 8.5 images also include `igbinary`. Rapira does not bundle the `redis` extension.
+All images bundle `bcmath`, `intl`, `mbstring`, `pdo_pgsql`, `pgsql`, and `sodium`. PHP 8.4 and PHP 8.5 images also bundle `igbinary`. Rapira does not bundle the `redis` extension.
 
-The image keeps the helper commands of the official PHP image: `docker-php-ext-install`, `docker-php-ext-enable`, `docker-php-ext-configure`, `docker-php-source`, and `docker-php-entrypoint`. Use ZTS-compatible extensions when you add to the image with `docker-php-ext-install`:
+Standard images keep the official PHP helper scripts: `docker-php-ext-install`, `docker-php-ext-enable`, `docker-php-ext-configure`, `docker-php-source`, and `docker-php-entrypoint`. Install only ZTS-compatible extensions:
 
 ```dockerfile
-FROM ghcr.io/rapira-rs/rapira:php8.5
+FROM ghcr.io/rapira-rs/rapira:php8.6
 RUN docker-php-ext-install pdo_mysql
 COPY . /app
 ```
 
-The PHP 8.6 images have no `pecl` and `pear` commands, as in the official PHP 8.6 image.
+PHP 8.6 images omit `pecl` and `pear`, matching the official PHP 8.6 image.
 
-Each tag identifies its PHP minor version. These tags support amd64 and arm64:
+Each tag identifies its PHP minor version and supports `amd64` and `arm64`:
 
-| Tag | What it points at |
+| Tag | Target |
 | --- | --- |
-| `X.Y.Z-php8.4`, `X.Y.Z-php8.5`, `X.Y.Z-php8.6` | One release. For the newest release, a PHP update moves this tag to a new build. |
-| `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | The newest stable release with that `X.Y` version. |
-| `php8.4`, `php8.5`, `php8.6` | The newest stable release. |
-| `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | The newest nightly build. |
+| `X.Y.Z-php8.4`, `X.Y.Z-php8.5`, `X.Y.Z-php8.6` | One release. For the newest release, an upstream PHP update moves this tag to a new build. |
+| `X.Y-php8.4`, `X.Y-php8.5`, `X.Y-php8.6` | Newest stable release for that `X.Y` version. |
+| `php8.4`, `php8.5`, `php8.6` | Newest stable release. |
+| `nightly-php8.4`, `nightly-php8.5`, `nightly-php8.6` | Newest nightly build. |
 | `X.Y.Z-php8.4-distroless`, `X.Y.Z-php8.5-distroless`, `X.Y.Z-php8.6-distroless` | One release on Distroless Debian 13 (`nonroot`). |
-| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | The newest stable Distroless release with that `X.Y` version. |
-| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | The newest stable Distroless release. |
-| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | The newest nightly Distroless build. |
+| `X.Y-php8.4-distroless`, `X.Y-php8.5-distroless`, `X.Y-php8.6-distroless` | Newest stable Distroless release for that `X.Y` version. |
+| `php8.4-distroless`, `php8.5-distroless`, `php8.6-distroless` | Newest stable Distroless release. |
+| `nightly-php8.4-distroless`, `nightly-php8.5-distroless`, `nightly-php8.6-distroless` | Newest nightly Distroless build. |
 
-The registry also contains architecture-specific tags such as `X.Y.Z-php8.5-amd64`, `X.Y.Z-php8.5-arm64`, `X.Y.Z-php8.5-distroless-amd64`, and `X.Y.Z-php8.5-distroless-arm64`.
+The registry also publishes architecture-specific tags such as `X.Y.Z-php8.6-amd64`, `X.Y.Z-php8.6-arm64`, `X.Y.Z-php8.6-distroless-amd64`, and `X.Y.Z-php8.6-distroless-arm64`. There is no `latest` tag because each build links to one PHP minor ABI version.
 
-There is no `latest` tag. Each Rapira build uses the headers of one PHP minor version. Rapira does not start with a `libphp.so` from another PHP minor version. Thus, every tag names the PHP minor version that it contains.
+### Base images and automatic updates {#base-images}
 
-### Base images
-
-Rapira builds its standard images on the [official PHP images](https://hub.docker.com/_/php) on Debian Trixie: `php:8.4-zts-trixie`, `php:8.5-zts-trixie`, and `php:8.6-cli-trixie`. The official PHP 8.6 CLI image includes ZTS and the embed library.
+Standard images build on the [official PHP images](https://hub.docker.com/_/php) (`php:8.4-zts-trixie`, `php:8.5-zts-trixie`, and `php:8.6-cli-trixie`). Distroless images use `gcr.io/distroless/cc-debian13:nonroot`. A GitHub Actions workflow monitors those upstream digests. When a base image updates, CI rebuilds the newest Rapira release on that digest and moves its tags. Images receive PHP patches and Debian fixes without a new Rapira release.
 
 ### Distroless images {#distroless}
 
-The `-distroless` tags use `gcr.io/distroless/cc-debian13:nonroot` as their final stage. Each image contains `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, the same bundled PHP extensions as the standard image, `/usr/local/etc/php/conf.d`, CA certificates (`/etc/ssl/certs/ca-certificates.crt`), and time zone data. The container runs as UID `65532` (`nonroot`) with `WORKDIR /app` and starts `rapira serve /app/rapira.toml`.
+`-distroless` tags use `gcr.io/distroless/cc-debian13:nonroot` as the final stage. Each image contains `/usr/local/bin/rapira`, `/usr/local/lib/libphp.so`, the same bundled PHP extensions as the standard image, `/usr/local/etc/php/conf.d`, CA certificates (`/etc/ssl/certs/ca-certificates.crt`), and time zone data. The container runs as UID `65532` (`nonroot`) with `WORKDIR /app` and starts `rapira serve /app/rapira.toml`.
 
-Distroless images omit `/bin/sh`, `apt`, the `php` CLI command, and `docker-php-ext-install`. Build dependencies, Composer packages, and framework caches in a multi-stage Dockerfile, then copy the application into the Distroless image:
+Distroless images omit `/bin/sh`, `apt`, the `php` CLI, and `docker-php-ext-install`. Build dependencies, Composer packages, and framework caches in a builder stage. Then copy the application into the Distroless image:
 
 ```dockerfile
 FROM ghcr.io/rapira-rs/rapira:php8.6 AS builder
@@ -322,68 +314,74 @@ Run the container with a read-only root filesystem and a writable `/tmp` mount:
 docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 ```
 
-If the application writes runtime files such as logs, sessions, or caches, mount those paths writable or use external storage and `stderr` logging. When you run without `--read-only`, give UID `65532` ownership of writable directories with `COPY --from=builder --chown=65532:65532`.
+Mount writable paths for runtime files such as logs, sessions, or caches, or send them to `stderr` and external storage. If you run without `--read-only`, give UID `65532` ownership of writable directories with `COPY --from=builder --chown=65532:65532`.
 
-Dispatcher mode spools multipart uploads under `/tmp` by default, so `/tmp` must be writable unless `http.uploads.dir` points to another writable mount. Because `/bin/sh` is absent, PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()`, and string-form `proc_open()` fail with `ENOENT`; use array-form `proc_open()` when spawning an executable directly.
+Dispatcher mode spools multipart uploads under `/tmp` by default, so `/tmp` must stay writable unless `http.uploads.dir` points elsewhere. Because Distroless omits `/bin/sh`, PHP `exec()`, `shell_exec()`, `system()`, `passthru()`, `popen()`, and string-form `proc_open()` fail with `ENOENT`. Use array-form `proc_open()` to run an executable directly.
 
-On PHP 8.5 and PHP 8.6, you can also run `rapira pack` in the builder stage and copy only the packed binary into the Distroless image, with no `/app` directory in the final image. See [Packing an application](/docs/packing).
-
-### Updates on PHP releases
-
-A GitHub Actions workflow checks the digest of each official PHP image and `gcr.io/distroless/cc-debian13:nonroot` every 15 minutes. When a base image changes, the workflow builds the newest Rapira release again on that image and moves its tags. Thus, the images get PHP patch releases and Debian package fixes without a new Rapira release.
+On PHP 8.5 and PHP 8.6, you can run `rapira pack` in the builder stage. Then copy only the packed binary into the Distroless image with no `/app` directory. See [Packing an application](/docs/packing).
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>What does a nightly tag point at?</summary>
 <div class="faq-answer">
 
-Each successful CI run on `main` builds images from that commit. The build gets an immutable `X.Y.Z-nightly.<short-sha>-php8.5` tag. `X.Y.Z` is the repository version. `<short-sha>` is the first seven characters of the commit identifier. The `nightly-php8.5` tag points to that build. The registry keeps the ten newest nightly builds.
+Each successful CI run on `main` publishes an immutable `X.Y.Z-nightly.<short-sha>-php8.6` tag, where `<short-sha>` is the seven-character commit SHA. `nightly-php8.6` points to that build. The registry keeps the ten newest nightly builds.
 
 </div>
 </details>
 </section>
 
-## The libphp build
+## The bundled PHP runtime {#the-bundled-php-runtime}
 
-Linux and macOS release packages and tarballs use `libphp` built with `--disable-all` and this fixed set of extensions:
+Release packages and archives build PHP with `--disable-all` and this extension set:
 
-- **Runtime basics**: session, filter, mbstring, iconv, ctype, tokenizer, fileinfo, phar, posix.
-- **OPcache** and PCRE with JIT enabled. On PHP 8.4, OPcache is a separate `opcache.so` file. See [php.ini](#php-ini).
-- **Networking and compression**: openssl, curl, zlib, sockets, ftp.
-- **XML**: libxml, dom, xml, simplexml, xmlreader, xmlwriter.
-- **Databases**: PDO with `pdo_sqlite` and `pdo_pgsql`, plus `sqlite3` and `pgsql`.
-- **Decimal arithmetic and internationalization**: bcmath and intl.
-- **Serialization**: igbinary on PHP 8.4 and PHP 8.5. Rapira does not bundle the `redis` extension.
-- **Cryptography**: sodium.
-- **Shared memory and System V IPC**: shmop, sysvmsg, sysvsem, sysvshm.
-- **Dates, image metadata and translations**: calendar, exif, gettext.
-- **Foreign function interface**: ffi.
-- **Required PHP components**: Core, standard, SPL, date, json, hash, random, Reflection.
+- **Runtime basics:** `session`, `filter`, `mbstring`, `iconv`, `ctype`, `tokenizer`, `fileinfo`, `phar`, and `posix` (Linux and macOS).
+- **OPcache and PCRE:** JIT enabled on Linux and macOS. On PHP 8.4, OPcache ships as a separate `opcache.so` (or `php_opcache.dll` on Windows). See [php.ini](#php-ini).
+- **Networking and compression:** `openssl`, `curl`, `zlib`, `sockets`, `ftp`.
+- **XML:** `libxml`, `dom`, `xml`, `simplexml`, `xmlreader`, `xmlwriter`.
+- **Databases:** `PDO`, `pdo_sqlite`, `pdo_pgsql`, `sqlite3`, `pgsql`.
+- **Math and internationalization:** `bcmath`, `intl`.
+- **Serialization:** `igbinary` on PHP 8.4 and PHP 8.5. Rapira does not bundle `redis`.
+- **Cryptography:** `sodium`.
+- **Shared memory and IPC (Linux and macOS):** `shmop`, `sysvmsg`, `sysvsem`, `sysvshm`.
+- **Dates, metadata, and translations:** `calendar`, `exif`, `gettext`.
+- **Foreign function interface:** `ffi`.
+- **Core PHP components:** `Core`, `standard`, `SPL`, `date`, `json`, `hash`, `random`, `Reflection`.
 
-For other extensions, such as `pdo_mysql`, APCu, or Imagick, build `libphp` with the required options. Then compile Rapira against that library. See [Build from source](/docs/intro/build-from-source).
+For other extensions such as `pdo_mysql`, APCu, or Imagick, build PHP with those extensions and compile Rapira against it. See [Build from source](/docs/intro/build-from-source).
 
-Each artifact uses a patch release in its PHP 8.4, PHP 8.5, or PHP 8.6 series. In a tarball, `share/php/PHP_VERSION.txt` contains the exact version. On a running server, `PHP_VERSION` and `phpinfo()` report it. When `[observability.metrics]` is set, the `php_version` label of the `rapira_build_info` metric also reports it. See [Metrics and health checks](/docs/observability). `rapira --version` shows only the Rapira version.
+Check the exact PHP patch version in `PHP_VERSION.txt`, via `PHP_VERSION` or `phpinfo()`, or through the `php_version` label of `rapira_build_info` when you enable `[observability.metrics]`. `rapira --version` prints only the Rapira version.
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Why does <code>PHP_SAPI</code> return <code>fastcgi</code> on PHP 8.4?</summary>
 <div class="faq-answer">
 
-On PHP 8.4, OPcache starts only for a fixed list of SAPI names. Rapira registers the SAPI as `fastcgi` to enable OPcache. PHP 8.5 and PHP 8.6 removed this list, so `PHP_SAPI` and `php_sapi_name()` return `rapira`. The *Server API* line in `phpinfo()` shows `Rapira` for all versions. Code that checks `PHP_SAPI` must accept both values.
+PHP 8.4 restricts OPcache startup to a fixed list of SAPI names, so Rapira registers as `fastcgi` on PHP 8.4. PHP 8.5 and PHP 8.6 removed that restriction, so `PHP_SAPI` and `php_sapi_name()` return `rapira`. `phpinfo()` reports *Server API* as `Rapira` on all versions. Accept both values if your code checks `PHP_SAPI`.
 
 </div>
 </details>
 </section>
 
-## php.ini
+## php.ini {#php-ini}
 
-Linux and macOS packages and tarballs do not contain `php.ini`, and Rapira does not create one. Without this file, PHP uses its built-in defaults. Rapira changes two of them: it sets `display_errors=0` and `log_errors=1`. A value in `php.ini` overrides these two settings. See [Logging](/docs/logging). Set `PHPRC` to a file or search directory:
+Linux and macOS packages and archives include no `php.ini`; PHP uses built-in defaults except `display_errors=0` and `log_errors=1` (see [Logging](/docs/logging)). Windows archives include a `php.ini` that enables bundled DLL extensions. A setting in `php.ini` overrides Rapira's defaults. Point `PHPRC` to a file or directory:
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
 PHPRC=/etc/rapira/php.ini rapira serve /etc/rapira/rapira.toml
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+$env:PHPRC = "C:\app\php.ini"
+rapira serve C:\app\rapira.toml
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-On PHP 8.4, OPcache is a separate `opcache.so` file in `lib/rapira`. PHP does not load this file automatically. Add its absolute path to `php.ini`:
+On Linux and macOS with PHP 8.4, OPcache is a separate `opcache.so` file that PHP does not load automatically. Add its absolute path to `php.ini`:
 
 ```ini
 ; deb or RPM package
@@ -392,61 +390,35 @@ zend_extension=/usr/lib/rapira/opcache.so
 ;zend_extension=/opt/rapira/lib/rapira/opcache.so
 ```
 
-On PHP 8.5 and PHP 8.6, OPcache is part of `libphp`. This line is not necessary.
+PHP 8.5 and PHP 8.6 include OPcache in `libphp`, so omit this line.
 
-A packed executable ignores host `php.ini` files and `PHP_INI_SCAN_DIR` unless `PHPRC` is set and non-empty. Pass `--php-ini` to `rapira pack` to embed an application `php.ini`. See [Packing an application](/docs/packing#php-ini-opcache).
+A packed executable ignores host `php.ini` files and `PHP_INI_SCAN_DIR` unless you set a non-empty `PHPRC` value. Pass `--php-ini` to `rapira pack` to embed an application `php.ini`. See [Packing an application](/docs/packing#php-ini-opcache).
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>Where does PHP look for <code>php.ini</code> on its own?</summary>
+<summary>Where does PHP search for <code>php.ini</code> by default?</summary>
 <div class="faq-answer">
 
-PHP first checks `PHPRC`. Then it checks the default path set during the PHP build. On [static Linux binaries](#static-linux), that default path is `/etc/rapira/php` and `/etc/rapira/php/conf.d`. On dynamic builds, the build path usually does not exist on the target system. Rapira does not read `php.ini` from the current directory.
+PHP checks `PHPRC` first, then its compiled default path. On [static Linux binaries](#static-linux), that default path is `/etc/rapira/php` and `/etc/rapira/php/conf.d`. On Windows, PHP checks the directory that contains `rapira.exe`. On dynamic Linux and macOS builds, the build-time path usually does not exist on the target host. Rapira does not read `php.ini` from the current working directory.
 
 </div>
 </details>
 <details class="faq-item">
-<summary>Why is the file called <code>php.ini</code> and not <code>php-rapira.ini</code>?</summary>
+<summary>Why name the file <code>php.ini</code> instead of <code>php-rapira.ini</code>?</summary>
 <div class="faq-answer">
 
-PHP first checks `php-<sapi-name>.ini` and then `php.ini`. The SAPI name is `fastcgi` on 8.4 and `rapira` on 8.5 and 8.6. A plain `php.ini` supports all versions.
+PHP checks `php-<sapi-name>.ini` and then `php.ini`. The SAPI name is `fastcgi` on PHP 8.4 and `rapira` on PHP 8.5 and 8.6. Plain `php.ini` works across all PHP versions.
 
 </div>
 </details>
 </section>
 
-## Distribution
+## Platform support and updates
 
-GitHub Releases contains tarballs, packages, and checksum files. `ghcr.io/rapira-rs/rapira` contains container images. No apt or yum repository is available yet. To update a package, download and install the new version. The package manager replaces the installed version.
+Use Linux for production deployments. Use macOS and Windows builds for local development.
 
-To update a tarball, extract the new directory next to the old directory. Then change the symbolic link. Keep the previous directory if you must restore it.
-
-Each successful CI run on `main` uploads tarballs and a checksum file to the `nightly` prerelease on GitHub Releases. Release commits skip this upload. The prerelease does not contain `.deb` or `.rpm` packages. A nightly build is not a release. For nightly container tags, see [Docker](#docker). The [download page](/download) contains a link to the nightly builds.
-
-The macOS build supports **Apple Silicon** and **macOS 26 or newer**. The minimum is the macOS major version of the GitHub `macos-latest` runner that builds the release. The build uses an ad hoc signature without a Developer ID or notarization. macOS can request confirmation before the first run. There is no Intel build.
-
-## Windows {#windows}
-
-[rapira-rs/rapira-windows](https://github.com/rapira-rs/rapira-windows) provides Windows builds for local development. Use Linux or macOS for production.
-
-The x64 build supports Windows 10, Windows 11, and Windows Server. The ARM64 build supports Windows 11. Install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for your architecture.
-
-Run this command in Windows PowerShell 5.1 or PowerShell 7:
-
-```powershell
-irm https://rapira.rs/install.ps1 | iex
-```
-
-The installer selects your architecture and downloads the latest stable release with PHP 8.5. It verifies the SHA256 checksum. It installs the complete bundle in `%LOCALAPPDATA%\Programs\Rapira` and adds that directory to your user and current PowerShell `PATH`. It refuses an existing destination. Rapira installation does not require administrator access.
-
-Run Rapira from any directory:
-
-```powershell
-rapira serve C:\app\rapira.toml
-```
-
-For PHP 8.4, another install directory, configuration, and extensions, see the [Windows README](https://github.com/rapira-rs/rapira-windows/blob/main/README.md).
-
-You can also download a ZIP from [Windows releases](https://github.com/rapira-rs/rapira-windows/releases). Verify it with the matching `rapira-v<VERSION>-windows-<x86_64|arm64>-SHA256SUMS.txt` file. Extract the complete ZIP into one directory. Keep `rapira.exe`, the matching ZTS PHP runtime, extension DLLs, and `php.ini` together. Run `.\rapira.exe` from that directory.
-
-[Quickstart](/docs/intro/quickstart) explains how to serve the first request after you install the binary.
+- **Linux packages:** No `apt` or `yum` repository exists yet. Download and install the new `.deb` or `.rpm` file to upgrade in place.
+- **Archives:** Extract the new version beside the old directory and switch the symbolic link. Keep the previous directory for rollback.
+- **Nightly builds:** Successful CI runs on `main` upload archives and checksums to the `nightly` prerelease (without `.deb`, `.rpm`, or static Linux archives). Use the [Download page](/download/) for nightly archive links and [Docker](#docker) for nightly container tags.
+- **macOS:** Supports **Apple Silicon** (`aarch64`) on **macOS 26 or newer**. There is no Intel build. The binary uses an ad hoc signature without notarization, so macOS can prompt for confirmation on first run.
+- **Windows:** Supports `x86_64` on Windows 10, Windows 11, and Windows Server, and `arm64` on Windows 11. Requires the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).

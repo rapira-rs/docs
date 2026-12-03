@@ -6,6 +6,11 @@ author: Rapira Team
 image: /blog/php-docker-images/preview.jpg
 ---
 
+> [!NOTE]
+> **Actualización para Rapira v0.10**
+>
+> Rapira v0.10 pasó a hilos de worker de PHP thread-safe (ZTS). Las imágenes estándar `ghcr.io/rapira-rs/rapira` ahora se basan directamente en las [imágenes oficiales de PHP](https://hub.docker.com/_/php) (`php:8.4-zts-trixie`, `php:8.5-zts-trixie` y `php:8.6-cli-trixie`). Consulta [Docker](/es/docs/intro/installation/#docker). Las imágenes base independientes `ghcr.io/rapira-rs/php` NTS y ZTS ahora están en [`rapira-rs/docker`](https://github.com/rapira-rs/docker).
+
 A partir de PHP 8.6, los [Dockerfiles oficiales de PHP](https://github.com/docker-library/php/pull/1686) activan Zend Thread Safety (ZTS) en todas las imágenes. Rapira necesita una compilación sin esa protección (NTS). Pasaremos a usar nuestros propios Dockerfiles, basados en los oficiales de PHP CLI para Debian Trixie. Compilaremos ambas variantes a partir de las etiquetas firmadas de las versiones de `php-src`.
 
 ## Imágenes base de PHP

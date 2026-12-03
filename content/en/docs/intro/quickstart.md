@@ -1,13 +1,13 @@
 ---
 title: Quickstart
-description: Run a PHP application in Classic and Worker modes. Store the settings in rapira.toml.
+description: Run a PHP application in Classic and Worker modes. Store settings in rapira.toml.
 ---
 
-Start an application in Classic mode. Then convert it to Worker mode. Store the settings in a configuration file. The steps require a `rapira` binary with its bundled PHP. See [Installation](/docs/intro/installation) for more information.
+This guide runs a PHP script in Classic mode and then converts it to Worker mode. Install [Rapira](/docs/intro/installation) before you begin.
 
 ## Classic mode
 
-Classic mode is available to every application. Rapira includes the entry script again for every request, as php-fpm does. The code does not need to change.
+Classic mode runs any existing PHP application without code changes. Rapira runs the entry script again for each request, like php-fpm.
 
 Create `public/index.php`:
 
@@ -18,7 +18,7 @@ echo "Hello, " . ($_GET['name'] ?? 'anonymous') . "!\n";
 echo "Method: {$_SERVER['REQUEST_METHOD']}\n";
 ```
 
-Create `rapira.toml` next to the `public` directory. The `mode` key selects Classic mode, and `entrypoint` names the entry script:
+Create `rapira.toml` next to `public/`. Set `mode` to `"classic"` and point `entrypoint` to the entry script:
 
 ```toml
 [http]
@@ -29,28 +29,37 @@ entrypoint = "public/index.php"
 mode = "classic"
 ```
 
-Start the server with the path to the file:
+Start the server:
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
 Rapira binds `127.0.0.1:8000`. Send a request from another terminal:
 
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
-curl '127.0.0.1:8000/?name=world'
+curl 'http://127.0.0.1:8000/?name=world'
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe 'http://127.0.0.1:8000/?name=world'
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-```
+```text
 Hello, world!
 Method: GET
 ```
 
-Worker threads stay active between requests. Rapira creates the workers once and keeps an initialized PHP interpreter in each worker thread. Classic mode removes the script state after each request. This state includes variables, the autoloader, and framework objects.
+Worker threads stay active between requests with an initialized PHP interpreter in each thread. Classic mode clears request state after each request, including variables, the autoloader, and framework objects.
 
 ## Worker mode
 
-Worker mode keeps the script active. The script initializes once and then waits for requests in a loop. For each request, Rapira fills the superglobals again and calls the handler. PHP can still read `$_GET` and use `echo` for a response. See [Execution modes](/docs/execution-modes) for more information.
+Worker mode initializes the script once and handles requests in a loop. Rapira refills superglobals for each request and keeps `echo` and `header()` working. See [Execution modes](/docs/execution-modes).
 
 Create `worker.php` in the project root:
 
@@ -72,13 +81,11 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-`\Rapira\handle_request()` waits for the next request. It calls the handler and returns `true`. When the worker stops or restarts the app, `\Rapira\handle_request()` returns `false`. This value ends the loop.
+`\Rapira\handle_request()` waits for a request, runs the handler, and returns `true`. It returns `false` when the worker stops or restarts the app, ending the loop. Call `\Rapira\handle_request()` only from the top-level script loop; calling it in other modes throws `Rapira\Exception\NotInWorkerModeError`.
 
-The handler reads superglobals and creates output with `echo` and `header()`. Call `\Rapira\handle_request()` only from the top-level script loop. It throws `Rapira\Exception\NotInWorkerModeError` in other modes.
+Rapira provides `\Rapira\handle_request()` through its built-in PHP module, so this example needs no autoloader. Applications with Composer dependencies must load `vendor/autoload.php` before the loop.
 
-The PHP module that Rapira registers provides `\Rapira\handle_request()`. Thus, the example needs no autoloader. An application with Composer dependencies must load `vendor/autoload.php` before the loop.
-
-Stop the Classic server with `Ctrl-C` because both servers bind `127.0.0.1:8000`. Change `rapira.toml` to Worker mode:
+Stop the Classic server with `Ctrl-C`. Update `rapira.toml` to Worker mode:
 
 ```toml
 [http]
@@ -89,40 +96,49 @@ entrypoint = "worker.php"
 mode = "worker"
 ```
 
-```bash
+Start Rapira again:
+
+```sh
 rapira serve rapira.toml
 ```
 
+Send the request several times:
+
+{{< code-group >}}
+{{< code-tab label="Linux / macOS" >}}
 ```bash
-curl '127.0.0.1:8000/?name=world'
+curl 'http://127.0.0.1:8000/?name=world'
 ```
+{{< /code-tab >}}
+{{< code-tab label="Windows" >}}
+```powershell
+curl.exe 'http://127.0.0.1:8000/?name=world'
+```
+{{< /code-tab >}}
+{{< /code-group >}}
 
-Run the `curl` command several times. A worker's counter increases when that worker handles another request. By default, Rapira sets the worker count from the available CPUs. Each worker thread pulls waiting requests from the pool queue and keeps its own count.
+Each worker thread tracks its own counter as it pulls requests from the pool queue. By default, Rapira matches the worker count to available CPUs. Set `workers = 1` in `[http.pool]` to run one worker. See [Process model](/docs/process-model).
 
-Set `workers = 1` in `[http.pool]` to create one worker. See [process model](/docs/process-model) for pool management.
-
-Objects created before the `while` loop remain in memory until the worker script restarts. Examples include the Composer autoloader, container, connections, routes, and templates. Rapira initializes this state once instead of for each request. Only request state is new in each iteration.
+Objects created before the `while` loop stay in memory until the app restarts, including the Composer autoloader, container, connections, routes, and templates. Only request state resets on each iteration.
 
 > [!WARNING]
-> The worker script must reset request state that remains in memory. Examples include static properties, global values, and open transactions. See [Worker mode](/docs/worker) for more information.
+> Reset request state that persists in memory, such as static properties, globals, and open transactions. See [Worker mode](/docs/worker).
 
-The handler can call `rapira_finish_request()` to send the response before the handler ends. See [HTTP](/docs/http) for more information.
+Call `rapira_finish_request()` to flush the response before the handler finishes post-response work. See [Finishing the response early](/docs/http#finishing-the-response-early).
 
 ## Configuration file
 
-The configuration file holds every setting. The `rapira serve` command accepts only the path to this file. To use four workers, add `workers = 4` to the existing `[http.pool]` table.
+`rapira serve` accepts only the configuration file path. Rapira rejects unknown keys at startup. See [Configuration](/docs/configuration) and [Command line](/docs/cli).
 
 > [!NOTE]
-> A relative `http.pool.entrypoint` uses the configuration file directory as its base. The current directory does not affect it.
-
-The file also controls app recycling, request timeouts, logging, and the server pidfile. The server does not start if the file contains an unknown key. See [Configuration](/docs/configuration) for all configuration file settings and [CLI](/docs/cli) for the command.
+> Relative `http.pool.entrypoint` paths resolve against the directory that contains `rapira.toml`, not the current working directory.
 
 ## Stopping the server
 
-Press `Ctrl-C` to stop the server. The first `SIGINT` or `SIGTERM` closes listeners, drains open connections, and stops the server cleanly. Press `Ctrl-C` a second time to force an immediate exit with code `130`. See [Process model](/docs/process-model) for the complete signal table.
+Press `Ctrl-C` to stop the server cleanly. On Linux and macOS, the first `SIGINT` or `SIGTERM` (and on Windows, `Ctrl-C` or `Ctrl-Break`) closes listeners, drains open connections, and stops PHP. Pressing `Ctrl-C` a second time forces an immediate exit with code `130`. See [Signals](/docs/process-model#signals).
 
 ## Next steps
 
-- [Worker mode](/docs/worker) describes the persistent loop, state, memory leaks, app recycling, and application initialization.
-- [Configuration](/docs/configuration) lists each `rapira.toml` key and its default.
-- [Frameworks](/docs/frameworks/) provides integration guides for Symfony, Laravel, and Yii3.
+- [Worker mode](/docs/worker): persistent loop contract, state cleanup, and app recycling.
+- [Dispatcher mode](/docs/dispatcher): streaming responses, uploads, and `sendFile()`.
+- [Frameworks](/docs/frameworks/): integration guides for Symfony, Laravel, and Yii3.

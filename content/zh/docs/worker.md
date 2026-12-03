@@ -1,24 +1,20 @@
 ---
 title: Worker 模式
-description: "Rapira worker 循环、handle_request() 契约、持久状态和常见错误。"
+description: "Rapira worker 循环、handle_request() 契约、持久状态与常见错误。"
 ---
 
-Worker 模式使 PHP 应用在每个 worker 线程上在请求之间保持活动。脚本初始化应用一次，然后在循环中等待请求。应用状态保留在内存中，因此 worker 脚本必须管理此状态。
-
-在 [Classic 模式](/zh/docs/classic)下，入口脚本每次都在新的 PHP 请求中运行，Rapira 在响应后删除应用状态。此状态包括自动加载器、容器、配置、路由和数据库连接。
-
-Worker 模式不要求特定框架。它要求应用能在一次初始化后处理多个请求。要选择模式，请参阅[执行模式](/zh/docs/execution-modes)。有关框架指南，请参阅[框架集成](/zh/docs/frameworks/)。
+Worker 模式在每个 worker 线程上于请求之间保持 PHP 应用处于已初始化状态。脚本启动应用一次，并在循环中处理请求，同时 Rapira 重新填充超全局变量。与 [Classic 模式](/zh/docs/classic)不同，应用状态会保留在内存中，因此 worker 脚本必须重置单次请求的状态。请参阅[执行模式](/zh/docs/execution-modes)和[框架集成](/zh/docs/frameworks/)。
 
 ## 常驻循环
 
-脚本先初始化应用并定义单个请求的 handler，然后在循环中调用 `\Rapira\handle_request()`，直到它返回 `false`。
+初始化应用、定义请求处理函数，并循环调用 `\Rapira\handle_request()` 直到 `handle_request()` 返回 `false`：
 
 ```php
 <?php
 // worker.php
 require __DIR__ . '/vendor/autoload.php';
 
-$app = new App(); // The worker creates this object once and reuses it.
+$app = new App(); // worker 创建此对象一次并复用它。
 
 $handler = static function () use ($app): void {
     header('Content-Type: text/plain');
@@ -31,7 +27,7 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-Dispatcher 是默认模式。在 `rapira.toml` 的 `[http.pool]` 表里写 `mode = "worker"` 来选择 Worker 模式：
+Dispatcher 是默认模式。在 `rapira.toml` 的 `[http.pool]` 中设置 `mode = "worker"` 以选择 Worker 模式：
 
 ```toml
 [http]
@@ -42,73 +38,65 @@ entrypoint = "app/worker.php"
 mode = "worker"
 ```
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-其余的键见[配置](/zh/docs/configuration)。
+所有线程池键请参阅[配置](/zh/docs/configuration#http-pool)。
 
-## `handle_request()` 的契约
+## `handle_request()` 契约
 
-`\Rapira\handle_request(callable $handler): bool` 有以下契约：
+`\Rapira\handle_request(callable $handler): bool` 的行为如下：
 
-- **等待**请求分配到此 worker。等待期间，worker 不使用 CPU。
-- **填充请求数据**到 `$_GET`、`$_POST`、`$_SERVER`、`$_COOKIE`、`$_FILES` 和 `$_REQUEST`，然后运行 handler。代码可以像在 php-fpm 中一样读取这些超全局变量。
-- **调用 handler 时不传参数。**函数签名使用 `function (): void`。使用 `use` 捕获容器、日志器等依赖项。Rapira 忽略返回值。
-- **handler 输出就是响应。**handler 可以使用 `echo`、`print`、`header()`、`http_response_code()` 和 `setcookie()`。有关请求和响应处理，请参阅 [HTTP](/zh/docs/http)。
-- **每个请求后返回 `true`。**worker 开始停止或重启应用时返回 `false`。返回 `false` 时结束循环和脚本。
-- **只能从脚本的顶层循环调用。**从 handler 内部调用会抛出 `\Error`。不要从 shutdown 函数或析构函数调用。
+- **零 CPU 等待：**阻塞 worker 线程直到有请求到达。
+- **重新填充超全局变量：**在运行处理函数前填充 `$_GET`、`$_POST`、`$_SERVER`、`$_COOKIE`、`$_FILES` 和 `$_REQUEST`。
+- **无参调用 `$handler`：**使用 `function (): void` 签名，并通过 `use` 捕获依赖项。Rapira 会忽略返回值。
+- **发送处理函数输出：**`echo`、`print`、`header()`、`http_response_code()` 和 `setcookie()` 构造响应。请参阅 [HTTP](/zh/docs/http)。
+- **通知关闭：**每个请求后返回 `true`；当 worker 停止或重启应用时返回 `false`。收到 `false` 时请退出循环与脚本。
+- **仅限顶层循环：**在处理函数内部、shutdown 函数或析构函数中调用 `handle_request()` 会抛出 `\Error`。
 
-Worker 模式中的一个请求对应 `while` 循环的一次迭代。每次调用 handler 之前，Rapira 重新填充超全局变量。调用之后，Rapira 运行请求的 shutdown 函数，刷新输出缓冲，并关闭 session。Rapira 在这些步骤之后发送响应。脚本在 handler 外持有的值保留在内存中。
+每次处理函数返回后，Rapira 会运行请求 shutdown 函数、刷新输出缓冲、关闭 session 并发送响应。
 
-在第一次调用 `handle_request()` 之前，`$_SERVER` 包含启动环境和线程池环境以及入口脚本路径，与 PHP CLI 下相同。完整列表请参阅[执行模式](/zh/docs/execution-modes)。
+在第一次调用 `handle_request()` 之前，`$_SERVER` 保存启动与线程池环境变量以及入口脚本路径，与 PHP CLI 相同。请参阅[第一个请求之前的 `$_SERVER`](/zh/docs/execution-modes#server-before-the-first-request)。
 
 ## 每个 worker 一个循环
 
-worker 脚本运行一个循环和一个 handler。在下面的示例中，第二个循环只在第一个循环结束后运行，而第一个循环只在 `handle_request()` 返回 `false` 时结束。使用一个 handler 分配所有请求。
+每个 worker 脚本应运行一个带单一路由处理函数的 `handle_request()` 循环。在以下示例中，第二个循环仅在停机或应用重启期间第一个 `handle_request()` 循环返回 `false` 后才会执行：
 
 ```php
 while (\Rapira\handle_request($api)) {
 }
 
-// Code reaches this loop only during shutdown.
+// 仅在停机阶段到达此处。
 while (\Rapira\handle_request($web)) {
 }
 ```
 
 ## 请求之间保留的状态
 
-在 handler **之外**创建的对象会保留到 worker 周期结束。例如自动加载器、容器、路由、配置、打开的连接和缓存数据。Rapira 不会为每个请求创建这些状态。
+在处理函数外部创建的对象会一直保留到应用周期结束，包括自动加载器、容器、配置、路由、连接和缓存。在处理函数内部创建的值属于单个请求，并在最后一个引用消失时释放。
 
-每个应用实例都在解析后的入口脚本目录中启动，`chdir()` 调用对该应用实例的后续请求生效。在 ZTS 上，不带 `$cwd` 的 `proc_open()` 在启动 Rapira 的目录中启动子进程；请将 `getcwd()` 作为 `$cwd` 传入，以使用应用目录。
+每个应用实例都在解析后的入口脚本目录中启动，且 `chdir()` 会在同一应用实例的后续请求中保留。不带 `$cwd` 调用 `proc_open()` 会在服务器启动目录中启动子进程；传入 `getcwd()` 作为 `$cwd` 可使用应用目录。
 
-在 handler **之内**创建的值属于一个请求。handler 返回且代码删除最后一个引用后，PHP 释放这些值。
-
-worker 脚本定义状态的生命周期。将应用状态放在循环之前。将请求状态放在 handler 中，或在下一个请求之前重置。
-
-请在每个请求中于 handler 内打开 `php://input`。在之前的请求中或初始化阶段打开的 `php://input` 句柄可能返回后续请求的请求体，或者失败。
+请为每个请求在处理函数内部打开 `php://input`。复用先前请求或启动阶段的句柄可能会读取到错误的请求体或失败。
 
 > [!WARNING]
-> 全局状态也会保留在请求之间。例如静态属性、单例、注册表和 `ini_set()` 更改。php-fpm 在每个请求结束时丢弃这些值。Rapira worker 保留这些值。
->
-> 如果应用无法重置全局状态，请使用 [Classic 模式](/zh/docs/classic)。Classic 模式是兼容的 php-fpm 替代方案。修正全局状态后，再选择 Worker 模式。
+> 静态属性、单例、注册表和 `ini_set()` 更改会在请求之间保留。在应用能够彻底重置全局状态之前，请使用 [Classic 模式](/zh/docs/classic)。
 
 ## shutdown 函数
 
-worker 周期是 worker 脚本的一次运行，从初始化到脚本结束。初始化代码注册的每个 shutdown 函数在周期结束时运行一次。handler 注册的每个 shutdown 函数在该请求结束时于应用的当前目录中运行一次。
+worker 周期从入口脚本启动运行到退出。PHP 会在周期结束时执行一次在循环之前注册的 shutdown 函数，并在每次请求结束时于应用当前目录中执行该次请求在处理函数内注册的 shutdown 函数。
 
-在周期结束时，PHP 恢复运行入口脚本前保存的目录（通常是启动 Rapira 的目录），然后运行初始化 shutdown 回调和最终的析构函数。请在周期 shutdown 代码中使用绝对路径，例如 `__DIR__ . '/var/last.log'`。
-
-在初始化期间注册周期资源的清理。在 handler 内注册请求资源的清理。
+周期结束时，PHP 恢复运行入口脚本前保存的目录（通常为服务器启动目录）。随后 PHP 按注册顺序执行初始化阶段注册的 shutdown 回调和最终析构函数，之后再执行循环后注册的回调。请在周期 shutdown 代码中使用绝对路径，例如 `__DIR__ . '/var/last.log'`。
 
 ```php
 register_shutdown_function(static function (): void {
-    // Runs once when the worker cycle ends.
+    // 在 worker 周期结束时运行一次。
 });
 
 $handler = static function (): void {
     register_shutdown_function(static function (): void {
-        // Runs at the end of this request.
+        // 在当前请求结束时运行。
     });
 };
 
@@ -116,18 +104,16 @@ while (\Rapira\handle_request($handler)) {
 }
 ```
 
-周期结束时，初始化期间注册的 shutdown 函数先按注册顺序运行。循环之后注册的函数在它们之后运行。
+PHP 仅在不再存在任何引用时销毁对象，而不会在请求结束时自动销毁。由处理函数外部持有的对象会在 worker 周期结束时运行一次 `__destruct()`。
 
-对象使用不同的规则。Rapira 不会在请求结束时运行所有析构函数。代码删除对象的最后一个引用后，PHP 才销毁该对象。handler 返回后，PHP 仅在不再有引用时销毁其中创建的对象。初始化期间创建的全局对象保留在请求之间。它的 `__destruct()` 方法在周期结束时运行一次。
-
-请求的 shutdown 函数抛出的异常是未捕获的异常，因此 `set_exception_handler()` 注册的回调会收到它。如果没有回调处理该异常，Rapira 写入一条错误日志记录并返回 `500`。如果输出已经开始，Rapira 会改为截断响应。循环会继续，但 PHP 不会运行该请求中后续的 shutdown 函数。
+请求 shutdown 函数中未捕获的异常会触发 `set_exception_handler()` 回调；如果没有注册回调，Rapira 会记录错误并返回 `500`（若已开始输出则截断响应）。worker 循环继续运行，但 PHP 会跳过该请求剩余的 shutdown 函数。
 
 <section class="faq-section">
 <details class="faq-item">
-<summary>为什么初始化注册的 shutdown 函数不在第一个请求后运行？</summary>
+<summary>为什么初始化阶段的 shutdown 函数不在第一次请求后运行？</summary>
 <div class="faq-answer">
 
-PHP 将 shutdown 函数存储在请求状态中。请求关闭过程调用这些函数，然后释放列表。第一次调用 `handle_request()` 时，Rapira 移除并保存初始化期间注册的函数，因此每个请求只保留自己注册的函数。周期结束时，Rapira 恢复保存的列表，并添加循环之后注册的函数。
+PHP 将 shutdown 函数保存在请求状态中，并在请求关闭阶段清除它们。在首次调用 `handle_request()` 时，Rapira 会保存并移除初始化回调，从而使每个请求只执行自己注册的回调。在周期结束时，Rapira 会恢复已保存的回调以及循环后注册的回调。
 
 </div>
 </details>
@@ -135,54 +121,29 @@ PHP 将 shutdown 函数存储在请求状态中。请求关闭过程调用这些
 
 ## 大型响应
 
-Rapira 将 Worker 模式 handler 的完整响应保存在 worker 的内存中。它在 handler 返回时发送响应，或在 handler 调用 `rapira_finish_request()` 时发送响应。PHP 的 `flush()` 函数不向客户端发送数据。
+Worker 模式将完整响应缓冲在内存中直到处理函数返回或调用 `rapira_finish_request()`，上限为 1 GiB。PHP 的 `flush()` 不会向客户端流式发送数据。对于大文件或流式响应，请使用 [Dispatcher 模式](/zh/docs/dispatcher#send-a-file)（带 `$eos = false` 的 `Exchange::writeBody()`，或 `Exchange::sendFile()`）或反向代理响应头（例如 nginx 的 `X-Accel-Redirect`）。请参阅[响应传输](/zh/docs/http#response-transmission)。
 
-worker 需要能容纳完整响应的内存。响应体增长期间，worker 最多可以使用约为响应大小三倍的内存。worker 将响应保存在内存中，直到客户端收到它，在此期间 worker 可以开始处理下一个请求。因此，一次 600 MB 的下载会在一个 worker 中占用超过 600 MB 的内存。缓冲的响应体超过 1 GiB 时，Rapira 停止请求，客户端收到不完整的响应。
+## 仅限 Worker 模式
 
-对于大文件和长时间的流式响应，请使用以下替代方案之一：
+在 Classic 和 Dispatcher 模式下，`\Rapira\handle_request()` 会抛出 `Rapira\Exception\NotInWorkerModeError`。所有 Rapira 异常类都实现了 `Rapira\Exception\RapiraThrowable`。嵌套调用 `handle_request()` 等使用错误会抛出普通 `\Error` 或 `\ValueError`，`catch (RapiraThrowable)` 不会捕获它们。
 
-- [Dispatcher 模式](/zh/docs/dispatcher)。`$eos = false` 时，`Exchange::writeBody()` 在脚本写入每个部分时发送该部分。`Exchange::sendFile()` 从磁盘或内存中的 `/app` VFS 发送文件，worker 不会在 PHP 内存中缓冲响应。请参阅[发送文件](/zh/docs/dispatcher#发送文件)。
-- 由反向代理发送文件。handler 设置一个响应字段且不发送响应体，例如 nginx 的 [`X-Accel-Redirect`](https://nginx.org/en/docs/http/ngx_http_core_module.html#internal) 字段。Rapira 将此字段原样发送给代理。代理读取文件并将其发送给客户端。
-
-更多内容请参阅[响应传输](/zh/docs/http#响应传输)。
-
-## 只在 Worker 模式下可用
-
-`handle_request()` 需要只有 Worker 模式才有的常驻循环。在 Classic 模式和 Dispatcher 模式下，它抛出 `Rapira\Exception\NotInWorkerModeError`。所有 Rapira 异常类都实现标记接口 `Rapira\Exception\RapiraThrowable`。一些使用错误是普通的 `\Error` 或 `\ValueError`，捕获 `RapiraThrowable` 的 `catch` 不会捕获它们。例如在 handler 内部调用 `handle_request()`。
-
-`Rapira\get_mode()` 以 `Rapira\Mode` 的 case 返回该 worker 所属线程池的[模式](/zh/docs/execution-modes)。在多种模式下运行的脚本在进入循环之前读取它：
-
-```php
-if (\Rapira\get_mode() === \Rapira\Mode::Worker) {
-    while (\Rapira\handle_request($handler)) {
-    }
-}
-```
+在支持多种模式的脚本中请使用 `\Rapira\get_mode()`。请参阅[在运行时读取模式](/zh/docs/execution-modes#reading-the-mode-at-runtime)。
 
 ## 常见问题
 
-**请求状态保留在请求之间。**如果应用只在 Worker 模式下失败，请检查保留的请求状态。例如不断增长的静态数组、单例中的请求对象或日志器中的旧用户数据。
-
-在 handler 开始或结束时重置此状态。还要重置库中的请求状态。应用处理的请求数超过 `http.pool.max_requests` 后，worker 重启该应用。它限制内存泄漏的影响，但不会修复泄漏。
-
-**未回收的循环引用。**PHP 引用计数会立即释放大多数值。只有循环回收器运行时，PHP 才会释放循环引用。示例在请求之间调用 `gc_collect_cycles()`。此调用是可选的，但可以使回收时间可预测。
-
-**无法完成的请求。**当前请求运行时，worker 无法处理其他请求。`http.pool.request_terminate_timeout_secs` 为单个请求设置墙钟时间的看门狗限制。到达限制时，看门狗中断 PHP 并唤醒阻塞的响应写入。再过五秒后，Rapira 对仍阻塞的 worker 记录一次日志，且仅当线程池中的所有 worker 都保持阻塞时才以 `124` 退出。有关此键和 `http.pool.max_requests`，请参阅[配置](/zh/docs/configuration)。有关看门狗的详细信息，请参阅[进程模型](/zh/docs/process-model)。
-
-**初始化失败。**worker 脚本必须调用 `handle_request()` 并收到请求。初始化期间未捕获的异常可能在此之前结束脚本。Rapira 记为一次启动失败。重试延迟从 500 ms 开始，每次连续失败后翻倍，并在 5 秒处封顶。等待期间到达的请求不会提前触发下一次启动；当线程池中没有就绪的 worker 时，排队的请求收到 `503`。启动成功后会重置失败计数和延迟。
-
-如果 worker 在其线程池处理任何请求之前达到 `http.pool.max_boot_failures`（默认 `5`），服务器以[退出码](/zh/docs/cli#exit-codes) `70` 停止。线程池处理过请求后，worker 会按退避间隔继续重试，而不是停止服务器。线程池管理请参阅[进程模型](/zh/docs/process-model#pool-management)。
-
-**未捕获的异常影响一个请求，不影响 worker。**如果 handler 抛出异常，Rapira 先调用 `set_exception_handler()` 注册的回调。如果没有回调处理该异常，Rapira 返回 `500`，除非 handler 已经发送响应头。在这两种情况下，循环都会继续。handler 中调用 `exit()` 或 `die()` 只结束当前请求，Rapira 将输出作为响应发送。致命错误会结束 worker 脚本，Rapira 以新的初始化再次运行脚本。
-
-**响应后的工作。**`rapira_finish_request()` 在 handler 结束前发送响应。之后，handler 可以执行更多工作，例如写入审计记录。有关详细信息，请参阅 [HTTP](/zh/docs/http)。
+- **请求状态泄漏：**在处理函数内部重置不断增长的静态数组、存储在单例中的请求对象以及按请求变化的日志上下文。设置 `http.pool.max_requests` 可在 `max_requests` 到 `1.5 × max_requests` 个请求后回收每个应用实例并限制内存泄漏。
+- **未回收的循环引用：**引用计数会立即释放无环对象，而循环引用图需等待循环回收器。在请求之间调用 `gc_collect_cycles()` 可使回收时机更可控。
+- **请求卡住：**设置 `http.pool.request_terminate_timeout_secs` 可在请求超出限制时中断 PHP 并唤醒阻塞的响应写入。看门狗宽限期和退出码 `124` 请参阅[线程池管理](/zh/docs/process-model#pool-management)。
+- **启动失败：**如果脚本在调用 `handle_request()` 前退出，Rapira 会带退避间隔重试。若在服务任何请求前达到 `http.pool.max_boot_failures`（默认 `5`），Rapira 会以退出码 `70` 退出。请参阅[线程池管理](/zh/docs/process-model#pool-management)。
+- **未捕获异常与致命错误：**处理函数中未捕获的异常会触发 `set_exception_handler()` 或返回 `500`（或截断已开始输出的响应），而不会终止循环。`exit()` 和 `die()` 仅结束当前请求并发送已有输出。致命错误会终止脚本并干净地重启它。
+- **响应后任务：**在运行响应后任务前调用 [`rapira_finish_request()`](/zh/docs/http#finishing-the-response-early) 先发送响应。
 
 ## 检查存活对象 {#object-inspection}
 
-Rapira 在 Worker 和 Dispatcher 模式下提供了两个运行时函数，用于查找保留的对象和内存泄漏：
+在 Worker 和 Dispatcher 模式下可使用两个运行时函数检查保留的对象：
 
-- `\Rapira\count_objects(): array` 返回进程中存活对象的 `array<class-string, int<1, max>>`，按类计数且不增加强引用。
-- `\Rapira\get_objects(array $classes = []): \WeakMap` 返回包含存活对象的 `\WeakMap<object, null>`。传入类名或接口名可通过 `instanceof` 过滤，且不会触发自动加载。
+- `\Rapira\count_objects(): array` 按类返回进程中存活对象的 `array<class-string, int<1, max>>`，不增加强引用。
+- `\Rapira\get_objects(array $classes = []): \WeakMap` 返回存活对象的 `\WeakMap<object, null>`，可选地通过 `instanceof` 按类名或接口名过滤且不触发自动加载。
 
 ```php
 $counts = \Rapira\count_objects();
@@ -196,8 +157,8 @@ foreach ($leaked as $order => $_) {
 }
 ```
 
-这两个函数都会包含处于未回收引用循环中的对象，直到 PHP 的循环回收器释放它们。向 `$classes` 传入非字符串条目会抛出 `\TypeError`。
+这两个函数在 PHP 回收循环引用前都会包含其中的对象。向 `$classes` 传入非字符串项会抛出 `\TypeError`。
 
 ## IDE 存根
 
-Rapira 在 `crates/sapi` 和 `crates/plugins` 下的存根文件中声明其 PHP 函数和类。worker API 位于 [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php)。共享异常类位于 [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php)。这些文件声明签名、属性类型和类用途。将它们添加到项目，以启用 `\Rapira\handle_request()`、`\Rapira\get_mode()` 和其他 API 的 IDE 补全。
+将 [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php) 和 [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php) 添加到项目中，以获得 IDE 类型补全。

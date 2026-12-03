@@ -3,44 +3,30 @@ title: Laravel
 description: Running Laravel in Classic, Worker, and Dispatcher modes with the rapira/laravel bridge on top of Laravel Octane.
 ---
 
-The [`rapira/laravel`](https://github.com/rapira-rs/laravel) package connects Laravel to Rapira. One entry script serves all three [execution modes](/docs/execution-modes). The `mode` key in `rapira.toml` selects the mode. The application code does not change.
+The [`rapira/laravel`](https://github.com/rapira-rs/laravel) package integrates Laravel with Rapira. One entry script serves all three [execution modes](/docs/execution-modes) selected by `http.pool.mode` without changing application code.
 
-In Worker and Dispatcher modes, the application initializes once and stays in memory. The bridge uses the [Laravel Octane](https://laravel.com/docs/octane) worker to reset the application state between requests. Octane is a dependency of the package. You do not run `octane:start` because Rapira replaces the Octane server.
-
-> [!NOTE]
-> **Verified with**
->
-> - **rapira/laravel 0.1.1**
-> - **laravel/framework v13.34.0** and **laravel/octane v2.20.0**
-> - **PHP 8.5**: embed SAPI
->
-> The bridge tests send real HTTP requests to a Laravel application in each of the three modes. The tests cover routing, the 404 page, route exceptions, configuration isolation between requests, sessions, cookies, form data, streamed responses, and file downloads.
+In Worker and Dispatcher modes, the application boots once and stays in memory while the [Laravel Octane](https://laravel.com/docs/octane) worker resets request state between requests. Octane is installed as a dependency; do not run `octane:start` because Rapira replaces the Octane server.
 
 ## Requirements
 
-- PHP 8.4 or later.
+- PHP 8.4 or newer.
 - Laravel 11, 12, or 13.
-- Rapira 0.9 or later. See [Installation](/docs/intro/installation).
+- Rapira 0.9 or newer. See [Installation](/docs/intro/installation).
 
-Rapira supplies PHP as a library, not as a `php` command. Install a PHP CLI for Composer and `artisan`. Rapira does not use or change this CLI.
+Composer and `artisan` require a system PHP CLI because Rapira packages bundle `libphp` without a `php` command.
 
-A new `laravel/laravel` project uses SQLite and database-backed session, cache, and queue drivers, so it requires `pdo_sqlite`. Rapira release builds include `pdo_sqlite`. See [Installation](/docs/intro/installation) for the complete extension list. If you compile PHP, enable the extensions that your drivers need. See [Build from source](/docs/intro/build-from-source).
+A fresh `laravel/laravel` app requires `pdo_sqlite` (included in all Rapira releases). If you [build from source](/docs/intro/build-from-source), enable the extensions your drivers require.
 
 ## Installation
 
-Install the package:
+Install the bridge and publish `worker.php` and `rapira.toml`:
 
-```bash
+```sh
 composer require rapira/laravel
-```
-
-Laravel discovers the service provider of the package automatically. Publish the entry script and a starter server configuration into the project root:
-
-```bash
 php artisan vendor:publish --tag=rapira
 ```
 
-The command creates two files. `worker.php` is the entry script for all modes:
+`worker.php` serves all three modes:
 
 ```php
 <?php
@@ -54,7 +40,7 @@ require __DIR__ . '/vendor/autoload.php';
 (new Runner(__DIR__))->run();
 ```
 
-The `Runner` argument is the application root, the directory that contains `bootstrap/app.php`. `rapira.toml` configures the server:
+Pass the application root (the directory containing `bootstrap/app.php`) to `Runner`. The starter `rapira.toml` configures Dispatcher mode:
 
 ```toml
 [http]
@@ -66,114 +52,88 @@ root = "public"
 
 [http.pool]
 entrypoint = "worker.php"
-# "dispatcher", "worker" or "classic": the same worker.php serves all three.
+# "dispatcher", "worker", or "classic": the same worker.php serves all three.
 mode = "dispatcher"
 ```
 
 Start the server:
 
-```bash
+```sh
 rapira serve rapira.toml
 ```
 
-The server stays in the foreground, and the application is available at `http://127.0.0.1:8000/`. Press `Ctrl-C` to stop the server.
-
-A relative `entrypoint` uses the configuration file directory as its base. See [Configuration](/docs/configuration) for all keys and defaults.
+The server listens on `http://127.0.0.1:8000/`. Press `Ctrl-C` to stop it. Relative `entrypoint` paths resolve against the directory containing `rapira.toml`; see [Configuration](/docs/configuration).
 
 ## Execution modes
 
-`Runner` reads the mode when the worker starts and runs the applicable loop. Change `http.pool.mode` to change the mode. Keep the same `worker.php`.
+Change `http.pool.mode` without editing `worker.php`:
 
 | Mode | Application lifetime | Request source |
 | --- | --- | --- |
-| `classic` | One request | Superglobals that Rapira fills |
-| `worker` | The app cycle on a worker thread | Superglobals that Rapira fills |
-| `dispatcher` | The app cycle on a worker thread | `Rapira\Http\Exchange` objects |
+| `classic` | One request | Superglobals filled by Rapira |
+| `worker` | App cycle on a worker thread | Superglobals filled by Rapira |
+| `dispatcher` | App cycle on a worker thread | `Rapira\Http\Exchange` objects |
 
-**Classic mode** runs the same lifecycle as Laravel's `public/index.php`. The bridge loads `bootstrap/app.php`, handles the request, sends the response, and calls `terminate()`. The maintenance mode file `storage/framework/maintenance.php` operates as in `public/index.php`. No state stays after the request. See [Classic mode](/docs/classic).
+- **Classic mode** mirrors `public/index.php` (loads `bootstrap/app.php`, handles the request, sends the response, calls `terminate()`, honors `storage/framework/maintenance.php`) and discards state after each request. See [Classic mode](/docs/classic).
+- **Worker mode** keeps one app instance per worker thread, captures superglobals with `Request::capture()`, and writes responses through `header()` and output buffers. See [Worker mode](/docs/worker).
+- **Dispatcher mode** (default) receives `Rapira\Http\Exchange` objects from the HTTP [dispatcher](/docs/dispatcher), builds an `Illuminate\Http\Request`, and writes directly to the exchange.
 
-**Worker mode** keeps one application on each worker thread. Rapira fills the superglobals for each request, and the bridge builds the request with `Request::capture()`. The response goes out through `header()` and the output, as in Classic mode. See [Worker mode](/docs/worker).
-
-**Dispatcher mode** keeps one application on each worker thread. The bridge receives each request as an exchange from the HTTP [dispatcher](/docs/dispatcher). It builds an `Illuminate\Http\Request` from the exchange and writes the response back into the exchange. This mode is the default.
-
-Each worker handles one request at a time in all modes. Octane resets the application for each request, so two requests cannot share one application at the same time.
+Each worker thread handles one request at a time, and Octane resets application state after each request.
 
 ### Superglobals in Dispatcher mode
 
-In Dispatcher mode, Rapira does not fill `$_GET`, `$_POST`, `$_COOKIE`, `$_FILES`, or the request values of `$_SERVER`. The bridge also does not fill them. Laravel code that reads the `Request` object does not need these variables. Laravel sessions and cookies also operate through the `Request` and `Response` objects.
+In Dispatcher mode, neither Rapira nor the bridge fills `$_GET`, `$_POST`, `$_COOKIE`, `$_FILES`, or per-request `$_SERVER` keys. Standard Laravel `Request`, `Response`, session, and cookie APIs work without superglobals.
 
-Use Worker mode if the application or a package does one of these operations:
+Switch to Worker mode if your application or a package reads superglobals directly, sends headers via `header()`/`setcookie()`, or calls native `session_start()`.
 
-- It reads the superglobals directly.
-- It sends headers with `header()` or `setcookie()`.
-- It uses native PHP sessions (`session_start()`).
-
-The bridge fills the server values of the `Request` object as if `public/index.php` handled the request. `SCRIPT_NAME` is `/index.php`, and `DOCUMENT_ROOT` is the `public/` directory. Header names map to `HTTP_*` keys with the same rules as in Worker mode.
+The bridge sets `SCRIPT_NAME` to `/index.php` and `DOCUMENT_ROOT` to `public/`. It maps headers to `HTTP_*` keys on `Request` as if `public/index.php` handled the request.
 
 ## State between requests
 
-In Worker and Dispatcher modes, the Octane worker initializes the application once for each app instance. For each request, Octane clones the application into a sandbox. It then runs its listeners, which reset known request state. For example, a configuration change in one request does not appear in the next request. The bridge tests confirm this behavior in both modes.
+In Worker and Dispatcher modes, Octane boots the application once per app instance and clones it into a per-request sandbox. Octane then runs `warm` and `flush` listeners to reset request state. Publish `config/octane.php` to customize listeners:
 
-The Octane configuration controls these listeners. The `warm` key lists services to initialize before the first request. The `flush` key lists services to remove after each request. Octane uses its default configuration if the application has no `config/octane.php`. To change the configuration, publish the file:
-
-```bash
+```sh
 php artisan vendor:publish --tag=octane-config
 ```
 
-The `server` key and the server-specific settings of this file do not apply to Rapira. Configure the server in `rapira.toml`.
+Server-specific keys in `config/octane.php` do not apply; configure Rapira in `rapira.toml`.
 
-Octane does not reset static properties, global variables, or singletons that keep a reference to the request or the container. Application code and packages must be safe for a persistent worker. See [Dependency injection and Octane](https://laravel.com/docs/octane#dependency-injection-and-octane) in the Laravel documentation. See [Framework integration](/docs/frameworks/) for the state that stays in a worker.
-
-`Octane::concurrently()` runs its tasks one after another. The Octane cache store and `Octane::table()` require Swoole. They are not available on Rapira.
+Octane does not reset static properties, globals, or singletons holding request or container references. See [Dependency injection and Octane](https://laravel.com/docs/octane#dependency-injection-and-octane) and [Framework integration](/docs/frameworks/). `Octane::concurrently()` runs sequentially on Rapira, and Octane's Swoole cache store and `Octane::table()` are unavailable.
 
 ## Routing and URLs
 
-Rapira does not map URLs onto PHP scripts. Each request runs the entry script, and Laravel routes the request path. Generated URLs are absolute and contain neither `worker.php` nor `index.php`. They need no `$_SERVER` overrides and no route or URL configuration changes.
+Rapira routes every non-static request to `worker.php`. Generated URLs are absolute and never include `worker.php` or `index.php`.
 
-The starter `rapira.toml` enables the [static file middleware](/docs/static-files) for `public/`. The middleware answers requests that match files under `public/`. All other requests go to Laravel. A CDN or reverse proxy can serve the assets instead.
+The starter `rapira.toml` serves `public/` via the [static file middleware](/docs/static-files); a CDN or reverse proxy can serve assets instead. Laravel's `/up` route returns `200`, or use Rapira's `/livez` and `/readyz` probes (see [Metrics and health checks](/docs/observability)).
 
-The built-in `/up` route returns `200`. A load balancer or container can use it for health checks. Rapira can also serve `/livez` and `/readyz` on a separate address. See [Metrics and health checks](/docs/observability).
-
-Rapira accepts only plain HTTP, so Laravel sees each request as `http`, also when a request has `X-Forwarded-Proto`. When a [proxy terminates TLS](/docs/deployment), configure Laravel [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies). Without this configuration, `url()` generates `http://` links.
+Because Rapira accepts plain HTTP only, Laravel sees `http` even when `X-Forwarded-Proto` is present. Configure Laravel [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies) behind a [TLS proxy](/docs/deployment).
 
 ## Sessions, CSRF, and forms
 
-Laravel sessions use the session cookie and the configured session driver. Each client receives an independent session. CSRF needs no Rapira configuration because the token is in the session.
+Laravel sessions and CSRF tokens work through the configured session driver with no extra Rapira settings. Form data with nested fields and file uploads work in all three modes. In Dispatcher mode, the bridge parses form bodies for `POST`, `PUT`, `PATCH`, and `DELETE`.
 
-The bridge tests cover form data with nested fields and file uploads. In Dispatcher mode, the bridge parses form bodies for `POST`, `PUT`, `PATCH`, and `DELETE`, as `Request::createFromGlobals()` does.
-
-`http.max_body_size_mb` limits the request body before PHP runs, and the default is 8 MiB. Rapira returns `413` for a larger body, and Laravel does not receive the request. To accept larger uploads, increase this value. Also increase `post_max_size` and `upload_max_filesize` in php.ini. See [Request bodies](/docs/http#request-bodies).
+`http.max_body_size_mb` limits total request bodies before PHP runs (default `8` MiB; larger bodies receive `413`). In Dispatcher mode, also adjust [`[http.uploads]`](/docs/configuration#the-http-uploads-table) limits such as `max_file_size_mb` (default `2` MiB). In Classic and Worker modes, increase `post_max_size` and `upload_max_filesize` in `php.ini`. See [Request bodies](/docs/http#request-bodies).
 
 ## Responses
 
-The bridge sends all Laravel response types:
+The bridge supports buffered responses, streamed responses (`response()->stream()`), and file responses (`response()->download()` / `response()->file()`, sent via `Exchange::sendFile()` in Dispatcher mode with PHP fallback). Incremental chunk streaming with `ob_flush()`/`flush()` requires Dispatcher mode; Classic and Worker modes buffer the full response until the handler returns or calls `rapira_finish_request()`. Controller `echo` output prints before buffered and streamed response bodies.
 
-- **Buffered responses** go out with their headers and cookies.
-- **Streamed responses** (`response()->stream()`) go out in chunks. A callback can call `ob_flush()` or `flush()` to send the current chunk.
-- **File responses** (`response()->download()` and `response()->file()`) go out with their headers. In Dispatcher mode, the bridge gives the file path to Rapira, and Rapira reads the file. If Rapira cannot send the file, PHP streams it.
-
-Output that a controller prints with `echo` goes out before the response body.
-
-In Classic and Worker modes, the bridge calls [`rapira_finish_request()`](/docs/http) after the response. The client receives the response before terminable middleware and the Octane cleanup run.
+In Classic and Worker modes, the bridge calls [`rapira_finish_request()`](/docs/http#finishing-the-response-early) after sending the response. Terminable middleware and Octane cleanup then run after the client receives the body.
 
 ## Errors
 
-Laravel handles a route exception and returns its normal `500` response. The same worker handles the next request.
-
-An exception can escape the Laravel HTTP kernel, for example from a streamed response callback. Octane then reports the exception through the Laravel exception handler. The client receives a plain-text `500` response if the response headers are not sent yet. The response contains the exception details only when `app.debug` is `true`.
-
-After such an exception, the application state can be incorrect. Octane stops the worker loop, and the bridge ends its loop. Rapira then starts the entry script again on the same worker thread and initializes the application again.
+Route exceptions return Laravel's `500` response and keep the worker running. If an exception escapes the HTTP kernel (such as from a streamed callback), Octane reports it and returns plain-text `500`. Details appear only when `app.debug` is `true`. Octane then exits the worker loop so Rapira restarts the app cleanly on the same thread.
 
 ## Production
 
-Create the framework caches before you start the server:
+Warm Laravel caches before starting Rapira:
 
-```bash
+```sh
 php artisan config:cache
 php artisan route:cache
 ```
 
-A worker can increase its memory use over time. Set a request limit for the app:
+Configure worker count and recycling in `rapira.toml`:
 
 ```toml
 [http.pool]
@@ -183,24 +143,24 @@ workers = 4
 max_requests = 500
 ```
 
-`max_requests` recycles the app after a random request count above this value, up to 1.5 times this value. It limits the effect of a memory leak but does not correct it. See [Process model](/docs/process-model).
+`max_requests` recycles each app instance after a randomized count (up to `1.5 × max_requests`) to bound memory growth. See [Process model](/docs/process-model).
 
-In Worker and Dispatcher modes, the application code stays in memory. After a deployment, send `SIGUSR2` to the server to reload the apps. This reload empties OPcache, so it loads the new code also when `opcache.validate_timestamps = 0`, unless `opcache.file_cache` or `opcache.restrict_api` is set. With `opcache.restrict_api` set, restart Rapira after each deployment. Restart Rapira after a change to a file that `opcache.preload` loads. See [Running in production](/docs/deployment).
+After a deployment, send `SIGUSR2` to reload the apps and reset OPcache. See [Zero-downtime deploys](/docs/deployment#zero-downtime-deploys) for `opcache.file_cache`, `opcache.restrict_api`, and `opcache.preload` restart rules.
 
-When you run Laravel in a read-only [Distroless container](/docs/intro/installation#distroless), set `LOG_CHANNEL=stderr` before `php artisan config:cache`, and run `php artisan view:cache`. Configure external session, cache, and queue drivers (or a writable external database for database-backed drivers) so Laravel does not write to SQLite. Mount `/tmp` writable. Laravel's `/up` health check compiles an uncached vendor Blade view with `tempnam()`, so it requires a writable `/app/storage/framework/views` mount. An empty `tmpfs` on that path hides build-time views, and Laravel compiles views on first use. To keep build-time compiled views read-only without that mount, use Rapira's `/livez` and `/readyz` probes or a non-Blade health route. If you use file-backed session or cache drivers, mount `/app/storage` writable.
+In a read-only [Distroless container](/docs/intro/installation#distroless), set `LOG_CHANNEL=stderr` before running `php artisan config:cache`. Also run `php artisan view:cache`. Use external session, cache, and queue drivers (or a writable external database) instead of SQLite. Mount `/tmp` writable at runtime.
+
+Laravel's `/up` health check compiles an uncached vendor Blade view with `tempnam()`, which requires a writable `/app/storage/framework/views` mount. Because an empty `tmpfs` hides build-time compiled views, use Rapira's `/livez` and `/readyz` probes or a non-Blade health route to keep views read-only. If you use file-backed session or cache drivers, mount `/app/storage` writable.
 
 ## Development
 
-In Worker and Dispatcher modes, each worker initializes the application once. Restart Rapira after each code change to load the new PHP code.
-
-Alternatively, use Classic mode during development. Set `mode = "classic"` in `rapira.toml` and keep `entrypoint = "worker.php"`. Classic mode initializes the application for each request, so saved changes take effect immediately.
+In Worker and Dispatcher modes, restart Rapira after PHP code changes. For automatic reload during development, set `mode = "classic"` under `[http.pool]` while keeping `entrypoint = "worker.php"`.
 
 <section class="faq-section">
 <details class="faq-item">
 <summary>Can I run Laravel in Classic mode without the bridge?</summary>
 <div class="faq-answer">
 
-Yes. Set `entrypoint = "public/index.php"` and `mode = "classic"`. Each request then runs the standard `public/index.php`, as under php-fpm. Worker and Dispatcher modes require the bridge.
+Yes. Set `entrypoint = "public/index.php"` and `mode = "classic"` under `[http.pool]` to run Laravel's standard entry script without `rapira/laravel`. Worker and Dispatcher modes require the bridge.
 
 </div>
 </details>
