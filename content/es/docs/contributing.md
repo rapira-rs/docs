@@ -155,5 +155,5 @@ python3 scripts/fetch-releases.py                   # Descargar releases y estre
 hugo server                                         # Iniciar el servidor de desarrollo local con recarga en vivo.
 hugo --gc --minify                                  # Compilar el sitio estático en public/.
 pagefind_extended --site public                     # Generar índices de búsqueda multilingüe en public/pagefind/.
-lychee --offline --include-fragments --root-dir "$PWD/public" public  # Verificar enlaces locales y anclas sin conexión.
+lychee --offline --include-fragments --index-files index.html --root-dir "$PWD/public" public  # Verificar enlaces locales y anclas sin conexión.
 ```

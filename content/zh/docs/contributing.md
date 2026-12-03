@@ -155,5 +155,5 @@ python3 scripts/fetch-releases.py                   # 获取 GitHub 发布版本
 hugo server                                         # 启动带实时重载的本地开发服务器。
 hugo --gc --minify                                  # 将静态站点构建到 public/。
 pagefind_extended --site public                     # 在 public/pagefind/ 中构建多语言搜索索引。
-lychee --offline --include-fragments --root-dir "$PWD/public" public  # 离线校验本地链接和锚点。
+lychee --offline --include-fragments --index-files index.html --root-dir "$PWD/public" public  # 离线校验本地链接和锚点。
 ```
