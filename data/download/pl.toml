@@ -1,10 +1,9 @@
 binaries_heading = "Pliki binarne"
-binaries_intro = "Każdy build zawiera plik binarny `rapira` i `libphp` wybranej wersji PHP. Nie musisz instalować PHP."
-windows_note = "Używaj tej kompilacji tylko do lokalnego developmentu. Buildy dla Windowsa powstają w osobnym repozytorium i mogą być w tyle za wydaniami dla Linuksa i macOS."
+binaries_intro = "Każdy build zawiera Rapirę oraz osadzone środowisko uruchomieniowe PHP dla wybranej wersji PHP. Nie musisz instalować PHP."
 dev_note = "Używaj tej kompilacji tylko do lokalnego developmentu. Na produkcji używaj Linuksa."
 docker_heading = "Docker"
-docker_intro = "Obraz `ghcr.io/rapira-rs/rapira` zawiera Rapirę, PHP i popularne rozszerzenia PHP. Dodaj swoją aplikację do obrazu:"
-docker_tags = "Każdy tag wskazuje wersję PHP, na przykład `php8.4`, `php8.5`, `php8.6` lub `nightly-php8.5`. Mniejsze obrazy Distroless bez uprawnień roota są dostępne pod tagami `php8.4-distroless`, `php8.5-distroless` i `php8.6-distroless`. Wszystkie tagi i dołączone rozszerzenia opisuje sekcja [Docker](/pl/docs/intro/installation/#docker)."
+docker_intro = "Obraz `ghcr.io/rapira-rs/rapira` bazuje na [oficjalnych obrazach PHP](https://hub.docker.com/_/php) (`php:8.4-zts-trixie`, `php:8.5-zts-trixie` i `php:8.6-cli-trixie`). Dodaj swoją aplikację do obrazu:"
+docker_tags = "Każdy tag wskazuje wersję PHP: `php8.4`, `php8.5`, `php8.6` lub `nightly-php8.6`. Obrazy Distroless bez uprawnień roota używają tagów `php8.4-distroless`, `php8.5-distroless` i `php8.6-distroless`. Wszystkie tagi i dołączone rozszerzenia opisuje sekcja [Docker](/pl/docs/intro/installation/#docker)."
 footer = "Rapirę możesz też [zbudować ze źródeł](/pl/docs/intro/build-from-source/)."
 
 [labels]

@@ -133,14 +133,11 @@
     root.appendChild(makeRow(labels.arch || 'Architecture', r.archList, state.arch, function (v) { return ARCH_LABELS[v] || v; }, function (v) { state.arch = v; }));
     root.appendChild(makeRow(labels.php || 'PHP version', r.phpList, state.php, function (v) { return 'PHP ' + v; }, function (v) { state.php = v; }));
 
-    if (r.formatList.length > 1) {
+    if (r.formatList.length > 0) {
       root.appendChild(makeRow(labels.format || 'Format', r.formatList, state.format, function (v) { return FORMAT_LABELS[v] || v; }, function (v) { state.format = v; }));
     }
 
-    if (state.os === 'windows') {
-      const tpl = document.getElementById('tpl-windows-note');
-      if (tpl) root.appendChild(tpl.content.cloneNode(true));
-    } else if (state.os !== 'linux') {
+    if (state.os !== 'linux') {
       const tpl = document.getElementById('tpl-dev-note');
       if (tpl) root.appendChild(tpl.content.cloneNode(true));
     }

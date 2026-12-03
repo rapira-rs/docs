@@ -1,10 +1,9 @@
 binaries_heading = "Binaries"
-binaries_intro = "Each build contains the `rapira` binary and `libphp` for the selected PHP version. You do not need to install PHP."
-windows_note = "Use this build only for local development. Windows builds come from a separate repository and can be behind the Linux and macOS releases."
+binaries_intro = "Each build contains Rapira and the embedded PHP runtime for the selected PHP version. You do not need to install PHP."
 dev_note = "Use this build only for local development. Use Linux for production."
 docker_heading = "Docker"
-docker_intro = "The `ghcr.io/rapira-rs/rapira` image contains Rapira, PHP, and common PHP extensions. Add your application to the image:"
-docker_tags = "Each tag names its PHP version, for example `php8.4`, `php8.5`, `php8.6`, or `nightly-php8.5`. Smaller non-root Distroless images are available under `php8.4-distroless`, `php8.5-distroless`, and `php8.6-distroless`. See [Docker](/docs/intro/installation/#docker) for all tags and bundled extensions."
+docker_intro = "The `ghcr.io/rapira-rs/rapira` image builds on the [official PHP images](https://hub.docker.com/_/php) (`php:8.4-zts-trixie`, `php:8.5-zts-trixie`, and `php:8.6-cli-trixie`). Add your application to the image:"
+docker_tags = "Each tag names its PHP version: `php8.4`, `php8.5`, `php8.6`, or `nightly-php8.6`. Non-root Distroless images use `php8.4-distroless`, `php8.5-distroless`, and `php8.6-distroless`. See [Docker](/docs/intro/installation/#docker) for all tags and bundled extensions."
 footer = "You can also [build Rapira from source](/docs/intro/build-from-source/)."
 
 [labels]
