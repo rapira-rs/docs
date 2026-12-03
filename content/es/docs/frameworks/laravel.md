@@ -116,7 +116,7 @@ Las sesiones de Laravel y los tokens CSRF funcionan mediante el driver de sesió
 
 ## Respuestas
 
-El bridge admite respuestas con búfer, respuestas en streaming (`response()->stream()` con `ob_flush()`/`flush()`) y respuestas de archivo (`response()->download()` / `response()->file()`, enviadas mediante `Exchange::sendFile()` en modo Dispatcher con respaldo en PHP). La salida `echo` de controladores se imprime antes del cuerpo de la respuesta.
+El bridge admite respuestas con búfer, respuestas en streaming (`response()->stream()`) y respuestas de archivo (`response()->download()` / `response()->file()`, enviadas mediante `Exchange::sendFile()` en modo Dispatcher con respaldo en PHP). El streaming incremental de fragmentos con `ob_flush()`/`flush()` requiere modo Dispatcher; los modos Classic y Worker almacenan en búfer toda la respuesta hasta que el handler termina o llama a `rapira_finish_request()`. La salida `echo` de controladores se imprime antes del cuerpo en respuestas con búfer y en streaming.
 
 En los modos Classic y Worker, el bridge llama a [`rapira_finish_request()`](/es/docs/http#finishing-the-response-early) tras enviar la respuesta. El middleware terminable y la limpieza de Octane se ejecutan después de que el cliente reciba el cuerpo.
 
@@ -143,7 +143,7 @@ workers = 4
 max_requests = 500
 ```
 
-`max_requests` recicla cada instancia de aplicación tras el conteo configurado para acotar el crecimiento de memoria. Consulta [Modelo de procesos](/es/docs/process-model).
+`max_requests` recicla cada instancia de aplicación tras un conteo aleatorio (hasta `1.5 × max_requests`) para acotar el crecimiento de memoria. Consulta [Modelo de procesos](/es/docs/process-model).
 
 Tras un despliegue, envía `SIGUSR2` para recargar las aplicaciones y reiniciar OPcache. Consulta [Despliegues sin cortes](/es/docs/deployment#zero-downtime-deploys) para ver las reglas de reinicio con `opcache.file_cache`, `opcache.restrict_api` y `opcache.preload`.
 

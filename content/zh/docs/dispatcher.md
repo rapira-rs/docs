@@ -98,7 +98,7 @@ rapira serve rapira.toml
 <summary>入口脚本在收到 <code>ClosedException</code> 前退出会发生什么？</summary>
 <div class="faq-answer">
 
-如果脚本已处理至少一个请求，Rapira 会在同一 worker 线程上重启它。如果在处理任何请求前退出，Rapira 会记为一次启动失败并按退避间隔重试，直到达到 `http.pool.max_boot_failures`。请参阅[线程池管理](/zh/docs/process-model#pool-management)。
+如果脚本已处理至少一个请求，Rapira 会在同一 worker 线程上重启它。如果在处理任何请求前退出，Rapira 会记为一次启动失败并按退避间隔重试。在线程池尚未服务任何请求前，达到 `http.pool.max_boot_failures` 会以退出码 `70` 退出。请参阅[线程池管理](/zh/docs/process-model#pool-management)。
 
 </div>
 </details>

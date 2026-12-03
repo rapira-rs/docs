@@ -98,7 +98,7 @@ An uncaught exception or fatal error restarts the entry script on the same worke
 <summary>What happens when the entry script exits before <code>ClosedException</code>?</summary>
 <div class="faq-answer">
 
-If the script already handled at least one request, Rapira restarts it on the same worker thread. If it exited before handling any request, Rapira counts a failed boot and retries with backoff until `http.pool.max_boot_failures`. See [Pool management](/docs/process-model#pool-management).
+If the script already handled at least one request, Rapira restarts it on the same worker thread. If it exited before handling any request, Rapira counts a failed boot and retries with backoff. Before the pool has served a request, reaching `http.pool.max_boot_failures` exits with code `70`. See [Pool management](/docs/process-model#pool-management).
 
 </div>
 </details>

@@ -102,7 +102,7 @@ containers:
 
 ## Prometheus 指标
 
-使用 Prometheus 抓取 `/metrics`：
+从同一主机上的 Prometheus 服务器抓取 `/metrics`（或将 `127.0.0.1` 替换为可达的私有地址）：
 
 ```yaml
 scrape_configs:

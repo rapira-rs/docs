@@ -98,7 +98,7 @@ Una excepción no capturada o un error fatal reinicia el script de entrada en el
 <summary>¿Qué pasa cuando el script de entrada termina antes de <code>ClosedException</code>?</summary>
 <div class="faq-answer">
 
-Si el script ya procesó al menos una petición, Rapira lo reinicia en el mismo hilo worker. Si terminó antes de procesar ninguna petición, Rapira contabiliza un arranque fallido y reintenta con espera progresiva hasta `http.pool.max_boot_failures`. Consulta [Gestión del pool](/es/docs/process-model#pool-management).
+Si el script ya procesó al menos una petición, Rapira lo reinicia en el mismo hilo worker. Si terminó antes de procesar ninguna petición, Rapira contabiliza un arranque fallido y reintenta con espera progresiva. Antes de que el pool haya atendido una petición, alcanzar `http.pool.max_boot_failures` termina con código `70`. Consulta [Gestión del pool](/es/docs/process-model#pool-management).
 
 </div>
 </details>

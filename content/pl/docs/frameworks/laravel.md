@@ -116,7 +116,7 @@ Sesje Laravela i tokeny CSRF działają przez skonfigurowany sterownik sesji bez
 
 ## Odpowiedzi
 
-Most obsługuje odpowiedzi buforowane, odpowiedzi strumieniowe (`response()->stream()` z `ob_flush()`/`flush()`) oraz odpowiedzi plikowe (`response()->download()` / `response()->file()`, wysyłane przez `Exchange::sendFile()` w trybie Dispatcher z rezerwą w PHP). Wyjście kontrolera z `echo` wypisuje się przed treścią odpowiedzi.
+Most obsługuje odpowiedzi buforowane, odpowiedzi strumieniowe (`response()->stream()`) oraz odpowiedzi plikowe (`response()->download()` / `response()->file()`, wysyłane przez `Exchange::sendFile()` w trybie Dispatcher z rezerwą w PHP). Przyrostowe strumieniowanie fragmentów za pomocą `ob_flush()`/`flush()` wymaga trybu Dispatcher; tryby Classic i Worker buforują całą odpowiedź, dopóki handler nie zwróci sterowania lub nie wywoła `rapira_finish_request()`. Wyjście kontrolera z `echo` wypisuje się przed treścią odpowiedzi buforowanych i strumieniowych.
 
 W trybach Classic i Worker most wywołuje [`rapira_finish_request()`](/pl/docs/http#finishing-the-response-early) po wysłaniu odpowiedzi. Middleware terminable i sprzątanie Octane wykonują się wtedy po odebraniu treści przez klienta.
 
@@ -143,7 +143,7 @@ workers = 4
 max_requests = 500
 ```
 
-`max_requests` poddaje recyklingowi każdą instancję aplikacji po skonfigurowanej liczbie, aby ograniczać wzrost pamięci. Zobacz [Model procesów](/pl/docs/process-model).
+`max_requests` poddaje recyklingowi każdą instancję aplikacji po losowej liczbie żądań (do `1.5 × max_requests`), aby ograniczać wzrost pamięci. Zobacz [Model procesów](/pl/docs/process-model).
 
 Po wdrożeniu wyślij `SIGUSR2`, aby przeładować aplikacje i zresetować OPcache. Reguły restartu dla `opcache.file_cache`, `opcache.restrict_api` i `opcache.preload` opisuje [Wdrożenia bez przestoju](/pl/docs/deployment#zero-downtime-deploys).
 

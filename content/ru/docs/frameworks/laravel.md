@@ -116,7 +116,7 @@ Rapira направляет каждый нестатический запрос
 
 ## Ответы
 
-Мост поддерживает буферизованные ответы, потоковые ответы (`response()->stream()` с `ob_flush()`/`flush()`) и файловые ответы (`response()->download()` / `response()->file()`, отправляемые через `Exchange::sendFile()` в режиме Dispatcher с откатом на PHP). Вывод `echo` в контроллере печатается перед телом ответа.
+Мост поддерживает буферизованные ответы, потоковые ответы (`response()->stream()`) и файловые ответы (`response()->download()` / `response()->file()`, отправляемые через `Exchange::sendFile()` в режиме Dispatcher с откатом на PHP). Пошаговая потоковая передача чанков через `ob_flush()`/`flush()` требует режима Dispatcher; режимы Classic и Worker буферизуют весь ответ до возврата обработчика или вызова `rapira_finish_request()`. Вывод `echo` в контроллере печатается перед телами буферизованных и потоковых ответов.
 
 В режимах Classic и Worker мост вызывает [`rapira_finish_request()`](/ru/docs/http/#finishing-the-response-early) после отправки ответа. Затем выполняются terminable middleware и очистка Octane после того, как клиент получил тело.
 
@@ -143,7 +143,7 @@ workers = 4
 max_requests = 500
 ```
 
-`max_requests` перезапускает каждый экземпляр приложения после настроенного числа запросов для ограничения роста памяти. См. [Модель процессов](/ru/docs/process-model/).
+`max_requests` перезапускает каждый экземпляр приложения после случайного числа запросов (вплоть до `1.5 × max_requests`) для ограничения роста памяти. См. [Модель процессов](/ru/docs/process-model/).
 
 После деплоя отправьте `SIGUSR2` для перезагрузки приложений и сброса OPcache. Правила перезапуска для `opcache.file_cache`, `opcache.restrict_api` и `opcache.preload` см. в разделе [Деплой без простоя](/ru/docs/deployment/#zero-downtime-deploys).
 

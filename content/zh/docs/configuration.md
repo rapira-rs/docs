@@ -139,7 +139,7 @@ http = "warn"
 
 ### `[http.sendfile]` 表 {#the-http-sendfile-table}
 
-限制 Dispatcher 模式下 `Rapira\Http\Exchange::sendFile()` 可以读取的目录。Classic 和 Worker 模式接受此表但不起作用。Rapira 在每个应用实例第一次调用 `sendFile()` 时解析根目录和文件路径，符号链接切换会在下次应用启动或重载时生效。
+限制 Dispatcher 模式下 `Rapira\Http\Exchange::sendFile()` 可以读取的目录。Classic 和 Worker 模式接受此表但不起作用。Rapira 在每个应用实例首次调用 `sendFile()` 时解析一次根目录，并在每次调用时解析请求的路径。根目录的符号链接更改会在下次应用启动或重载时生效。
 
 | 键 | 类型 | 默认值 | 含义 |
 | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ HTTP 和 gRPC 可以在同一台服务器中各自使用独立线程池和入口
 
 连接排空持续 `stop_timeout_secs - 5` 秒，当低于 10 秒时为 `stop_timeout_secs` 的一半。默认 `30` 秒提供 25 秒排空时间和 5 秒 PHP 关闭时间。
 
-## `[log]` 小节
+## `[log]` 小节 {#log}
 
 控制 stderr 日志记录。请参阅[日志](/zh/docs/logging)。
 
@@ -274,7 +274,7 @@ HTTP 和 gRPC 可以在同一台服务器中各自使用独立线程池和入口
 
 ## 校验规则
 
-Rapira 在启动时会拒绝未知的表、未知的键、位置错误的键和无效的值，而不是回退到默认值。唯一允许开放键名的表是 `[http.pool.env]` 和 `[grpc.pool.env]`，它们接受除空名称、带 `=` 或 NUL 的名称以及带 NUL 的值之外的所有环境变量名。worker 数量、请求体大小和上传限制必须至少为 `1`；每个 `*_secs` 键必须在 `1` 到 `86400` 之间（`request_terminate_timeout_secs` 也接受 `0`）。
+Rapira 在启动时会拒绝未知的表、未知的键、位置错误的键和无效的值，而不是回退到默认值。唯一允许开放键名的表是 `[http.pool.env]`、`[grpc.pool.env]` 和 `[log.targets]`。线程池 `env` 表会拒绝空名称、包含 `=` 或 NUL 的名称以及包含 NUL 的值。`[log.targets]` 接受符合[`[log]`](#log)规则的目标名称。worker 数量、请求体大小和上传限制必须至少为 `1`；每个 `*_secs` 键必须在 `1` 到 `86400` 之间（`request_terminate_timeout_secs` 也接受 `0`）。
 
 > [!WARNING]
 > Rapira 仅在启动时读取一次 `rapira.toml`。重载信号（`SIGHUP`、`SIGUSR2`）不会重新加载配置；修改 `rapira.toml` 后请重启 Rapira。

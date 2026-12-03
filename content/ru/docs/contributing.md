@@ -155,5 +155,5 @@ python3 scripts/fetch-releases.py                   # Загрузить рел�
 hugo server                                         # Запустить локальный сервер разработки с живой перезагрузкой.
 hugo --gc --minify                                  # Собрать статический сайт в public/.
 pagefind_extended --site public                     # Построить многоязычные поисковые индексы в public/pagefind/.
-lychee --offline --root-dir "$PWD/public" public    # Проверить все сгенерированные ссылки и якоря.
+lychee --offline --include-fragments --root-dir "$PWD/public" public  # Проверить локальные ссылки и якоря в автономном режиме.
 ```

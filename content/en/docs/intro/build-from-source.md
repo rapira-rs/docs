@@ -69,9 +69,13 @@ export PKG_CONFIG_PATH
 ```powershell
 # Install PowerShell 7, Visual Studio C++ Build Tools (MSVC + Windows SDK),
 # LLVM (clang.exe + libclang.dll), and CMake (for ARM64 PHP 8.4/8.5 dependencies).
-# Use the PHP build scripts in the Windows repository:
-.\ci\resolve-php.ps1
-.\ci\build-php.ps1
+# Run these commands in one native PowerShell 7 session:
+git clone https://github.com/rapira-rs/rapira-windows.git
+cd rapira-windows
+$php = .\ci\resolve-php.ps1 -Branch 8.6 | ConvertFrom-Json
+$arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$install = Join-Path ([IO.Path]::GetTempPath()) "rapira-php-$($php.php_version)-$arch"
+.\ci\build-php.ps1 -PhpVersion $php.php_version -SourceUrl $php.source_url -SourceSha256 $php.source_sha256 -InstallDirectory $install
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -141,14 +145,13 @@ cargo build --release
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-git clone https://github.com/rapira-rs/rapira-windows.git
-cd rapira-windows
-.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task build
+# Run in the same PowerShell 7 session inside rapira-windows after building PHP:
+.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task build -Release
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
-Keep `--cfg tokio_unstable` in `RUSTFLAGS` on Linux so the Tokio file reader can use `io_uring` when the kernel allows it. Cargo writes the executable to `target/release/rapira` (or `rapira.exe` on Windows).
+Keep `--cfg tokio_unstable` in `RUSTFLAGS` on Linux so the Tokio file reader can use `io_uring` when the kernel allows it. Cargo writes the executable to `target/release/rapira` on Linux and macOS, or `target\x86_64-pc-windows-msvc\release\rapira.exe` (`aarch64-pc-windows-msvc` on ARM64) on Windows.
 
 > [!TIP]
 > Run `make test` on Linux or macOS (or `.\dev.ps1 -Devel ... -Runtime ... -Task test` on Windows) to validate your build configuration.
@@ -188,13 +191,13 @@ DYLD_LIBRARY_PATH="$PHP_PREFIX_DIR/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 {{< code-tab label="Windows" >}}
 ```powershell
 $env:Path = "$env:PHP_RUNTIME;$env:Path"
-.\target\release\rapira.exe serve C:\app\rapira.toml
+.\target\x86_64-pc-windows-msvc\release\rapira.exe serve C:\app\rapira.toml
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
-On PHP 8.4, load `opcache.so` via `zend_extension` in `php.ini`. See [php.ini](/docs/intro/installation#php-ini).
+On PHP 8.4, load `opcache.so` (Linux and macOS) or `php_opcache.dll` (Windows) via `zend_extension` in `php.ini`. See [php.ini](/docs/intro/installation#php-ini).
 
 ## Contributing to Rapira
 
-Run `make test` (`make test_unit` and `make test_e2e`) on Linux or macOS, or `.\dev.ps1 -Task test` on Windows. See [CONTRIBUTING.md](https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md) for stub generation (`make stubs`), coverage, gRPC fixtures, lint checks, and fuzz targets.
+Run `make test` (`make test_unit` and `make test_e2e`) on Linux or macOS, or `.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task test` on Windows. See [CONTRIBUTING.md](https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md) for stub generation (`make stubs`), coverage, gRPC fixtures, lint checks, and fuzz targets.

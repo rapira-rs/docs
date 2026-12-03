@@ -143,7 +143,7 @@ RAPIRA_EXTRACT_DIR=/var/cache/my-app ./my-app
 
 `--extract-dir` overrides `RAPIRA_EXTRACT_DIR`, and Rapira ignores an empty `RAPIRA_EXTRACT_DIR`.
 
-Rapira extracts atomically into `<DIR>/<first-16-hex-of-manifest-sha256>/` and reuses that directory if `rapira.toml` is already present. New bundle versions extract to a new hash directory.
+Rapira extracts atomically into `<DIR>/<first-16-hex-of-manifest-sha256>/`. It reuses that directory if the bundle's config file (`rapira.toml`, or the `--config` path) is already present. New bundle versions extract to a new hash directory.
 
 `--extract-dir` works on PHP 8.4, PHP 8.5, and PHP 8.6, and applies only when running a packed executable without a subcommand. Passing `--extract-dir` with `serve`, `pack`, or an unpacked binary exits with code `1`.
 

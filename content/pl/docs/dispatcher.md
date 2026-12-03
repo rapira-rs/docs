@@ -98,7 +98,7 @@ Nieprzechwycony wyjątek lub błąd krytyczny restartuje skrypt wejściowy w tym
 <summary>Co się dzieje, gdy skrypt wejściowy zakończy działanie przed <code>ClosedException</code>?</summary>
 <div class="faq-answer">
 
-Jeśli skrypt obsłużył już co najmniej jedno żądanie, Rapira restartuje go w tym samym wątku workera. Jeśli zakończył działanie przed obsłużeniem jakiegokolwiek żądania, Rapira zlicza nieudany rozruch i ponawia próby z narastającym opóźnieniem aż do `http.pool.max_boot_failures`. Zobacz [Zarządzanie pulą](/pl/docs/process-model#pool-management).
+Jeśli skrypt obsłużył już co najmniej jedno żądanie, Rapira restartuje go w tym samym wątku workera. Jeśli zakończył działanie przed obsłużeniem jakiegokolwiek żądania, Rapira zlicza nieudany rozruch i ponawia próby z narastającym opóźnieniem. Zanim pula obsłuży pierwsze żądanie, osiągnięcie `http.pool.max_boot_failures` kończy działanie z kodem `70`. Zobacz [Zarządzanie pulą](/pl/docs/process-model#pool-management).
 
 </div>
 </details>

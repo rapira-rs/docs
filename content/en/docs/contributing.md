@@ -155,5 +155,5 @@ python3 scripts/fetch-releases.py                   # Fetch GitHub releases and 
 hugo server                                         # Start the local development server with live reload.
 hugo --gc --minify                                  # Build the static site into public/.
 pagefind_extended --site public                     # Build multilingual search indexes in public/pagefind/.
-lychee --offline --root-dir "$PWD/public" public    # Verify all generated links and anchors.
+lychee --offline --include-fragments --root-dir "$PWD/public" public  # Verify local links and anchors offline.
 ```

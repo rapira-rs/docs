@@ -57,7 +57,7 @@ Set `MemoryMax=` and `CPUQuota=` on the unit (or container limits) to bound serv
 >
 > Set `User=` and `Group=` under `[Service]`. Systemd grants that user ownership of `/run/rapira/` (`RuntimeDirectory`) so it can create pidfiles and Unix sockets without write access to `/run`.
 
-To run multiple applications on one host, use a template unit such as `rapira@.service` with separate configuration files and listen addresses.
+To run multiple applications on one host, use a template unit such as `rapira@.service` with `RuntimeDirectory=rapira-%i`. Give each instance its own configuration file, listen address, and `/run/rapira-<instance>/` paths for sockets and pidfiles.
 
 ## Configuration paths
 

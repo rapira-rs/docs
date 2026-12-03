@@ -139,7 +139,7 @@ Kompresuje odpowiedzi HTTP algorytmem `zstd` lub `gzip` zgodnie z `Accept-Encodi
 
 ### Tabela `[http.sendfile]` {#the-http-sendfile-table}
 
-Ogranicza katalog, z którego `Rapira\Http\Exchange::sendFile()` może czytać w trybie Dispatcher. Tryby Classic i Worker przyjmują tę tabelę bez efektu. Rapira rozwiązuje zarówno katalog główny, jak i ścieżkę przy pierwszym wywołaniu `sendFile()` każdej instancji aplikacji. Zmiany dowiązań symbolicznych zaczynają działać przy następnym starcie lub przeładowaniu aplikacji.
+Ogranicza katalog, z którego `Rapira\Http\Exchange::sendFile()` może czytać w trybie Dispatcher. Tryby Classic i Worker przyjmują tę tabelę bez efektu. Rapira rozwiązuje katalog główny raz na instancję aplikacji przy pierwszym wywołaniu `sendFile()`, a każdą żądaną ścieżkę rozwiązuje przy każdym wywołaniu. Zmiany dowiązań symbolicznych katalogu głównego zaczynają działać przy następnym starcie lub przeładowaniu aplikacji.
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ Ustawienia procesu dla całego serwera. Zobacz [Wdrożenie produkcyjne](/pl/docs
 
 Połączenia wygasają przez `stop_timeout_secs - 5` sekund lub przez połowę `stop_timeout_secs`, gdy wartość jest poniżej 10 sekund. Domyślne `30` sekund daje 25 sekund na wygaszanie i 5 sekund na zamknięcie PHP.
 
-## Sekcja `[log]`
+## Sekcja `[log]` {#log}
 
 Steruje logowaniem na stderr. Zobacz [Logi](/pl/docs/logging).
 
@@ -274,7 +274,7 @@ Klucze `[log.targets]` muszą zaczynać się od litery, cyfry lub `_` i zawiera�
 
 ## Reguły walidacji
 
-Rapira odrzuca nieznane tabele, nieznane klucze, błędnie umieszczone klucze i nieprawidłowe wartości przy starcie zamiast wracać do wartości domyślnych. Jedynymi tabelami z otwartymi kluczami są `[http.pool.env]` i `[grpc.pool.env]`, które przyjmują nazwy zmiennych środowiskowych z wyjątkiem pustych nazw, nazw z `=` lub NUL oraz wartości z NUL. Liczby workerów, rozmiary treści i limity uploadu muszą wynosić co najmniej `1`; każdy klucz `*_secs` musi mieścić się od `1` do `86400` (`request_terminate_timeout_secs` akceptuje też `0`).
+Rapira odrzuca nieznane tabele, nieznane klucze, błędnie umieszczone klucze i nieprawidłowe wartości przy starcie zamiast wracać do wartości domyślnych. Jedynymi tabelami z otwartymi kluczami są `[http.pool.env]`, `[grpc.pool.env]` i `[log.targets]`. Tabele `env` pul odrzucają puste nazwy, nazwy z `=` lub NUL oraz wartości z NUL. `[log.targets]` akceptuje nazwy celów zgodne z [`[log]`](#log). Liczby workerów, rozmiary treści i limity uploadu muszą wynosić co najmniej `1`; każdy klucz `*_secs` musi mieścić się od `1` do `86400` (`request_terminate_timeout_secs` akceptuje też `0`).
 
 > [!WARNING]
 > Rapira odczytuje `rapira.toml` raz przy starcie. Sygnały przeładowania (`SIGHUP`, `SIGUSR2`) nie wczytują ponownie konfiguracji; zrestartuj Rapirę po edycji `rapira.toml`.

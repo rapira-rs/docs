@@ -134,7 +134,7 @@ grpcurl -plaintext -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Echo
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-grpcurl -plaintext -d '{\"text\":\"hello\"}' 127.0.0.1:50051 example.v1.Echo/Echo
+'{"text":"hello"}' | grpcurl -plaintext -d '@' 127.0.0.1:50051 example.v1.Echo/Echo
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -157,7 +157,7 @@ curl -H 'Content-Type: application/json' -d '{"text":"hello"}' http://127.0.0.1:
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-curl.exe -H "Content-Type: application/json" -d '{\"text\":\"hello\"}' http://127.0.0.1:50051/example.v1.Echo/Echo
+'{"text":"hello"}' | curl.exe -H "Content-Type: application/json" -d '@-' http://127.0.0.1:50051/example.v1.Echo/Echo
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -206,7 +206,7 @@ $message->setText(strtoupper($message->getText()));
 $call->respond($message->serializeToString());
 ```
 
-Перезапустите сервер. Вызов `Echo` теперь вернёт `{"text":"HELLO"}`. В продакшен-обработчиках перехватывайте исключения разбора protobuf и вызывайте `$call->fail()` с `StatusCode::InvalidArgument`. См. [руководство по сгенерированному коду PHP](https://protobuf.dev/reference/php/php-generated/).
+Перезапустите сервер. Вызов `Echo` теперь вернёт `{"text":"HELLO"}`. В продакшен-обработчиках перехватывайте исключения разбора protobuf и вызывайте `$call->fail(new Rapira\Grpc\Status(StatusCode::InvalidArgument, 'invalid request'))`. См. [руководство по сгенерированному коду PHP](https://protobuf.dev/reference/php/php-generated/).
 
 ## Серверно-потоковые вызовы {#server-streaming}
 
@@ -273,7 +273,7 @@ grpcurl -plaintext -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Watch
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-grpcurl -plaintext -d '{\"text\":\"hello\"}' 127.0.0.1:50051 example.v1.Echo/Watch
+'{"text":"hello"}' | grpcurl -plaintext -d '@' 127.0.0.1:50051 example.v1.Echo/Watch
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -429,7 +429,7 @@ grpcurl -plaintext -max-time 2 -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-grpcurl -plaintext -max-time 2 -d '{\"text\":\"hello\"}' 127.0.0.1:50051 example.v1.Echo/Echo
+'{"text":"hello"}' | grpcurl -plaintext -max-time 2 -d '@' 127.0.0.1:50051 example.v1.Echo/Echo
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -479,7 +479,7 @@ grpcurl -plaintext -import-path proto -proto echo.proto -d '{"text":"hello"}' 12
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-grpcurl -plaintext -import-path proto -proto echo.proto -d '{\"text\":\"hello\"}' 127.0.0.1:50051 example.v1.Echo/Echo
+'{"text":"hello"}' | grpcurl -plaintext -import-path proto -proto echo.proto -d '@' 127.0.0.1:50051 example.v1.Echo/Echo
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -500,7 +500,7 @@ curl -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:50051/grpc.hea
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-curl.exe -H "Content-Type: application/json" -d '{}' http://127.0.0.1:50051/grpc.health.v1.Health/Check
+'{}' | curl.exe -H "Content-Type: application/json" -d '@-' http://127.0.0.1:50051/grpc.health.v1.Health/Check
 ```
 {{< /code-tab >}}
 {{< /code-group >}}

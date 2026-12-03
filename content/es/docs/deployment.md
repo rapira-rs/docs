@@ -57,7 +57,7 @@ Define `MemoryMax=` y `CPUQuota=` en la unidad (o límites de contenedor) para a
 >
 > Define `User=` y `Group=` bajo `[Service]`. Systemd concede a ese usuario la propiedad de `/run/rapira/` (`RuntimeDirectory`) para que pueda crear pidfiles y sockets Unix sin acceso de escritura a `/run`.
 
-Para ejecutar múltiples aplicaciones en un host, usa una unidad plantilla como `rapira@.service` con archivos de configuración y direcciones de escucha separados.
+Para ejecutar múltiples aplicaciones en un host, usa una unidad plantilla como `rapira@.service` con `RuntimeDirectory=rapira-%i`. Da a cada instancia su propio archivo de configuración, dirección de escucha y rutas `/run/rapira-<instance>/` para sockets y pidfiles.
 
 ## Rutas de configuración
 

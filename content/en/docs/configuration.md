@@ -139,7 +139,7 @@ Compresses HTTP responses with `zstd` or `gzip` according to `Accept-Encoding`. 
 
 ### The `[http.sendfile]` table {#the-http-sendfile-table}
 
-Restricts which directory `Rapira\Http\Exchange::sendFile()` may read in Dispatcher mode. Classic and Worker modes accept this table without effect. Rapira resolves both root and path at the first `sendFile()` call of each app instance. Symlink changes take effect on the next app start or reload.
+Restricts which directory `Rapira\Http\Exchange::sendFile()` may read in Dispatcher mode. Classic and Worker modes accept this table without effect. Rapira resolves the root once per app instance on the first `sendFile()` call and resolves each requested path on every call. Symlink changes to the root take effect on the next app start or reload.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ Server-wide process settings. See [Running in production](/docs/deployment).
 
 Connections drain for `stop_timeout_secs - 5` seconds, or half of `stop_timeout_secs` when below 10 seconds. Default `30` seconds gives 25 seconds for drain and 5 seconds for PHP shutdown.
 
-## The `[log]` section
+## The `[log]` section {#log}
 
 Controls stderr logging. See [Logging](/docs/logging).
 
@@ -274,7 +274,7 @@ Controls stderr logging. See [Logging](/docs/logging).
 
 ## Validation rules
 
-Rapira rejects unknown tables, unknown keys, misplaced keys, and invalid values at startup instead of falling back to defaults. The only open-key tables are `[http.pool.env]` and `[grpc.pool.env]`, which accept environment variable names except empty names, names with `=` or NUL, and values with NUL. Worker counts, body sizes, and upload limits must be at least `1`; every `*_secs` key must be `1` through `86400` (`request_terminate_timeout_secs` also accepts `0`).
+Rapira rejects unknown tables, unknown keys, misplaced keys, and invalid values at startup instead of falling back to defaults. The only open-key tables are `[http.pool.env]`, `[grpc.pool.env]`, and `[log.targets]`. Pool `env` tables reject empty names, names with `=` or NUL, and values with NUL. `[log.targets]` accepts target names matching [`[log]`](#log). Worker counts, body sizes, and upload limits must be at least `1`; every `*_secs` key must be `1` through `86400` (`request_terminate_timeout_secs` also accepts `0`).
 
 > [!WARNING]
 > Rapira reads `rapira.toml` once at startup. Reload signals (`SIGHUP`, `SIGUSR2`) do not reload configuration; restart Rapira after editing `rapira.toml`.

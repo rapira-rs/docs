@@ -229,8 +229,9 @@ grep rapira-v0.10.0-php8.6-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | 
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-# Sustituye el nombre de archivo y el hash por los del archivo descargado desde la página de descargas.
-Get-FileHash .\rapira-v0.10.0-php8.6-windows-x86_64.zip -Algorithm SHA256
+$file = "rapira-v0.10.0-php8.6-windows-x86_64.zip"
+$expected = "<sha256-from-download-page>"
+if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch" }
 ```
 {{< /code-tab >}}
 {{< /code-group >}}

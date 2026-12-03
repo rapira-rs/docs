@@ -143,7 +143,7 @@ RAPIRA_EXTRACT_DIR=/var/cache/my-app ./my-app
 
 `--extract-dir` 覆盖 `RAPIRA_EXTRACT_DIR`，且 Rapira 会忽略空的 `RAPIRA_EXTRACT_DIR`。
 
-Rapira 会原子地提取到 `<DIR>/<first-16-hex-of-manifest-sha256>/`，如果 `rapira.toml` 已存在则直接复用该目录。新的打包版本会提取到新的哈希目录。
+Rapira 会原子地提取到 `<DIR>/<first-16-hex-of-manifest-sha256>/`。如果包内的配置文件（`rapira.toml`，或 `--config` 路径）已存在，则会直接复用该目录。新的打包版本会提取到新的哈希目录。
 
 `--extract-dir` 适用于 PHP 8.4、PHP 8.5 和 PHP 8.6，且仅在不带子命令运行打包后的可执行文件时生效。将 `--extract-dir` 传给 `serve`、`pack` 或未打包的二进制文件会以退出码 `1` 退出。
 

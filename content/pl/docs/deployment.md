@@ -57,7 +57,7 @@ Ustaw `MemoryMax=` i `CPUQuota=` w jednostce (lub limity kontenera), aby ogranic
 >
 > Ustaw `User=` i `Group=` w sekcji `[Service]`. Systemd nadaje temu użytkownikowi własność `/run/rapira/` (`RuntimeDirectory`), dzięki czemu może tworzyć pidfile i gniazda Unix bez praw zapisu do `/run`.
 
-Aby uruchamiać wiele aplikacji na jednym hoście, użyj jednostki szablonowej, takiej jak `rapira@.service`, z osobnymi plikami konfiguracyjnymi i adresami nasłuchu.
+Aby uruchamiać wiele aplikacji na jednym hoście, użyj jednostki szablonowej, takiej jak `rapira@.service`, z `RuntimeDirectory=rapira-%i`. Nadaj każdej instancji własny plik konfiguracyjny, adres nasłuchu oraz ścieżki `/run/rapira-<instance>/` dla gniazd i plików pidfile.
 
 ## Ścieżki konfiguracji
 

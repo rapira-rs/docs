@@ -57,7 +57,7 @@ sudo systemctl enable --now rapira
 >
 > 在 `[Service]` 下设置 `User=` 和 `Group=`。systemd 会将 `/run/rapira/`（`RuntimeDirectory`）的所有权授予该用户，使其无需 `/run` 写权限即可创建 pidfile 和 Unix 套接字。
 
-要在同一台主机上运行多个应用，请使用模板 unit（例如 `rapira@.service`），为每个实例分配独立的配置文件和监听地址。
+要在同一台主机上运行多个应用，请使用带 `RuntimeDirectory=rapira-%i` 的模板 unit（例如 `rapira@.service`）。为每个实例分配独立的配置文件、监听地址以及用于套接字和 pidfile 的 `/run/rapira-<instance>/` 路径。
 
 ## 配置路径
 

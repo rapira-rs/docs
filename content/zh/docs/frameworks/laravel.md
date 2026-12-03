@@ -116,7 +116,7 @@ Laravel session 和 CSRF 令牌通过已配置的 session 驱动正常工作，�
 
 ## 响应
 
-桥接包支持缓冲响应、流式响应（带 `ob_flush()`/`flush()` 的 `response()->stream()`）和文件响应（`response()->download()` / `response()->file()`，在 Dispatcher 模式下通过 `Exchange::sendFile()` 发送并在需要时回退到 PHP）。控制器中的 `echo` 输出会打印在响应体之前。
+桥接包支持缓冲响应、流式响应（`response()->stream()`）和文件响应（`response()->download()` / `response()->file()`，在 Dispatcher 模式下通过 `Exchange::sendFile()` 发送并在需要时回退到 PHP）。使用 `ob_flush()`/`flush()` 进行增量分块流式传输需要 Dispatcher 模式；Classic 和 Worker 模式会缓冲完整响应，直到处理函数返回或调用 `rapira_finish_request()`。控制器中的 `echo` 输出会打印在缓冲和流式响应体之前。
 
 在 Classic 和 Worker 模式下，桥接包会在发送响应后调用 [`rapira_finish_request()`](/zh/docs/http#finishing-the-response-early)。可终止中间件和 Octane 清理随后会在客户端收到响应体之后运行。
 
@@ -143,7 +143,7 @@ workers = 4
 max_requests = 500
 ```
 
-`max_requests` 在达到配置次数后回收每个应用实例以限制内存增长。请参阅[进程模型](/zh/docs/process-model)。
+`max_requests` 在达到随机化次数（最高 `1.5 × max_requests`）后回收每个应用实例以限制内存增长。请参阅[进程模型](/zh/docs/process-model)。
 
 部署后发送 `SIGUSR2` 重载应用并重置 OPcache。有关 `opcache.file_cache`、`opcache.restrict_api` 和 `opcache.preload` 的重启规则，请参阅[零停机部署](/zh/docs/deployment#zero-downtime-deploys)。
 

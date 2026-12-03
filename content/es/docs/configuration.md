@@ -139,7 +139,7 @@ Comprime respuestas HTTP con `zstd` o `gzip` según `Accept-Encoding`. Añade `"
 
 ### La tabla `[http.sendfile]` {#the-http-sendfile-table}
 
-Restringe qué directorio puede leer `Rapira\Http\Exchange::sendFile()` en modo Dispatcher. Los modos Classic y Worker aceptan esta tabla sin efecto. Rapira resuelve tanto la raíz como la ruta en la primera llamada `sendFile()` de cada instancia de aplicación. Los cambios de enlaces simbólicos surten efecto al siguiente inicio o recarga de la aplicación.
+Restringe qué directorio puede leer `Rapira\Http\Exchange::sendFile()` en modo Dispatcher. Los modos Classic y Worker aceptan esta tabla sin efecto. Rapira resuelve la raíz una vez por instancia de aplicación en la primera llamada a `sendFile()` y resuelve cada ruta solicitada en cada llamada. Los cambios de enlaces simbólicos en la raíz surten efecto al siguiente inicio o recarga de la aplicación.
 
 | Clave | Tipo | Por defecto | Significado |
 | --- | --- | --- | --- |
@@ -253,7 +253,7 @@ Ajustes de proceso globales del servidor. Consulta [En producción](/es/docs/dep
 
 Las conexiones drenan durante `stop_timeout_secs - 5` segundos, o la mitad de `stop_timeout_secs` cuando es inferior a 10 segundos. El valor predeterminado de `30` segundos da 25 segundos para drenaje y 5 segundos para el cierre de PHP.
 
-## La sección `[log]`
+## La sección `[log]` {#log}
 
 Controla el registro en stderr. Consulta [Registros](/es/docs/logging).
 
@@ -274,7 +274,7 @@ Las claves de `[log.targets]` deben empezar con una letra, dígito o `_` y conte
 
 ## Reglas de validación
 
-Rapira rechaza tablas desconocidas, claves desconocidas, claves mal ubicadas y valores no válidos al arrancar en lugar de usar valores predeterminados. Las únicas tablas de clave abierta son `[http.pool.env]` y `[grpc.pool.env]`, que aceptan nombres de variables de entorno salvo nombres vacíos, nombres con `=` o NUL, y valores con NUL. El número de workers, tamaños de cuerpo y límites de subida deben ser al menos `1`; toda clave `*_secs` debe estar entre `1` y `86400` (`request_terminate_timeout_secs` también acepta `0`).
+Rapira rechaza tablas desconocidas, claves desconocidas, claves mal ubicadas y valores no válidos al arrancar en lugar de usar valores predeterminados. Las únicas tablas de clave abierta son `[http.pool.env]`, `[grpc.pool.env]` y `[log.targets]`. Las tablas `env` de los pools rechazan nombres vacíos, nombres con `=` o NUL, y valores con NUL. `[log.targets]` acepta nombres de target que coincidan con [`[log]`](#log). El número de workers, tamaños de cuerpo y límites de subida deben ser al menos `1`; toda clave `*_secs` debe estar entre `1` y `86400` (`request_terminate_timeout_secs` también acepta `0`).
 
 > [!WARNING]
 > Rapira lee `rapira.toml` una vez al arrancar. Las señales de recarga (`SIGHUP`, `SIGUSR2`) no recargan la configuración; reinicia Rapira después de editar `rapira.toml`.

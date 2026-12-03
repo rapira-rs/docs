@@ -102,7 +102,7 @@ containers:
 
 ## Метрики Prometheus
 
-Собирайте `/metrics` из Prometheus:
+Собирайте `/metrics` с сервера Prometheus на том же хосте (или замените `127.0.0.1` на доступный частный адрес):
 
 ```yaml
 scrape_configs:

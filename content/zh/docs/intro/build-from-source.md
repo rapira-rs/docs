@@ -69,9 +69,13 @@ export PKG_CONFIG_PATH
 ```powershell
 # 安装 PowerShell 7、Visual Studio C++ Build Tools（MSVC + Windows SDK）、
 # LLVM（clang.exe + libclang.dll）以及 CMake（用于 ARM64 PHP 8.4/8.5 依赖项）。
-# 使用 Windows 仓库中的 PHP 构建脚本：
-.\ci\resolve-php.ps1
-.\ci\build-php.ps1
+# 在同一个原生 PowerShell 7 会话中运行以下命令：
+git clone https://github.com/rapira-rs/rapira-windows.git
+cd rapira-windows
+$php = .\ci\resolve-php.ps1 -Branch 8.6 | ConvertFrom-Json
+$arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+$install = Join-Path ([IO.Path]::GetTempPath()) "rapira-php-$($php.php_version)-$arch"
+.\ci\build-php.ps1 -PhpVersion $php.php_version -SourceUrl $php.source_url -SourceSha256 $php.source_sha256 -InstallDirectory $install
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -141,14 +145,13 @@ cargo build --release
 {{< /code-tab >}}
 {{< code-tab label="Windows" >}}
 ```powershell
-git clone https://github.com/rapira-rs/rapira-windows.git
-cd rapira-windows
-.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task build
+# 构建 PHP 后，在 rapira-windows 目录下的同一个 PowerShell 7 会话中运行：
+.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task build -Release
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
-在 Linux 上请在 `RUSTFLAGS` 中保留 `--cfg tokio_unstable`，以便内核允许时 Tokio 文件读取器能够使用 `io_uring`。Cargo 会将可执行文件写入 `target/release/rapira`（Windows 上为 `rapira.exe`）。
+在 Linux 上请在 `RUSTFLAGS` 中保留 `--cfg tokio_unstable`，以便内核允许时 Tokio 文件读取器能够使用 `io_uring`。Cargo 会将可执行文件写入 Linux 和 macOS 上的 `target/release/rapira`，或 Windows 上的 `target\x86_64-pc-windows-msvc\release\rapira.exe`（ARM64 上为 `aarch64-pc-windows-msvc`）。
 
 > [!TIP]
 > 在 Linux 或 macOS 上运行 `make test`（或在 Windows 上运行 `.\dev.ps1 -Devel ... -Runtime ... -Task test`）以验证构建配置。
@@ -188,13 +191,13 @@ DYLD_LIBRARY_PATH="$PHP_PREFIX_DIR/lib${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
 {{< code-tab label="Windows" >}}
 ```powershell
 $env:Path = "$env:PHP_RUNTIME;$env:Path"
-.\target\release\rapira.exe serve C:\app\rapira.toml
+.\target\x86_64-pc-windows-msvc\release\rapira.exe serve C:\app\rapira.toml
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
 
-在 PHP 8.4 上，请在 `php.ini` 中通过 `zend_extension` 加载 `opcache.so`。请参阅 [php.ini](/zh/docs/intro/installation#php-ini)。
+在 PHP 8.4 上，请在 `php.ini` 中通过 `zend_extension` 加载 `opcache.so`（Linux 和 macOS）或 `php_opcache.dll`（Windows）。请参阅 [php.ini](/zh/docs/intro/installation#php-ini)。
 
 ## 参与 Rapira 本身的开发
 
-在 Linux 或 macOS 上运行 `make test`（`make test_unit` 和 `make test_e2e`），或在 Windows 上运行 `.\dev.ps1 -Task test`。有关 stub 生成（`make stubs`）、覆盖率、gRPC 测试夹具、lint 检查和模糊测试目标，请参阅 [CONTRIBUTING.md](https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md)。
+在 Linux 或 macOS 上运行 `make test`（`make test_unit` 和 `make test_e2e`），或在 Windows 上运行 `.\dev.ps1 -Devel $env:PHP_DEVEL_DIR -Runtime $env:PHP_RUNTIME -Task test`。有关 stub 生成（`make stubs`）、覆盖率、gRPC 测试夹具、lint 检查和模糊测试目标，请参阅 [CONTRIBUTING.md](https://github.com/rapira-rs/rapira/blob/main/CONTRIBUTING.md)。
