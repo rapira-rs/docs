@@ -10,7 +10,7 @@ The RoadRunner maintainers design and implement Rapira. One server process runs 
 
 Each protocol has its own listener, queue, and PHP worker pool.
 
-The [blog](/blog/) contains project updates.
+The [Releases](/docs/releases/) page lists major changes, examples, and upgrade steps. The [blog](/blog/) contains project updates.
 
 ## HTTP
 

@@ -15,6 +15,9 @@ rapira serve /etc/rapira/rapira.toml
 
 每个启用的 HTTP 或 gRPC 线程池都需要 PHP 入口脚本。请设置 `http.pool.entrypoint`、`grpc.pool.entrypoint`，或同时设置两者。
 
+> [!NOTE]
+> **从 v0.9 升级？** v0.10 将 `[supervisor]` 重命名为 `[server]`，将 `process_control_timeout_secs` 重命名为 `stop_timeout_secs`，将 `processes` 重命名为 `workers`，并移除了 `max_memory_mb` 和 `io_threads`。有关升级前后的示例，请参阅[破坏性变更与升级指南](/zh/docs/releases/#v0-10-0-breaking-changes)。
+
 ## 一份完整的 rapira.toml
 
 以下配置文件启用两种协议，并展示支持的表。大多数缺少的键使用默认值。每个线程池都需要 `entrypoint`。`[http.static]` 表需要 `http.static.root`。
@@ -132,9 +135,9 @@ http = "warn"
 
 文件缓存和其他细节请参阅[静态文件](/zh/docs/static-files)。
 
-### `[http.compress]` 表
+### `[http.compress]` 表 {#http-compress}
 
-`compress` 中间件根据 `Accept-Encoding` 使用 gzip 或 zstd 压缩 HTTP 响应。将 `"compress"` 添加到 `http.middleware` 即可使用默认值启用它；该表是可选的。
+`compress` 中间件根据 `Accept-Encoding` 使用 gzip 或 zstd 压缩 HTTP 响应。将 `"compress"` 添加到 `http.middleware` 即可使用默认值启用它；该表是可选的。`http.middleware` 按由外到内的顺序运行。将 `"compress"` 放在 `"static"` 之前（`["compress", "static"]`）可同时压缩静态文件和 PHP 响应。将 `"compress"` 放在 `"static"` 之后（`["static", "compress"]`）则只压缩 PHP 响应。
 
 | 键 | 类型 | 默认值 | 含义 |
 | --- | --- | --- | --- |

@@ -7,6 +7,9 @@ description: "[observability] 监听器：/livez、/readyz 和 /metrics 端点�
 
 如果没有 `[observability]` 小节，Rapira 不启动此监听器。Windows 构建不支持此小节，并将它作为未知字段拒绝。
 
+> [!NOTE]
+> **从 v0.9 升级？** 由于 worker 现在作为线程运行，v0.10 移除了 `rapira_worker_exits_total`、`rapira_worker_rss_bytes` 和 `rapira_worker_pss_bytes`。请参阅[破坏性变更与升级指南](/zh/docs/releases/#v0-10-0-breaking-changes)。
+
 ## 启用端点
 
 添加 `[observability]` 小节和它的至少一个子表。配置还必须包含 `[http]` 或 `[grpc]`。以下最小的 `rapira.toml` 启用所有端点：

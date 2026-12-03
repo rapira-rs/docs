@@ -80,11 +80,11 @@ Each worker starts with a thread-local VFS working directory set to the director
 
 `include`, `require`, `include_once`, `require_once`, and `fopen()` with `use_include_path` resolve relative paths against the VFS working directory without leaking `.` to the host process directory. Explicit host directories in `include_path` still resolve on the host filesystem.
 
-PHP `open_basedir` restrictions apply to VFS file opens, `stat`, directory reads, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, and `SplFileInfo` methods.
+PHP `open_basedir` restrictions apply to VFS file opens, `stat` builtins, `copy()`, `linkinfo()`, directory reads, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, `SplFileInfo`, and `SplFileObject`.
 
 ### Supported PHP APIs and subprocesses
 
-The VFS hooks cover plain-file streams (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, and shared `flock` with `LOCK_SH` or `LOCK_UN`). They also support `stat` functions, `realpath`, `readlink`, `SplFileInfo`, `SplFileObject`, and directory iteration (`opendir`, `scandir`, `DirectoryIterator`, `RecursiveDirectoryIterator`). Pattern matching supports `glob()`, `glob://`, and `GlobIterator` with `GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, and `GLOB_ONLYDIR`. Exclusive `flock(..., LOCK_EX)` fails on VFS streams.
+The VFS hooks cover plain-file streams (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, and shared `flock` with `LOCK_SH` or `LOCK_UN`). They also support `stat` functions, `copy`, `linkinfo`, `realpath`, `readlink`, `SplFileInfo`, `SplFileObject`, and directory iteration (`opendir`, `scandir`, `DirectoryIterator`, `FilesystemIterator`, `RecursiveDirectoryIterator`). Pattern matching supports `glob()`, `glob://`, and `GlobIterator` with `GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, and `GLOB_ONLYDIR`. Exclusive `flock(..., LOCK_EX)` fails with `EROFS` on VFS streams.
 
 The `/app` VFS exists only inside Rapira and PHP. Subprocesses started with `proc_open()`, `exec()`, or native extensions do not see `/app`; they see only the host filesystem and inherit the host process working directory.
 
@@ -119,7 +119,8 @@ When `PHPRC` is set and non-empty, host `PHPRC` and `PHP_INI_SCAN_DIR` override 
 
 In VFS mode, Rapira configures OPcache automatically before OPcache initializes:
 
-- Sets `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, and `opcache.file_update_protection = 0` globally.
+- Sets `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, `opcache.file_update_protection = 0`, and `opcache.revalidate_path = 1` globally.
+- Installs all VFS function, `glob://`, and SPL hooks before `opcache.preload` runs, so preload scripts inside `/app` work.
 - Mixes the bundle manifest SHA-256 digest into `zend_system_id`, so `opcache.file_cache` entries never collide across different packed bundle versions.
 
 > [!NOTE]
@@ -183,7 +184,7 @@ Yes. Running `./my-app serve /path/to/rapira.toml` ignores the embedded bundle a
 <summary>Does <code>rapira pack</code> bundle <code>libphp.so</code>?</summary>
 <div class="faq-answer">
 
-`rapira pack` embeds your application directory into the base `rapira` executable. It does not bundle external shared libraries. If the base `rapira` binary links dynamically to `libphp.so` (as in the standard release packages and container images), keep the matching `libphp.so` on the host or use the matching `ghcr.io/rapira-rs/rapira` container image.
+`rapira pack` embeds your application directory into the base `rapira` executable. It does not bundle external shared libraries. Use a [static Linux release binary](/docs/intro/installation/#static-linux) with `--base` to create one self-contained file with PHP and your application embedded. If the base `rapira` binary links dynamically to `libphp.so`, keep the matching `libphp.so` on the host or use the matching `ghcr.io/rapira-rs/rapira` container image.
 
 </div>
 </details>

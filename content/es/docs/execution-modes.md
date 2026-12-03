@@ -31,7 +31,7 @@ Consulta [Modo Worker](/es/docs/worker) para ver el script del worker y su bucle
 
 ## Dispatcher
 
-En modo Dispatcher, el script del worker recibe cada unidad de trabajo mediante una llamada a la API. `Rapira\get_dispatcher()` devuelve el dispatcher del pool, y su método `receive()` espera la siguiente unidad. Con el plugin HTTP, cada unidad es un `Rapira\Http\Exchange`. El exchange da un objeto `Rapira\Http\Request` y tiene métodos que escriben la respuesta. Con el plugin gRPC, cada unidad es una `Rapira\Grpc\UnaryCall`.
+En modo Dispatcher, el script del worker recibe cada unidad de trabajo mediante una llamada a la API. `Rapira\get_dispatcher()` devuelve el dispatcher del pool, y su método `receive()` espera la siguiente unidad. Con el plugin HTTP, cada unidad es un `Rapira\Http\Exchange`. El exchange da un objeto `Rapira\Http\Request` y tiene métodos que escriben la respuesta. Con el plugin gRPC, cada unidad es una `Rapira\Grpc\UnaryCall` o una `Rapira\Grpc\ServerStreamingCall`.
 
 La aplicación puede pasar el objeto de petición a funciones o middleware. Rapira no rellena las superglobales en este modo. Una aplicación que lee superglobales necesita el modo Worker, o un adaptador que copie los datos de la petición a estas variables. `echo` y otras salidas de PHP no van al cliente. Rapira escribe esta salida en el log con el target `php` y el nivel `info`.
 

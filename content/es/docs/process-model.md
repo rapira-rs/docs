@@ -27,7 +27,7 @@ El plugin HTTP ejecuta shards de E/S dedicados de un solo hilo, uno por CPU limi
 Con ZTS, cada hilo worker de PHP tiene su propio directorio de trabajo y su capa `putenv()` local al hilo. El identificador de proceso, `umask()` y `setlocale()` se comparten entre todos los hilos del proceso del servidor. Una compilación enlazada con PHP NTS ejecuta un worker, registra una advertencia si `workers` es mayor y rechaza un segundo pool PHP.
 
 > [!NOTE]
-> El servidor ejecuta el cierre de los módulos de PHP en el hilo principal después de que todos los hilos worker de PHP finalicen.
+> El servidor ejecuta el cierre de los módulos de PHP en el hilo principal después de que todos los hilos worker de PHP finalicen. ¿Actualizas desde procesos worker de v0.9? Consulta [Cambios incompatibles y cómo actualizar](/es/docs/releases/#v0-10-0-breaking-changes).
 
 ## Gestión del pool {#pool-management}
 

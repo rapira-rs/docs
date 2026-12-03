@@ -31,7 +31,7 @@ worker 脚本和它的循环见 [Worker 模式](/zh/docs/worker)。请求与响�
 
 ## Dispatcher
 
-在 Dispatcher 模式下，worker 脚本通过 API 调用取得每个工作单元。`Rapira\get_dispatcher()` 返回线程池的 dispatcher，它的 `receive()` 方法等待下一个单元。使用 HTTP 插件时，每个单元是 `Rapira\Http\Exchange`。exchange 提供一个 `Rapira\Http\Request` 对象，并有写入响应的方法。使用 gRPC 插件时，每个单元是 `Rapira\Grpc\UnaryCall`。
+在 Dispatcher 模式下，worker 脚本通过 API 调用取得每个工作单元。`Rapira\get_dispatcher()` 返回线程池的 dispatcher，它的 `receive()` 方法等待下一个单元。使用 HTTP 插件时，每个单元是 `Rapira\Http\Exchange`。exchange 提供一个 `Rapira\Http\Request` 对象，并有写入响应的方法。使用 gRPC 插件时，每个单元是 `Rapira\Grpc\UnaryCall` 或 `Rapira\Grpc\ServerStreamingCall`。
 
 应用可以将请求对象传给函数或中间件。Rapira 在此模式下不填充超全局变量。读取超全局变量的应用需要 Worker 模式，或者需要一个把请求数据复制到这些变量的适配器。`echo` 和其他 PHP 输出不会发给客户端。Rapira 把这些输出以 `info` 级别写入 `php` 目标的日志。
 

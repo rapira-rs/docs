@@ -80,11 +80,11 @@ Cada worker empieza con un directorio de trabajo del VFS local al hilo estableci
 
 `include`, `require`, `include_once`, `require_once` y `fopen()` con `use_include_path` resuelven las rutas relativas respecto al directorio de trabajo del VFS sin filtrar `.` al directorio del proceso en el host. Los directorios explícitos del host en `include_path` siguen resolviéndose en el sistema de archivos del host.
 
-Las restricciones de `open_basedir` de PHP se aplican a las aperturas de archivos en el VFS, a `stat`, las lecturas de directorios, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()` y los métodos de `SplFileInfo`.
+Las restricciones de `open_basedir` de PHP se aplican a las aperturas de archivos en el VFS, a las funciones integradas de `stat`, `copy()`, `linkinfo()`, las lecturas de directorios, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, `SplFileInfo` y `SplFileObject`.
 
 ### API de PHP compatibles y subprocesos
 
-Los hooks del VFS cubren los streams de archivos planos (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, `flock` compartido con `LOCK_SH` o `LOCK_UN`), las funciones `stat`, la iteración de directorios (`opendir`, `scandir`, `DirectoryIterator`, `RecursiveDirectoryIterator`), `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` y `glob()` / `glob://` / `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). El bloqueo exclusivo `flock(..., LOCK_EX)` falla en los streams del VFS.
+Los hooks del VFS cubren los streams de archivos planos (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof` y `flock` compartido con `LOCK_SH` o `LOCK_UN`). También admiten funciones `stat`, `copy`, `linkinfo`, `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` e iteración de directorios (`opendir`, `scandir`, `DirectoryIterator`, `FilesystemIterator`, `RecursiveDirectoryIterator`). La coincidencia de patrones admite `glob()`, `glob://` y `GlobIterator` con `GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE` y `GLOB_ONLYDIR`. El bloqueo exclusivo `flock(..., LOCK_EX)` falla con `EROFS` en los streams del VFS.
 
 El VFS `/app` existe solo dentro de Rapira y PHP. Los subprocesos iniciados con `proc_open()`, `exec()` o extensiones nativas no ven `/app`; ven solo el sistema de archivos del host y heredan el directorio de trabajo del proceso del host.
 
@@ -119,7 +119,8 @@ Cuando `PHPRC` está definido y no está vacío, las variables del host `PHPRC` 
 
 En modo VFS, Rapira configura OPcache automáticamente antes de que OPcache se inicialice:
 
-- Define `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0` y `opcache.file_update_protection = 0` de forma global.
+- Define `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, `opcache.file_update_protection = 0` y `opcache.revalidate_path = 1` de forma global.
+- Instala todos los hooks del VFS para funciones, `glob://` y SPL antes de que se ejecute `opcache.preload`, de modo que los scripts de precarga dentro de `/app` funcionen.
 - Mezcla el resumen SHA-256 del manifiesto del paquete en `zend_system_id`, de modo que las entradas de `opcache.file_cache` nunca colisionen entre distintas versiones del paquete empaquetado.
 
 > [!NOTE]
@@ -183,7 +184,7 @@ Sí. Ejecutar `./my-app serve /path/to/rapira.toml` ignora el paquete incrustado
 <summary>¿Incluye <code>rapira pack</code> la biblioteca <code>libphp.so</code>?</summary>
 <div class="faq-answer">
 
-`rapira pack` incrusta el directorio de tu aplicación en el ejecutable `rapira` base. No incluye bibliotecas compartidas externas. Si el binario `rapira` base enlaza dinámicamente con `libphp.so` (como en los paquetes estándar de cada release y las imágenes de contenedor), mantén la biblioteca `libphp.so` correspondiente en el host o usa la imagen de contenedor `ghcr.io/rapira-rs/rapira` correspondiente.
+`rapira pack` incrusta el directorio de tu aplicación en el ejecutable `rapira` base. No incluye bibliotecas compartidas externas. Usa un [binario estático de release para Linux](/es/docs/intro/installation/#static-linux) con `--base` para crear un único archivo autocontenido con PHP y tu aplicación incrustados. Si el binario `rapira` base enlaza dinámicamente con `libphp.so`, mantén la biblioteca `libphp.so` correspondiente en el host o usa la imagen de contenedor `ghcr.io/rapira-rs/rapira` correspondiente.
 
 </div>
 </details>

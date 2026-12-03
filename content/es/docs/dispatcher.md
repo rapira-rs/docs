@@ -208,7 +208,7 @@ Cada clase de excepción de los espacios de nombres `Rapira` implementa `Rapira\
 | `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Rapira no puede enviar el archivo. |
 | `\Error` | `receive()`, `tryReceive()` | El exchange anterior todavía está abierto. |
 | `\Error` | `rapira_finish_request()` | La función no está disponible en modo Dispatcher. Finaliza el exchange en su lugar. |
-| `\ValueError` | Varios métodos | Un argumento no es válido. Algunos ejemplos son un estado fuera del rango de 100 a 599, un campo que no es válido en la red o un campo de trailer como `content-type`. |
+| `\ValueError` | Varios métodos | Un argumento no es válido. Algunos ejemplos son un estado fuera del rango de 100 a 599, un `content-length` duplicado o no válido en `writeHead()`, un campo que no es válido en la red o un campo de trailer como `content-type`. |
 
 ## Salida de `echo`
 

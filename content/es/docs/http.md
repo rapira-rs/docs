@@ -125,6 +125,7 @@ El servidor HTTP envía una respuesta de error cuando una petición no llega a P
 | `400` | La petición tiene más de un campo `Host`. Una petición HTTP/1.1 no tiene campo `Host` o tiene un campo `Host` vacío. La lectura del cuerpo falló. En modo Dispatcher, un cuerpo multipart no es válido o una petición multipart tiene más de un campo `Content-Type`. |
 | `408` | No llegaron datos del cuerpo dentro de `http.keepalive_timeout_secs`. |
 | `413` | El cuerpo es mayor que `http.max_body_size_mb`, o un cuerpo multipart supera un límite de `[http.uploads]`. |
+| `431` | La cabecera de la petición supera los 64 KiB. |
 | `500` | El pool de workers se detuvo. En modo Dispatcher, Rapira no puede escribir un archivo subido en `[http.uploads].dir`. |
 | `502` | El worker de PHP terminó antes de enviar las cabeceras de la respuesta. |
 | `503` | La cola del pool estuvo llena durante 30 segundos. |

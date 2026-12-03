@@ -27,7 +27,7 @@ HTTP 插件运行专用的单线程 I/O 分片，每个 CPU 一个，限制在 `
 使用 ZTS 时，每个 PHP worker 线程有自己的工作目录和线程本地 `putenv()` 层。进程 ID、`umask()` 和 `setlocale()` 在服务器进程中的所有线程之间共享。链接到 NTS PHP 的构建只运行一个 worker，当 `workers` 更大时记录警告，并且会拒绝第二个 PHP 线程池。
 
 > [!NOTE]
-> 服务器在所有 PHP worker 线程汇合（join）后，在主线程上运行 PHP 模块关闭。
+> 服务器在所有 PHP worker 线程汇合（join）后，在主线程上运行 PHP 模块关闭。正在从 v0.9 的 worker 进程升级？请参阅[破坏性变更与升级指南](/zh/docs/releases/#v0-10-0-breaking-changes)。
 
 ## 线程池管理 {#pool-management}
 

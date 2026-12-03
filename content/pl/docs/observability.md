@@ -7,6 +7,9 @@ Sekcja `[observability]` uruchamia nasłuch w osobnym wątku (`rapira-obs`) w pr
 
 Bez sekcji `[observability]` Rapira nie uruchamia tego nasłuchu. Wersja dla Windowsa nie obsługuje tej sekcji i odrzuca ją jako nieznane pole.
 
+> [!NOTE]
+> **Aktualizujesz z v0.9?** Wersja v0.10 usuwa `rapira_worker_exits_total`, `rapira_worker_rss_bytes` oraz `rapira_worker_pss_bytes`, ponieważ workery działają jako wątki. Zobacz [Zmiany niezgodne wstecz i aktualizacja](/pl/docs/releases/#v0-10-0-breaking-changes).
+
 ## Włączanie punktów końcowych
 
 Dodaj sekcję `[observability]` i co najmniej jedną z jej podtabel. Konfiguracja musi też zawierać `[http]` lub `[grpc]`. Ten minimalny `rapira.toml` włącza wszystkie punkty końcowe:

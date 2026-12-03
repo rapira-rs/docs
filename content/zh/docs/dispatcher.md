@@ -208,7 +208,7 @@ $exchange->sendFile(__DIR__ . '/files/report.pdf');
 | `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Rapira 无法发送该文件。 |
 | `\Error` | `receive()`、`tryReceive()` | 上一个 exchange 仍然打开。 |
 | `\Error` | `rapira_finish_request()` | 此函数在 Dispatcher 模式下不可用。请改为结束 exchange。 |
-| `\ValueError` | 多个方法 | 参数无效。例如，状态不在 100 到 599 之间，字段在网络上无效，或尾部字段是 `content-type` 等字段。 |
+| `\ValueError` | 多个方法 | 参数无效。例如，状态不在 100 到 599 之间，`writeHead()` 中存在重复或无效的 `content-length`，字段在网络上无效，或尾部字段是 `content-type` 等字段。 |
 
 ## `echo` 的输出
 

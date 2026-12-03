@@ -177,6 +177,27 @@ Cuando un worker alcanza `http.pool.max_boot_failures` (por defecto `5`) antes d
 
 **Trabajo después de la respuesta.** `rapira_finish_request()` envía la respuesta antes de que termine el handler. Después, el handler puede hacer más trabajo, por ejemplo escribir un registro de auditoría. Consulta [HTTP](/es/docs/http) para obtener más información.
 
+## Inspeccionar objetos vivos {#object-inspection}
+
+Rapira proporciona dos funciones en tiempo de ejecución para encontrar objetos retenidos y fugas de memoria en los modos Worker y Dispatcher:
+
+- `\Rapira\count_objects(): array` devuelve un `array<class-string, int<1, max>>` con los objetos vivos del proceso, contados por clase sin añadir referencias fuertes.
+- `\Rapira\get_objects(array $classes = []): \WeakMap` devuelve un `\WeakMap<object, null>` con los objetos vivos. Pasa nombres de clases o interfaces para filtrar con `instanceof` sin activar el autoloading.
+
+```php
+$counts = \Rapira\count_objects();
+\Rapira\log('live objects', \Rapira\LogLevel::Debug, [
+    'orders' => $counts[App\Order::class] ?? 0,
+]);
+
+$leaked = \Rapira\get_objects([App\Order::class]);
+foreach ($leaked as $order => $_) {
+    // Inspecciona las instancias retenidas de forma débil sin impedir la recolección.
+}
+```
+
+Ambas funciones incluyen objetos en ciclos de referencias aún no recolectados hasta que el recolector de ciclos de PHP los libera. Pasar un elemento que no es una cadena en `$classes` lanza `\TypeError`.
+
 ## Los stubs para el IDE
 
 Rapira declara sus funciones y clases de PHP en archivos stub de `crates/sapi` y `crates/plugins`. La API del worker está en [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php). Las clases de excepción compartidas están en [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php). Estos archivos declaran las firmas, los tipos de propiedades y los propósitos de las clases. Añádelos al proyecto para habilitar el autocompletado del IDE para `\Rapira\handle_request()`, `\Rapira\get_mode()` y las demás API.

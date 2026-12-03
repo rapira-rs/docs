@@ -208,7 +208,7 @@ Każda klasa wyjątku w przestrzeniach nazw `Rapira` implementuje `Rapira\Except
 | `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Rapira nie może wysłać pliku. |
 | `\Error` | `receive()`, `tryReceive()` | Poprzednia wymiana jest nadal otwarta. |
 | `\Error` | `rapira_finish_request()` | Funkcja nie jest dostępna w trybie Dispatcher. Zamiast tego zakończ wymianę. |
-| `\ValueError` | Kilka metod | Argument jest nieprawidłowy. Przykłady to status poza zakresem od 100 do 599, pole nieprawidłowe w sieci lub pole trailer takie jak `content-type`. |
+| `\ValueError` | Kilka metod | Argument jest nieprawidłowy. Przykłady to status poza zakresem od 100 do 599, powtórzony lub nieprawidłowy `content-length` w `writeHead()`, pole nieprawidłowe w sieci lub pole trailer takie jak `content-type`. |
 
 ## Wyjście z `echo`
 

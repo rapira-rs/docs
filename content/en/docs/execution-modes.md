@@ -31,7 +31,7 @@ See [Worker mode](/docs/worker) for the worker script and its loop. See [HTTP](/
 
 ## Dispatcher
 
-In Dispatcher mode, the worker script gets each work unit through an API call. `Rapira\get_dispatcher()` returns the dispatcher of the pool, and its `receive()` method waits for the next unit. With the HTTP plugin, each unit is a `Rapira\Http\Exchange`. The exchange gives a `Rapira\Http\Request` object and has methods that write the response. With the gRPC plugin, each unit is a `Rapira\Grpc\UnaryCall`.
+In Dispatcher mode, the worker script gets each work unit through an API call. `Rapira\get_dispatcher()` returns the dispatcher of the pool, and its `receive()` method waits for the next unit. With the HTTP plugin, each unit is a `Rapira\Http\Exchange`. The exchange gives a `Rapira\Http\Request` object and has methods that write the response. With the gRPC plugin, each unit is a `Rapira\Grpc\UnaryCall` or a `Rapira\Grpc\ServerStreamingCall`.
 
 The application can pass the request object to functions or middleware. Rapira does not fill the superglobals in this mode. An application that reads superglobals needs Worker mode, or an adapter that copies request data to these variables. `echo` and other PHP output do not go to the client. Rapira writes this output to the log on the `php` target at the `info` level.
 

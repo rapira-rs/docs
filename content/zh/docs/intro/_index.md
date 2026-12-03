@@ -10,7 +10,7 @@ RoadRunner 维护者设计并开发 Rapira。一个服务器进程运行嵌入�
 
 每种协议都有自己的监听器、队列和 PHP worker 线程池。
 
-[博客](/zh/blog/)包含项目更新。
+[版本发布](/zh/docs/releases/)页面列出了主要变更、示例和升级步骤。[博客](/zh/blog/)包含项目更新。
 
 ## HTTP
 

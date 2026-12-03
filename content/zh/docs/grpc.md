@@ -1,11 +1,11 @@
 ---
 title: gRPC
-description: "通过 PHP dispatcher 提供一元 gRPC、gRPC-Web 和 Connect 调用，并使用 grpcurl 或 curl 调用服务。"
+description: "通过 PHP dispatcher 提供一元和服务端流式 gRPC、gRPC-Web 和 Connect 调用，并使用 grpcurl 或 curl 调用服务。"
 ---
 
-Rapira 通过 PHP 处理一元 RPC 调用。一个监听器通过 HTTP/1.1 或明文 HTTP/2，在 TCP 或 Unix 套接字上接受 gRPC、gRPC-Web 和 Connect 调用。一元调用包含一个请求消息和一个响应消息。
+Rapira 通过 PHP 处理一元和服务端流式 RPC 调用。一个监听器通过 HTTP/1.1 或明文 HTTP/2，在 TCP 或 Unix 套接字上接受 gRPC、gRPC-Web 和 Connect 调用。一元调用包含一个请求消息和一个响应消息。服务端流式调用包含一个请求消息和零个或多个响应消息。
 
-gRPC 线程池使用 Dispatcher 模式。Rapira 处理传输，并将二进制 protobuf 消息传给 PHP。每个 PHP worker 一次处理一个调用。不支持流式方法。监听器不终止 TLS。
+gRPC 线程池使用 Dispatcher 模式。Rapira 处理传输，并将二进制 protobuf 消息传给 PHP。每个 PHP worker 一次处理一个调用。不支持客户端流式和双向流式方法。监听器不终止 TLS。
 
 ## 运行回显服务
 
@@ -196,6 +196,75 @@ $call->respond($message->serializeToString());
 
 [PHP 生成代码指南](https://protobuf.dev/reference/php/php-generated/)说明消息访问方法和序列化。此服务器 API 不需要 PHP gRPC 扩展。
 
+## 服务端流式调用 {#server-streaming}
+
+Rapira 通过 gRPC、二进制 gRPC-Web 和 Connect 流式传输提供服务端流式 RPC。向服务端流式方法发送 Connect 一元请求会返回 `UNIMPLEMENTED` 和 HTTP 状态码 501。
+
+向 `proto/echo.proto` 添加一个服务端流式方法：
+
+```protobuf
+service Echo {
+  rpc Echo(EchoMessage) returns (EchoMessage);
+  rpc Watch(EchoMessage) returns (stream EchoMessage);
+}
+```
+
+重新构建描述符集：
+
+```sh
+buf build proto --as-file-descriptor-set -o api.binpb
+```
+
+在 PHP dispatcher 中，检查 `receive()` 返回的是 `UnaryCall` 还是 `ServerStreamingCall`。向 `ServerStreamingCall::respond()` 传入一个产出二进制 protobuf 字符串的 `\Generator`：
+
+```php
+<?php
+
+use Rapira\Exception\ClosedException;
+use Rapira\Exception\WorkDiscardedException;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
+
+$dispatcher = Rapira\get_dispatcher();
+
+try {
+    while (true) {
+        $call = $dispatcher->receive();
+
+        try {
+            if ($call instanceof ServerStreamingCall) {
+                $call->getResponseMetadata()->addHeader('x-stream', '1');
+                $call->respond((static function (string $request): \Generator {
+                    for ($i = 0; $i < 3; $i++) {
+                        yield $request;
+                    }
+                })($call->getMessage()));
+            } elseif ($call instanceof UnaryCall) {
+                $call->respond($call->getMessage());
+            }
+        } catch (WorkDiscardedException) {
+            continue;
+        }
+    }
+} catch (ClosedException) {
+    return;
+}
+```
+
+使用 `grpcurl` 调用流式方法：
+
+```sh
+grpcurl -plaintext -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Watch
+```
+
+以下规则适用于服务端流式调用：
+
+- Rapira 在每次 `yield` 之间应用背压，避免 worker 在内存中缓冲无界流。
+- 第一次 `yield` 会发送响应头，并固定成功 `OK` 流的尾部字段。在第一次 `yield` 之后调用 `addHeader()` 或 `addBinaryHeader()` 会抛出 `Rapira\Grpc\Exception\HeadersAlreadyCommittedError`。
+- 调用 `fail()` 会发送所有尾部字段，包括在第一次 `yield` 之后添加的尾部字段。如果流在没有产出任何消息的情况下结束，会发送其响应头和全部尾部字段。
+- 如果客户端取消调用、关闭连接或超过截止时间，Rapira 会在 `yield` 处抛出 `WorkDiscardedException`。
+- 如果生成器抛出其他 throwable，该异常会离开 `respond()`，且调用保持未结束状态，以便 handler 可以调用 `fail()`。在运行中的生成器内部再次调用 `respond()` 会抛出 `Rapira\Exception\AlreadyFinalizedError`。
+
 ## Dispatcher 接口约定
 
 在 gRPC worker 中，`Rapira\get_dispatcher()` 返回 `Rapira\Grpc\GrpcDispatcher`。在循环前初始化自动加载器和应用共享服务。
@@ -204,12 +273,12 @@ $call->respond($message->serializeToString());
 | --- | --- |
 | `name()` | 返回 `"grpc"`。 |
 | `getInfo(): GrpcDispatcherInfo` | 返回此 worker 的计数器快照。`pendingCount()` 统计等待中的调用。`activeCount()` 为 `0` 或 `1`。 |
-| `receive(int $timeout = -1)` | 返回下一个 `UnaryCall`。等待时限以微秒为单位。`-1` 表示无限等待。超时后抛出 `Rapira\Exception\TimeoutException`。 |
-| `tryReceive()` | 返回 `UnaryCall`；没有等待中的调用时返回 `null`。它不等待。 |
-| `getServices()` | 列出所提供的服务及其方法、输入类型、输出类型和方法种类。列表包含流式方法。首次调用前即可使用。 |
+| `receive(int $timeout = -1)` | 返回下一个 `UnaryCall` 或 `ServerStreamingCall`。等待时限以微秒为单位。`-1` 表示无限等待。超时后抛出 `Rapira\Exception\TimeoutException`。 |
+| `tryReceive()` | 返回 `UnaryCall`、`ServerStreamingCall`，或没有等待中的调用时返回 `null`。它不等待。 |
+| `getServices()` | 列出所提供的服务及其方法、输入类型、输出类型以及 `MethodKind` 值（`Unary`、`ServerStreaming`、`ClientStreaming`、`BidiStreaming`）。首次调用前即可使用。 |
 | `$call->getContext()` | 返回方法、元数据、对端地址、协议、接收时间和截止时间。 |
 | `$call->getMessage()` | 以 PHP 字符串返回二进制 protobuf 格式的请求消息。 |
-| `$call->respond(string $message)` | 用一个序列化的 protobuf 响应结束调用。 |
+| `$call->respond(...)` | 用一个序列化的 protobuf 字符串结束 `UnaryCall`，或在 `ServerStreamingCall` 上驱动一个 `\Generator`。 |
 | `$call->fail(Status $status)` | 用 gRPC 错误状态结束调用。 |
 | `$call->isCancelled()` | 报告客户端取消、连接关闭或截止时间已到。 |
 | `$call->isFinalized()` | 报告调用是否已结束。 |
@@ -218,7 +287,7 @@ $call->respond($message->serializeToString());
 
 PHP 未完成的调用会丢失。此时客户端收到 `INTERNAL`，消息为 `internal error`。未捕获的 throwable 也会导致调用丢失，客户端看不到其消息。
 
-模式定义包含多个方法时，请使用 `$call->getContext()->method` 选择 handler。`$call->getContext()->protocol` 为 `Grpc`、`GrpcWeb` 或 `Connect`。在下一次迭代前清除本次调用的应用状态。dispatcher 不填充 HTTP 超全局变量。
+模式定义包含多个方法时，请使用 `$call->getContext()->method` 选择 handler。`$call->getContext()->protocol` 为 `Grpc`、`GrpcWeb` 或 `Connect`（`Protocol::Rest` 作为保留枚举项声明，默认构建中不会发出该值）。在下一次迭代前清除本次调用的应用状态。dispatcher 不填充 HTTP 超全局变量。
 
 ## 返回错误和详细信息
 
@@ -239,7 +308,7 @@ Rapira 不捕获 `Rapira\Grpc\Exception\GrpcException`。请捕获它，并将�
 
 Rapira 在 PHP 收到调用前拒绝该调用时，客户端收到 `UNAVAILABLE`。以下情况会发生这种拒绝：线程池队列持续满载 30 秒、线程池停止，或启动失败退避期间线程池中没有就绪的 worker。拦截器也可以在 PHP 收到调用前拒绝该调用。此时由拦截器设置状态，例如 `UNAUTHENTICATED`。请参阅[拦截器](#interceptors)。
 
-## 元数据
+## 元数据 {#metadata}
 
 从 `$call->getContext()->metadata` 读取请求元数据。`values($name)` 按到达顺序返回指定名称的所有值，且不区分名称大小写。只读的 `entries` 数组保存小写名称。
 
@@ -260,6 +329,9 @@ $metadata->addTrailer('x-result', 'completed');
 Rapira 将响应元数据名称转换为小写。转换后，按照 [gRPC 协议](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md#requests)的规定，名称只能包含 `0-9`、`a-z`、`_`、`-` 和 `.`。传输层名称、无效名称或无效值会抛出 `\ValueError`。文本方法拒绝以 `-bin` 结尾的名称。重复的名称会添加一个值。
 
 `headers()` 和 `trailers()` 返回快照。对于 Connect，每个尾部字段都作为带 `trailer-` 前缀的头部发送。使用 grpcurl 的 `-H 'x-request-id: demo-1'` 选项传递请求元数据。
+
+> [!NOTE]
+> `$call->getResponseMetadata()` 返回调用对象本身（`UnaryCall` 或 `ServerStreamingCall`）。调用结束后请释放持有该引用的变量；否则调用会在迭代之间一直保持存活。如果你从 v0.9 升级，请参阅[版本发布](/zh/docs/releases/#v0-10-0-breaking-changes)。
 
 ## 拦截器 {#interceptors}
 
@@ -303,7 +375,7 @@ grpcurl -plaintext -H 'authorization: Bearer ci.deploy-token' 127.0.0.1:50051 li
 - 对未知方法发起的不带令牌的调用收到 `UNAUTHENTICATED`，而不是 `UNIMPLEMENTED`。
 - 对于通过检查的调用，PHP 仍会收到其 `authorization` 值。
 
-Rapira 在启动时读取令牌文件。Rapira 无法读取的文件、不含令牌的文件和无效的令牌都会阻止启动。更改令牌文件后，请重启 Rapira 以加载新令牌。重载会保留旧的令牌。
+Rapira 在启动时读取令牌文件，并以常量时间比较 SHA-256 令牌摘要。Rapira 无法读取的文件、不含令牌的文件和无效的令牌都会阻止启动。更改令牌文件后，请重启 Rapira 以加载新令牌。重载会保留旧的令牌。
 
 ## 截止时间和取消
 
@@ -348,7 +420,7 @@ Rapira 在启动时、worker 启动前加载描述符集。描述符集无效、
 
 默认情况下，线程池提供集合中未被其他文件导入的文件里的服务。被其他文件导入的文件是依赖项，例如 `google/longrunning/operations.proto`。其中的服务不会被提供。设置 `grpc.services` 以指定所提供的服务，例如 `["billing.v1.InvoiceService"]`。当多个 Rapira 实例共用一个描述符集，或需要提供某个导入文件中的服务时，请使用此键。
 
-流式方法、线程池未提供的服务中的方法以及未知方法都返回 `UNIMPLEMENTED`。启动时，Rapira 为所提供服务中的每个流式方法记录一条警告。
+客户端流式或双向流式方法、线程池未提供的服务中的方法以及未知方法都返回 `UNIMPLEMENTED`。启动时，Rapira 为所提供服务中的每个客户端流式或双向流式方法记录一条警告。
 
 反射默认禁用。设置 `reflection = true` 时，Rapira 提供 `grpc.reflection.v1` 和 `grpc.reflection.v1alpha`。`ListServices` 返回所提供的服务。描述符集中的所有文件和符号都可获取，因此每个客户端都可以读取完整的描述符集。
 

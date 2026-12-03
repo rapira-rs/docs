@@ -15,6 +15,9 @@ Plik ustawia nasłuchy, liczbę workerów, zasady ponownego uruchamiania aplikac
 
 Każda włączona pula HTTP lub gRPC wymaga skryptu wejściowego PHP. Ustaw `http.pool.entrypoint`, `grpc.pool.entrypoint` lub oba klucze.
 
+> [!NOTE]
+> **Aktualizujesz z v0.9?** Wersja v0.10 zmienia nazwę `[supervisor]` na `[server]`, `process_control_timeout_secs` na `stop_timeout_secs` oraz `processes` na `workers`, a także usuwa `max_memory_mb` i `io_threads`. Przykłady przed i po zmianie znajdziesz w sekcji [Zmiany niezgodne wstecz i aktualizacja](/pl/docs/releases/#v0-10-0-breaking-changes).
+
 ## Kompletny rapira.toml
 
 Poniższa konfiguracja włącza oba protokoły i pokazuje obsługiwane tabele. Większość brakujących kluczy używa wartości domyślnej. Każda pula wymaga `entrypoint`. Tabela `[http.static]` wymaga `http.static.root`.
@@ -132,9 +135,9 @@ Middleware `static` może zwrócić plik, zanim PHP otrzyma żądanie. Obsługuj
 
 Pamięć podręczną plików i inne szczegóły opisuje strona [Pliki statyczne](/pl/docs/static-files).
 
-### Tabela `[http.compress]`
+### Tabela `[http.compress]` {#http-compress}
 
-Middleware `compress` kompresuje odpowiedzi HTTP za pomocą gzip lub zstd zgodnie z nagłówkiem `Accept-Encoding`. Dodaj `"compress"` do `http.middleware`, aby włączyć je z wartościami domyślnymi; tabela jest opcjonalna.
+Middleware `compress` kompresuje odpowiedzi HTTP za pomocą gzip lub zstd zgodnie z nagłówkiem `Accept-Encoding`. Dodaj `"compress"` do `http.middleware`, aby włączyć je z wartościami domyślnymi; tabela jest opcjonalna. Lista `http.middleware` działa od warstwy najbardziej zewnętrznej. Umieść `"compress"` przed `"static"` (`["compress", "static"]`), aby kompresować zarówno pliki statyczne, jak i odpowiedzi PHP. Umieść `"compress"` po `"static"` (`["static", "compress"]`), aby kompresować wyłącznie odpowiedzi PHP.
 
 | Klucz | Typ | Domyślnie | Znaczenie |
 | --- | --- | --- | --- |

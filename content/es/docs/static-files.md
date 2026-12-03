@@ -61,6 +61,7 @@ El middleware aplica estas reglas de ruta:
 - Una ruta con una codificación porcentual que no decodifica a UTF-8 va a PHP. Por ejemplo, `/%FF.css` va a PHP.
 - La URL de un directorio va a PHP. El middleware no sirve un archivo de índice.
 - Un archivo que no existe, un error de permisos o un nombre de archivo no válido van a PHP. Un nombre de archivo no válido es demasiado largo o contiene un byte NUL.
+- Un enlace simbólico cuyo destino canónico sale de la raíz configurada, pasa por un segmento que empieza por punto o coincide con un sufijo de `forbid` va a PHP. Esta regla se aplica tanto en el disco del host como en el VFS `/app`.
 - Cualquier otro fallo de lectura devuelve `500`. PHP no recibe la petición, y Rapira registra el fallo en el target `http`.
 
 Una petición que va a PHP llega sin cambios. Consulta [Peticiones y respuestas HTTP](/es/docs/http) para ver qué lee PHP de ella.

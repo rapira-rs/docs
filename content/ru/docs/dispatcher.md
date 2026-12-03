@@ -208,7 +208,7 @@ $exchange->sendFile(__DIR__ . '/files/report.pdf');
 | `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Rapira не может отправить файл. |
 | `\Error` | `receive()`, `tryReceive()` | Предыдущий exchange ещё открыт. |
 | `\Error` | `rapira_finish_request()` | Функция недоступна в режиме Dispatcher. Вместо неё завершите exchange. |
-| `\ValueError` | Несколько методов | Аргумент недопустим. Например, статус вне диапазона от 100 до 599, поле, недопустимое для передачи по сети, или поле трейлера, такое как `content-type`. |
+| `\ValueError` | Несколько методов | Аргумент недопустим. Например, статус вне диапазона от 100 до 599, повторяющийся или недопустимый `content-length` в `writeHead()`, поле, недопустимое для передачи по сети, или поле трейлера, такое как `content-type`. |
 
 ## Вывод `echo`
 

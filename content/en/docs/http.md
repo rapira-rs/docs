@@ -125,6 +125,7 @@ The HTTP server sends an error response when a request does not reach PHP or PHP
 | `400` | The request has more than one `Host` field. An HTTP/1.1 request has no `Host` field or an empty `Host` field. The body read failed. In Dispatcher mode, a multipart body is not valid or a multipart request has more than one `Content-Type` field. |
 | `408` | No body data arrived within `http.keepalive_timeout_secs`. |
 | `413` | The body is larger than `http.max_body_size_mb`, or a multipart body exceeds an `[http.uploads]` limit. |
+| `431` | The request head is larger than 64 KiB. |
 | `500` | The worker pool stopped. In Dispatcher mode, Rapira cannot write an uploaded file to `[http.uploads].dir`. |
 | `502` | The PHP worker ended before it sent the response head. |
 | `503` | The pool queue stayed full for 30 seconds. |

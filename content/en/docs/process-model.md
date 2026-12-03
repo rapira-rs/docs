@@ -27,7 +27,7 @@ The HTTP plugin runs dedicated single-threaded I/O shards, one per CPU clamped t
 With ZTS, each PHP worker thread has its own working directory and thread-local `putenv()` layer. The process ID, `umask()`, and `setlocale()` are shared across all threads in the server process. A build linked to NTS PHP runs one worker, logs a warning if `workers` is higher, and refuses a second PHP pool.
 
 > [!NOTE]
-> The server runs PHP module shutdown on the main thread after all PHP worker threads join.
+> The server runs PHP module shutdown on the main thread after all PHP worker threads join. Upgrading from v0.9 worker processes? See [Breaking changes and how to upgrade](/docs/releases/#v0-10-0-breaking-changes).
 
 ## Pool management {#pool-management}
 

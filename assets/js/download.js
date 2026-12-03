@@ -9,8 +9,8 @@
   const OS_LABELS = { linux: 'Linux', macos: 'macOS', windows: 'Windows' };
   const ARCH_ORDER = ['x86_64', 'aarch64'];
   const ARCH_LABELS = { x86_64: 'x86-64', aarch64: 'ARM64' };
-  const FORMAT_ORDER = ['tar.gz', 'zip', 'deb', 'rpm'];
-  const FORMAT_LABELS = { 'tar.gz': 'tar.gz', zip: 'zip', deb: '.deb', rpm: '.rpm' };
+  const FORMAT_ORDER = ['tar.gz', 'static.tar.gz', 'zip', 'deb', 'rpm'];
+  const FORMAT_LABELS = { 'tar.gz': 'tar.gz', 'static.tar.gz': 'static tar.gz', zip: 'zip', deb: '.deb', rpm: '.rpm' };
 
   let data = { builds: [], nightly: [] };
   let labels = {};

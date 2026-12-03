@@ -7,6 +7,9 @@ The `[observability]` section starts a listener on a separate thread (`rapira-ob
 
 Without an `[observability]` section, Rapira does not start this listener. The Windows build does not support the section and rejects it as an unknown field.
 
+> [!NOTE]
+> **Upgrading from v0.9?** v0.10 removes `rapira_worker_exits_total`, `rapira_worker_rss_bytes`, and `rapira_worker_pss_bytes` because workers run as threads. See [Breaking changes and how to upgrade](/docs/releases/#v0-10-0-breaking-changes).
+
 ## Enabling the endpoints
 
 Add the `[observability]` section and at least one of its sub-tables. The configuration must also contain `[http]` or `[grpc]`. This minimal `rapira.toml` enables all endpoints:

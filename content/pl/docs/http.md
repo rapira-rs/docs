@@ -125,6 +125,7 @@ Serwer HTTP wysyła odpowiedź błędu, gdy żądanie nie dociera do PHP lub PHP
 | `400` | Żądanie ma więcej niż jedno pole `Host`. Żądanie HTTP/1.1 nie ma pola `Host` lub ma puste pole `Host`. Odczyt treści się nie udał. W trybie Dispatcher treść multipart jest nieprawidłowa lub żądanie multipart ma więcej niż jedno pole `Content-Type`. |
 | `408` | Żadne dane treści nie dotarły w czasie `http.keepalive_timeout_secs`. |
 | `413` | Treść jest większa niż `http.max_body_size_mb` lub treść multipart przekracza limit `[http.uploads]`. |
+| `431` | Nagłówek żądania jest większy niż 64 KiB. |
 | `500` | Pula workerów się zatrzymała. W trybie Dispatcher Rapira nie może zapisać przesłanego pliku w `[http.uploads].dir`. |
 | `502` | Worker PHP zakończył się przed wysłaniem nagłówków odpowiedzi. |
 | `503` | Kolejka puli była pełna przez 30 sekund. |

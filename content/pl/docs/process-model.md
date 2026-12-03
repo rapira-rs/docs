@@ -27,7 +27,7 @@ Wtyczka HTTP uruchamia dedykowane jednowątkowe shardy I/O, po jednym na CPU w z
 W modelu ZTS każdy wątek workera PHP ma własny katalog roboczy i lokalną dla wątku warstwę `putenv()`. Identyfikator procesu, `umask()` i `setlocale()` są współdzielone między wszystkimi wątkami w procesie serwera. Kompilacja zlinkowana z PHP NTS uruchamia jednego workera, zapisuje ostrzeżenie w logu, jeśli `workers` ma większą wartość, i odrzuca drugą pulę PHP.
 
 > [!NOTE]
-> Serwer zamyka moduł PHP w wątku głównym po zakończeniu wszystkich wątków workerów PHP.
+> Serwer zamyka moduł PHP w wątku głównym po zakończeniu wszystkich wątków workerów PHP. Aktualizujesz z procesów workerów w wersji v0.9? Zobacz [Zmiany niezgodne wstecz i aktualizacja](/pl/docs/releases/#v0-10-0-breaking-changes).
 
 ## Zarządzanie pulą {#pool-management}
 

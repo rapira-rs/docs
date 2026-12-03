@@ -61,6 +61,7 @@ Middleware stosuje te reguły ścieżki:
 - Ścieżka z kodowaniem procentowym, które nie dekoduje się do UTF-8, idzie do PHP. Na przykład `/%FF.css` idzie do PHP.
 - URL katalogu idzie do PHP. Middleware nie serwuje pliku indeksu.
 - Brak pliku, błąd uprawnień lub nieprawidłowa nazwa pliku powoduje, że żądanie idzie do PHP. Nieprawidłowa nazwa pliku jest za długa lub zawiera bajt NUL.
+- Dowiązanie symboliczne, którego kanoniczny cel wykracza poza skonfigurowany katalog główny, przechodzi przez segment zaczynający się od kropki albo pasuje do przyrostka z `forbid`, trafia do PHP. Ta zasada obowiązuje zarówno na dysku hosta, jak i w VFS `/app`.
 - Każdy inny błąd odczytu zwraca `500`. PHP nie otrzymuje żądania, a Rapira zapisuje błąd w logu z celem `http`.
 
 Żądanie, które idzie do PHP, dociera bez zmian. Co PHP z niego czyta, opisuje strona [Żądania i odpowiedzi HTTP](/pl/docs/http).

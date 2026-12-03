@@ -31,7 +31,7 @@ O skrypcie workera i jego pętli przeczytasz w [trybie Worker](/pl/docs/worker).
 
 ## Dispatcher
 
-W trybie Dispatcher skrypt workera pobiera każdą jednostkę pracy przez wywołanie API. `Rapira\get_dispatcher()` zwraca dyspozytora puli, a jego metoda `receive()` czeka na kolejną jednostkę. We wtyczce HTTP każda jednostka to `Rapira\Http\Exchange`. Obiekt exchange daje obiekt `Rapira\Http\Request` i ma metody, które zapisują odpowiedź. We wtyczce gRPC każda jednostka to `Rapira\Grpc\UnaryCall`.
+W trybie Dispatcher skrypt workera pobiera każdą jednostkę pracy przez wywołanie API. `Rapira\get_dispatcher()` zwraca dyspozytora puli, a jego metoda `receive()` czeka na kolejną jednostkę. We wtyczce HTTP każda jednostka to `Rapira\Http\Exchange`. Obiekt exchange daje obiekt `Rapira\Http\Request` i ma metody, które zapisują odpowiedź. We wtyczce gRPC każda jednostka to `Rapira\Grpc\UnaryCall` lub `Rapira\Grpc\ServerStreamingCall`.
 
 Aplikacja może przekazać obiekt żądania do funkcji lub middleware. Rapira nie wypełnia zmiennych superglobalnych w tym trybie. Aplikacja, która odczytuje zmienne superglobalne, potrzebuje trybu Worker albo adaptera, który kopiuje dane żądania do tych zmiennych. `echo` i inne wyjście PHP nie trafiają do klienta. Rapira zapisuje to wyjście do logu w celu `php` na poziomie `info`.
 

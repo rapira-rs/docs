@@ -80,11 +80,11 @@ Rapira 会在写入二进制文件前验证 `rapira.toml`，并要求其中包�
 
 `include`、`require`、`include_once`、`require_once` 以及启用 `use_include_path` 的 `fopen()` 会相对于 VFS 工作目录解析相对路径，不会将 `.` 泄漏到主机进程目录。`include_path` 中显式指定的主机目录仍在主机文件系统中解析。
 
-PHP `open_basedir` 限制适用于 VFS 文件打开、`stat`、目录读取、`glob()`、`glob://`、`GlobIterator`、`realpath()`、`readlink()`、`chdir()` 和 `SplFileInfo` 方法。
+PHP `open_basedir` 限制适用于 VFS 文件打开、`stat` 内置函数、`copy()`、`linkinfo()`、目录读取、`glob()`、`glob://`、`GlobIterator`、`realpath()`、`readlink()`、`chdir()`、`SplFileInfo` 和 `SplFileObject`。
 
 ### 支持的 PHP API 和子进程
 
-VFS 挂钩覆盖普通文件流（`fopen`、`file_get_contents`、`parse_ini_file`、`fseek`、`feof`、使用 `LOCK_SH` 或 `LOCK_UN` 的共享 `flock`）、`stat` 函数、目录迭代（`opendir`、`scandir`、`DirectoryIterator`、`RecursiveDirectoryIterator`）、`realpath`、`readlink`、`SplFileInfo`、`SplFileObject` 以及 `glob()` / `glob://` / `GlobIterator`（`GLOB_MARK`、`GLOB_NOSORT`、`GLOB_NOCHECK`、`GLOB_NOESCAPE`、`GLOB_BRACE`、`GLOB_ONLYDIR`）。独占锁 `flock(..., LOCK_EX)` 在 VFS 流上会失败。
+VFS 挂钩覆盖普通文件流（`fopen`、`file_get_contents`、`parse_ini_file`、`fseek`、`feof`、使用 `LOCK_SH` 或 `LOCK_UN` 的共享 `flock`）、`stat` 函数、`copy`、`linkinfo`、目录迭代（`opendir`、`scandir`、`DirectoryIterator`、`FilesystemIterator`、`RecursiveDirectoryIterator`）、`realpath`、`readlink`、`SplFileInfo`、`SplFileObject` 以及 `glob()` / `glob://` / `GlobIterator`（`GLOB_MARK`、`GLOB_NOSORT`、`GLOB_NOCHECK`、`GLOB_NOESCAPE`、`GLOB_BRACE`、`GLOB_ONLYDIR`）。独占锁 `flock(..., LOCK_EX)` 在 VFS 流上会以 `EROFS` 失败。
 
 `/app` VFS 仅存在于 Rapira 和 PHP 内部。通过 `proc_open()`、`exec()` 或原生扩展启动的子进程看不到 `/app`；它们只能看到主机文件系统，并继承主机进程的工作目录。
 
@@ -119,7 +119,8 @@ VFS 挂钩覆盖普通文件流（`fopen`、`file_get_contents`、`parse_ini_fil
 
 在 VFS 模式下，Rapira 会在 OPcache 初始化前自动配置 OPcache：
 
-- 全局设置 `opcache.validate_timestamps = 0`、`opcache.validate_permission = 0` 和 `opcache.file_update_protection = 0`。
+- 全局设置 `opcache.validate_timestamps = 0`、`opcache.validate_permission = 0`、`opcache.file_update_protection = 0` 和 `opcache.revalidate_path = 1`。
+- 在 `opcache.preload` 运行之前安装所有 VFS 函数、`glob://` 和 SPL 挂钩，因此位于 `/app` 内的预加载脚本可以正常工作。
 - 将应用包清单的 SHA-256 摘要混入 `zend_system_id`，使不同打包版本之间的 `opcache.file_cache` 条目不会发生冲突。
 
 > [!NOTE]
@@ -183,7 +184,7 @@ docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 <summary><code>rapira pack</code> 会打包 <code>libphp.so</code> 吗？</summary>
 <div class="faq-answer">
 
-`rapira pack` 将应用目录嵌入到基础 `rapira` 可执行文件中，不会打包外部共享库。如果基础 `rapira` 二进制文件动态链接到 `libphp.so`（例如标准发行软件包和容器镜像中的二进制文件），请在主机上保留匹配的 `libphp.so`，或使用匹配的 `ghcr.io/rapira-rs/rapira` 容器镜像。
+`rapira pack` 将应用目录嵌入到基础 `rapira` 可执行文件中，不会打包外部共享库。请配合 `--base` 使用[静态 Linux 发布二进制文件](/zh/docs/intro/installation/#static-linux)，将 PHP 和你的应用一起嵌入单个自包含文件。如果基础 `rapira` 二进制文件动态链接到 `libphp.so`，请在主机上保留匹配的 `libphp.so`，或使用匹配的 `ghcr.io/rapira-rs/rapira` 容器镜像。
 
 </div>
 </details>

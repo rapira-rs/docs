@@ -7,6 +7,9 @@ La sección `[observability]` inicia una escucha en un hilo separado (`rapira-ob
 
 Sin una sección `[observability]`, Rapira no inicia esta escucha. La compilación para Windows no admite la sección y la rechaza como un campo desconocido.
 
+> [!NOTE]
+> **¿Actualizas desde v0.9?** v0.10 elimina `rapira_worker_exits_total`, `rapira_worker_rss_bytes` y `rapira_worker_pss_bytes` porque los workers se ejecutan como hilos. Consulta [Cambios incompatibles y cómo actualizar](/es/docs/releases/#v0-10-0-breaking-changes).
+
 ## Activar los endpoints
 
 Añade la sección `[observability]` y al menos una de sus subtablas. La configuración también debe contener `[http]` o `[grpc]`. Este `rapira.toml` mínimo activa todos los endpoints:

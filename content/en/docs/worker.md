@@ -177,6 +177,27 @@ When a worker reaches `http.pool.max_boot_failures` (default `5`) before its poo
 
 **Work after the response.** `rapira_finish_request()` sends the response before the handler ends. The handler can then do more work, for example write an audit record. See [HTTP](/docs/http) for more information.
 
+## Inspecting live objects {#object-inspection}
+
+Rapira provides two runtime functions to find retained objects and memory leaks in Worker and Dispatcher modes:
+
+- `\Rapira\count_objects(): array` returns an `array<class-string, int<1, max>>` of live objects in the process, counted per class without adding strong references.
+- `\Rapira\get_objects(array $classes = []): \WeakMap` returns a `\WeakMap<object, null>` of live objects. Pass class or interface names to filter with `instanceof` without triggering autoloading.
+
+```php
+$counts = \Rapira\count_objects();
+\Rapira\log('live objects', \Rapira\LogLevel::Debug, [
+    'orders' => $counts[App\Order::class] ?? 0,
+]);
+
+$leaked = \Rapira\get_objects([App\Order::class]);
+foreach ($leaked as $order => $_) {
+    // Inspect retained instances weakly without preventing collection.
+}
+```
+
+Both functions include objects in uncollected reference cycles until PHP's cycle collector frees them. Passing a non-string entry in `$classes` throws `\TypeError`.
+
 ## The IDE stubs
 
 Rapira declares its PHP functions and classes in stub files under `crates/sapi` and `crates/plugins`. The worker API is in [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php). The shared exception classes are in [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php). These files declare the signatures, property types, and class purposes. Add them to the project to enable IDE completion for `\Rapira\handle_request()`, `\Rapira\get_mode()`, and the other APIs.

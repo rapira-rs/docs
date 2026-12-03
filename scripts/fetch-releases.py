@@ -18,6 +18,9 @@ TIMEOUT_SECS = 15
 ARCHIVE_RE = re.compile(
     r"^rapira-v[\d.]+(?:-nightly\.[0-9a-f]+)?-php([\d.]+)-(linux|macos|windows)-(x86_64|aarch64|arm64)\.(tar\.gz|zip)$"
 )
+STATIC_ARCHIVE_RE = re.compile(
+    r"^rapira-v[\d.]+(?:-nightly\.[0-9a-f]+)?-php([\d.]+)-linux-(x86_64|aarch64)-static\.tar\.gz$"
+)
 DEB_RE = re.compile(r"^rapira-php([\d.]+)_[\d.]+-\d+_(amd64|arm64)\.deb$")
 RPM_RE = re.compile(r"^rapira-php([\d.]+)-[\d.]+-\d+\.(x86_64|aarch64)\.rpm$")
 VERSION_RE = re.compile(r"^rapira-v([^-]+(?:-nightly\.[0-9a-f]+)?)-php")
@@ -60,6 +63,9 @@ def parse_asset(name: str) -> dict[str, str] | None:
     if m:
         arch = "aarch64" if m.group(3) == "arm64" else m.group(3)
         return {"php": m.group(1), "os": m.group(2), "arch": arch, "format": m.group(4)}
+    m = STATIC_ARCHIVE_RE.match(name)
+    if m:
+        return {"php": m.group(1), "os": "linux", "arch": m.group(2), "format": "static.tar.gz"}
     m = DEB_RE.match(name)
     if m:
         arch = "x86_64" if m.group(2) == "amd64" else "aarch64"

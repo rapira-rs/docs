@@ -177,6 +177,27 @@ Gdy worker osiągnie `http.pool.max_boot_failures` (domyślnie `5`), zanim jego 
 
 **Praca po odesłaniu odpowiedzi.** `rapira_finish_request()` wysyła odpowiedź przed zakończeniem handlera. Handler może potem wykonać dodatkową pracę, na przykład zapisać wpis audytu. Więcej informacji zawiera strona [HTTP](/pl/docs/http).
 
+## Inspekcja żywych obiektów {#object-inspection}
+
+Rapira udostępnia dwie funkcje czasu wykonania do wykrywania zatrzymanych obiektów i wycieków pamięci w trybach Worker i Dispatcher:
+
+- `\Rapira\count_objects(): array` zwraca `array<class-string, int<1, max>>` żywych obiektów w procesie, zliczonych według klasy bez tworzenia silnych referencji.
+- `\Rapira\get_objects(array $classes = []): \WeakMap` zwraca `\WeakMap<object, null>` żywych obiektów. Przekaż nazwy klas lub interfejsów, aby filtrować za pomocą `instanceof` bez wywoływania autoloadingu.
+
+```php
+$counts = \Rapira\count_objects();
+\Rapira\log('live objects', \Rapira\LogLevel::Debug, [
+    'orders' => $counts[App\Order::class] ?? 0,
+]);
+
+$leaked = \Rapira\get_objects([App\Order::class]);
+foreach ($leaked as $order => $_) {
+    // Sprawdzaj zachowane instancje przez słabe referencje, nie blokując odśmiecania.
+}
+```
+
+Obie funkcje uwzględniają obiekty w niezebranych cyklach referencji, dopóki kolektor cykli PHP ich nie zwolni. Przekazanie elementu niebędącego ciągiem znaków w `$classes` rzuca `\TypeError`.
+
 ## Stuby dla IDE
 
 Rapira deklaruje funkcje i klasy PHP w plikach stubów w katalogach `crates/sapi` i `crates/plugins`. API workera znajduje się w [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php). Wspólne klasy wyjątków znajdują się w [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php). Te pliki deklarują sygnatury, typy właściwości i przeznaczenie klas. Dodaj je do projektu, aby włączyć uzupełnianie w IDE dla `\Rapira\handle_request()`, `\Rapira\get_mode()` i innych API.

@@ -208,7 +208,7 @@ Each exception class in the `Rapira` namespaces implements `Rapira\Exception\Rap
 | `Rapira\Http\Exception\FileNotSendableException` | `sendFile()` | Rapira cannot send the file. |
 | `\Error` | `receive()`, `tryReceive()` | The previous exchange is still open. |
 | `\Error` | `rapira_finish_request()` | The function is not available in Dispatcher mode. End the exchange instead. |
-| `\ValueError` | Several methods | An argument is not valid. Examples are a status outside 100 through 599, a field that is not valid on the network, or a trailer field such as `content-type`. |
+| `\ValueError` | Several methods | An argument is not valid. Examples are a status outside 100 through 599, a duplicate or invalid `content-length` in `writeHead()`, a field that is not valid on the network, or a trailer field such as `content-type`. |
 
 ## Output from `echo`
 

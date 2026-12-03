@@ -80,11 +80,11 @@ Każdy worker startuje z lokalnym dla wątku katalogiem roboczym VFS ustawionym 
 
 `include`, `require`, `include_once`, `require_once` oraz `fopen()` z `use_include_path` rozwiązują ścieżki względne względem katalogu roboczego VFS, bez ujawniania `.` do katalogu procesu hosta. Jawne katalogi hosta w `include_path` nadal rozwiązują się w systemie plików hosta.
 
-Ograniczenia PHP `open_basedir` obowiązują dla otwierania plików w VFS, operacji `stat`, odczytu katalogów, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()` oraz metod `SplFileInfo`.
+Ograniczenia PHP `open_basedir` obowiązują dla otwierania plików w VFS, wbudowanych funkcji `stat`, `copy()`, `linkinfo()`, odczytu katalogów, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, `SplFileInfo` oraz `SplFileObject`.
 
 ### Obsługiwane API PHP i procesy potomne
 
-Obsługa VFS obejmuje zwykłe strumienie plikowe (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, współdzielony `flock` z `LOCK_SH` lub `LOCK_UN`), funkcje `stat`, iterację katalogów (`opendir`, `scandir`, `DirectoryIterator`, `RecursiveDirectoryIterator`), `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` oraz `glob()` / `glob://` / `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). Wyłączna blokada `flock(..., LOCK_EX)` kończy się błędem dla strumieni VFS.
+Obsługa VFS obejmuje zwykłe strumienie plikowe (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, współdzielony `flock` z `LOCK_SH` lub `LOCK_UN`), funkcje `stat`, `copy`, `linkinfo`, iterację katalogów (`opendir`, `scandir`, `DirectoryIterator`, `FilesystemIterator`, `RecursiveDirectoryIterator`), `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` oraz `glob()` / `glob://` / `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). Wyłączna blokada `flock(..., LOCK_EX)` kończy się błędem `EROFS` dla strumieni VFS.
 
 VFS `/app` istnieje wyłącznie wewnątrz Rapiry i PHP. Procesy potomne uruchomione przez `proc_open()`, `exec()` lub rozszerzenia natywne nie widzą `/app`; widzą jedynie system plików hosta i dziedziczą katalog roboczy procesu hosta.
 
@@ -119,7 +119,8 @@ Gdy zmienna `PHPRC` jest ustawiona i niepusta, wartości `PHPRC` i `PHP_INI_SCAN
 
 W trybie VFS Rapira automatycznie konfiguruje OPcache przed jego inicjalizacją:
 
-- Ustawia globalnie `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0` oraz `opcache.file_update_protection = 0`.
+- Ustawia globalnie `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, `opcache.file_update_protection = 0` oraz `opcache.revalidate_path = 1`.
+- Instaluje wszystkie hooki funkcji VFS, `glob://` oraz SPL przed uruchomieniem `opcache.preload`, dzięki czemu skrypty preload wewnątrz `/app` działają.
 - Miesza skrót SHA-256 manifestu paczki z `zend_system_id`, dzięki czemu wpisy `opcache.file_cache` nigdy nie kolidują między różnymi wersjami spakowanej paczki.
 
 > [!NOTE]
@@ -183,7 +184,7 @@ Tak. Uruchomienie `./my-app serve /path/to/rapira.toml` ignoruje osadzoną paczk
 <summary>Czy <code>rapira pack</code> dołącza <code>libphp.so</code>?</summary>
 <div class="faq-answer">
 
-Polecenie `rapira pack` osadza katalog aplikacji w bazowym pliku wykonywalnym `rapira`. Nie dołącza zewnętrznych bibliotek współdzielonych. Jeśli bazowy plik binarny `rapira` jest dynamicznie zlinkowany z `libphp.so` (tak jak w standardowych pakietach wydań i obrazach kontenerów), zachowaj pasującą bibliotekę `libphp.so` na hoście albo użyj pasującego obrazu kontenera `ghcr.io/rapira-rs/rapira`.
+Polecenie `rapira pack` osadza katalog aplikacji w bazowym pliku wykonywalnym `rapira`. Nie dołącza zewnętrznych bibliotek współdzielonych. Użyj [statycznej binarki wydania dla Linuksa](/pl/docs/intro/installation/#static-linux) z `--base`, aby utworzyć jeden samowystarczalny plik z osadzonym PHP i aplikacją. Jeśli bazowy plik binarny `rapira` jest dynamicznie zlinkowany z `libphp.so`, zachowaj pasującą bibliotekę `libphp.so` na hoście albo użyj pasującego obrazu kontenera `ghcr.io/rapira-rs/rapira`.
 
 </div>
 </details>

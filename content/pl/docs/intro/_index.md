@@ -10,7 +10,7 @@ Opiekunowie projektu RoadRunner projektują i implementują Rapirę. Jeden proce
 
 Każdy protokół ma własny nasłuch, kolejkę i pulę workerów PHP.
 
-Na [blogu](/pl/blog/) znajdują się aktualności projektu.
+Strona [Wydania](/pl/docs/releases/) zawiera główne zmiany, przykłady i instrukcje aktualizacji. Na [blogu](/pl/blog/) znajdują się aktualności projektu.
 
 ## HTTP
 

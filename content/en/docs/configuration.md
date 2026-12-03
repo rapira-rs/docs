@@ -15,6 +15,9 @@ The file sets listeners, worker counts, recycling policy, timeouts, pidfile, and
 
 Each enabled HTTP or gRPC pool requires a PHP entry script. Set `http.pool.entrypoint`, `grpc.pool.entrypoint`, or both.
 
+> [!NOTE]
+> **Upgrading from v0.9?** v0.10 renames `[supervisor]` to `[server]`, `process_control_timeout_secs` to `stop_timeout_secs`, and `processes` to `workers`, and removes `max_memory_mb` and `io_threads`. See [Breaking changes and how to upgrade](/docs/releases/#v0-10-0-breaking-changes) for before-and-after examples.
+
 ## A complete rapira.toml
 
 The following configuration enables both protocols and shows the supported tables. Most keys use their default when they are absent. Each pool requires `entrypoint`. The `[http.static]` table requires `http.static.root`.
@@ -132,9 +135,9 @@ The `static` middleware can return a file before PHP receives the request. It ha
 
 See [Static files](/docs/static-files) for the file cache and other details.
 
-### The `[http.compress]` table
+### The `[http.compress]` table {#http-compress}
 
-The `compress` middleware compresses HTTP responses with gzip or zstd according to `Accept-Encoding`. Add `"compress"` to `http.middleware` to enable it with defaults; the table is optional.
+The `compress` middleware compresses HTTP responses with gzip or zstd according to `Accept-Encoding`. Add `"compress"` to `http.middleware` to enable it with defaults; the table is optional. `http.middleware` runs outermost-first. Put `"compress"` before `"static"` (`["compress", "static"]`) to compress both static files and PHP responses. Put `"compress"` after `"static"` (`["static", "compress"]`) to compress only PHP responses.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

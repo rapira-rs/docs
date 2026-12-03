@@ -73,9 +73,9 @@ Install the package for the other PHP version. The package manager replaces the 
 
 The [Rapira releases page](https://github.com/rapira-rs/rapira/releases) contains Linux and macOS release files. The [Rapira Windows releases page](https://github.com/rapira-rs/rapira-windows/releases) contains Windows release files. Use the [download page](/download) to select the operating system, architecture, PHP version, and package format. It also shows the SHA-256 value. Each `php8.5` artifact has corresponding `php8.4` and `php8.6` artifacts.
 
-On Linux, use a package for standard file locations and automatic library dependencies. Use a tarball for a single directory, container image, deployment artifact, or installation without root access. The Linux tarball also requires system libraries. See [Tarballs on Linux and macOS](#tarballs-on-linux-and-macos) for the list.
+On Linux, use a package for standard file locations and automatic library dependencies. Use a tarball for a single directory, container image, deployment artifact, or installation without root access. Tagged releases also ship [static Linux binaries](#static-linux) for PHP 8.5 and PHP 8.6 that need no `lib/rapira/` directory. Standard Linux tarballs also require system libraries. See [Tarballs on Linux and macOS](#tarballs-on-linux-and-macos) for the list.
 
-Check the file with `rapira-v0.9.0-SHA256SUMS.txt` before installation. See [Verifying checksums](#verifying-checksums).
+Check the file with `rapira-v0.10.0-SHA256SUMS.txt` before installation. See [Verifying checksums](#verifying-checksums).
 
 <section class="faq-section">
 <details class="faq-item">
@@ -93,8 +93,8 @@ Check the file with `rapira-v0.9.0-SHA256SUMS.txt` before installation. See [Ver
 Download the `.deb` file. Install it through `apt` with its path:
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-php8.5_0.9.0-1_amd64.deb
-sudo apt install ./rapira-php8.5_0.9.0-1_amd64.deb
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5_0.10.0-1_amd64.deb
+sudo apt install ./rapira-php8.5_0.10.0-1_amd64.deb
 rapira --version
 ```
 
@@ -126,8 +126,8 @@ The package installs `/usr/bin/rapira`, `/usr/lib/rapira/libphp.so`, and the lib
 Install the RPM through `dnf`:
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-php8.5-0.9.0-1.x86_64.rpm
-sudo dnf install ./rapira-php8.5-0.9.0-1.x86_64.rpm
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5-0.10.0-1.x86_64.rpm
+sudo dnf install ./rapira-php8.5-0.10.0-1.x86_64.rpm
 rapira --version
 ```
 
@@ -138,7 +138,7 @@ PHP 8.4 and PHP 8.5 RPMs require glibc 2.34 and OpenSSL 3.0 or newer, such as **
 A tarball unpacks into a single directory that holds the whole server:
 
 ```text
-rapira-v0.9.0-php8.5-linux-x86_64/
+rapira-v0.10.0-php8.5-linux-x86_64/
 ├── bin/rapira
 ├── lib/rapira/
 ├── share/php/PHP_VERSION.txt
@@ -153,23 +153,38 @@ Move the directory to its permanent location. Add a symbolic link to the binary 
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-php8.5-linux-x86_64.tar.gz
-tar xzf rapira-v0.9.0-php8.5-linux-x86_64.tar.gz
-sudo mv rapira-v0.9.0-php8.5-linux-x86_64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
+tar xzf rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
+sudo mv rapira-v0.10.0-php8.5-linux-x86_64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-php8.5-macos-aarch64.tar.gz
-tar xzf rapira-v0.9.0-php8.5-macos-aarch64.tar.gz
-sudo mv rapira-v0.9.0-php8.5-macos-aarch64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
+tar xzf rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
+sudo mv rapira-v0.10.0-php8.5-macos-aarch64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
+
+### Static Linux binaries {#static-linux}
+
+Tagged releases also include static Linux archives for PHP 8.5 and PHP 8.6 on `x86_64` and `aarch64` (`-static.tar.gz`). Each archive links `libphp.a` and its extension libraries into one `rapira` binary, with no `lib/rapira/` directory. Nightly builds do not include static archives.
+
+Download, extract, and install the binary anywhere on `PATH`:
+
+```bash
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+sudo install -m 0755 rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira /usr/local/bin/rapira
+rapira --version
+```
+
+The static binary requires glibc 2.34 or newer on the host. It exports PHP symbols so external `dlopen()` extensions can still load. When `SSL_CERT_FILE` and `SSL_CERT_DIR` are unset, Rapira probes standard system CA bundle paths at startup. Combine a static binary with [`rapira pack`](/docs/packing) to build a single self-contained executable for your PHP application.
 
 ### Installation without root access
 
@@ -177,7 +192,7 @@ For an installation without root access, keep the complete directory in your hom
 
 ```bash
 mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
-mv rapira-v0.9.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
+mv rapira-v0.10.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
 ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 "$HOME/.local/bin/rapira" --version
 ```
@@ -215,14 +230,14 @@ Each Linux and macOS release has one checksum file for all release files. Verify
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-SHA256SUMS.txt
-sha256sum -c --ignore-missing rapira-v0.9.0-SHA256SUMS.txt
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-SHA256SUMS.txt
-grep rapira-v0.9.0-php8.5-macos-aarch64.tar.gz rapira-v0.9.0-SHA256SUMS.txt | shasum -a 256 -c
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+grep rapira-v0.10.0-php8.5-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -230,6 +245,9 @@ grep rapira-v0.9.0-php8.5-macos-aarch64.tar.gz rapira-v0.9.0-SHA256SUMS.txt | sh
 ## Docker
 
 The `ghcr.io/rapira-rs/rapira` container image contains Rapira, thread-safe (ZTS) PHP, and common PHP extensions on Debian Trixie. Add your application to the image:
+
+> [!NOTE]
+> **Upgrading from v0.9?** The image is now a complete Debian Trixie ZTS PHP image instead of a `scratch` payload for `COPY --from`. It also omits the `redis` extension. See [Breaking changes and how to upgrade](/docs/releases/#v0-10-0-breaking-changes).
 
 ```dockerfile
 FROM ghcr.io/rapira-rs/rapira:php8.5
@@ -383,7 +401,7 @@ A packed executable ignores host `php.ini` files and `PHP_INI_SCAN_DIR` unless `
 <summary>Where does PHP look for <code>php.ini</code> on its own?</summary>
 <div class="faq-answer">
 
-PHP first checks `PHPRC`. Then it checks the default path set during the PHP build. That build path usually does not exist on the target system. Rapira does not read `php.ini` from the current directory.
+PHP first checks `PHPRC`. Then it checks the default path set during the PHP build. On [static Linux binaries](#static-linux), that default path is `/etc/rapira/php` and `/etc/rapira/php/conf.d`. On dynamic builds, the build path usually does not exist on the target system. Rapira does not read `php.ini` from the current directory.
 
 </div>
 </details>

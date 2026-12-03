@@ -15,6 +15,9 @@ rapira serve /etc/rapira/rapira.toml
 
 Каждому включённому пулу HTTP или gRPC нужен входной PHP-скрипт. Задайте `http.pool.entrypoint`, `grpc.pool.entrypoint` или оба ключа.
 
+> [!NOTE]
+> **Обновляетесь с v0.9?** В v0.10 секция `[supervisor]` переименована в `[server]`, `process_control_timeout_secs` в `stop_timeout_secs`, а `processes` в `workers`; также удалены `max_memory_mb` и `io_threads`. Примеры «до и после» приведены в разделе [Ломающие изменения и руководство по обновлению](/ru/docs/releases/#v0-10-0-breaking-changes).
+
 ## Полный rapira.toml
 
 Следующая конфигурация включает оба протокола и показывает поддерживаемые таблицы. Большинство отсутствующих ключей используют стандартное значение. Каждому пулу требуется `entrypoint`. Таблица `[http.static]` требует `http.static.root`.
@@ -132,9 +135,9 @@ Middleware `static` может вернуть файл до того, как PHP
 
 Кэш файлов и другие подробности описаны в разделе [Статические файлы](/ru/docs/static-files).
 
-### Таблица `[http.compress]`
+### Таблица `[http.compress]` {#http-compress}
 
-Middleware `compress` сжимает ответы HTTP с помощью gzip или zstd в соответствии с `Accept-Encoding`. Добавьте `"compress"` в `http.middleware`, чтобы включить его со значениями по умолчанию; таблица необязательна.
+Middleware `compress` сжимает ответы HTTP с помощью gzip или zstd в соответствии с `Accept-Encoding`. Добавьте `"compress"` в `http.middleware`, чтобы включить его со значениями по умолчанию; таблица необязательна. Список `http.middleware` выполняется снаружи внутрь. Укажите `"compress"` перед `"static"` (`["compress", "static"]`), чтобы сжимать и статические файлы, и ответы PHP. Укажите `"compress"` после `"static"` (`["static", "compress"]`), чтобы сжимать только ответы PHP.
 
 | Ключ | Тип | По умолчанию | Что делает |
 | --- | --- | --- | --- |

@@ -15,6 +15,9 @@ El archivo define las escuchas, el número de workers, la política de reciclaje
 
 Cada pool HTTP o gRPC activado requiere un script de entrada PHP. Define `http.pool.entrypoint`, `grpc.pool.entrypoint` o ambos.
 
+> [!NOTE]
+> **¿Actualizas desde v0.9?** v0.10 renombra `[supervisor]` a `[server]`, `process_control_timeout_secs` a `stop_timeout_secs` y `processes` a `workers`, y elimina `max_memory_mb` e `io_threads`. Consulta [Cambios incompatibles y cómo actualizar](/es/docs/releases/#v0-10-0-breaking-changes) para ver ejemplos de antes y después.
+
 ## Un rapira.toml completo
 
 El siguiente archivo de configuración activa ambos protocolos y muestra las tablas admitidas. La mayoría de las claves ausentes usan su valor predeterminado. Cada pool requiere `entrypoint`. La tabla `[http.static]` requiere `http.static.root`.
@@ -132,9 +135,9 @@ El middleware `static` puede devolver un archivo antes de que PHP reciba la peti
 
 Consulta [Archivos estáticos](/es/docs/static-files) para ver la caché de archivos y otros detalles.
 
-### La tabla `[http.compress]`
+### La tabla `[http.compress]` {#http-compress}
 
-El middleware `compress` comprime las respuestas HTTP con gzip o zstd según `Accept-Encoding`. Añade `"compress"` a `http.middleware` para activarlo con los valores predeterminados; la tabla es opcional.
+El middleware `compress` comprime las respuestas HTTP con gzip o zstd según `Accept-Encoding`. Añade `"compress"` a `http.middleware` para activarlo con los valores predeterminados; la tabla es opcional. `http.middleware` se ejecuta de fuera hacia dentro. Pon `"compress"` antes de `"static"` (`["compress", "static"]`) para comprimir tanto los archivos estáticos como las respuestas de PHP. Pon `"compress"` después de `"static"` (`["static", "compress"]`) para comprimir solo las respuestas de PHP.
 
 | Clave | Tipo | Por defecto | Significado |
 | --- | --- | --- | --- |

@@ -1,11 +1,11 @@
 ---
 title: gRPC
-description: "Atiende llamadas unarias gRPC, gRPC-Web y Connect desde un dispatcher PHP y llámalas con grpcurl o curl."
+description: "Atiende llamadas unarias y server-streaming gRPC, gRPC-Web y Connect desde un dispatcher PHP y llámalas con grpcurl o curl."
 ---
 
-Rapira atiende llamadas RPC unarias desde PHP. Una sola escucha acepta llamadas gRPC, gRPC-Web y Connect sobre HTTP/1.1 o HTTP/2 sin cifrar, mediante sockets TCP o Unix. Una llamada unaria tiene un mensaje de petición y un mensaje de respuesta.
+Rapira atiende llamadas RPC unarias y server-streaming desde PHP. Una sola escucha acepta llamadas gRPC, gRPC-Web y Connect sobre HTTP/1.1 o HTTP/2 sin cifrar, mediante sockets TCP o Unix. Una llamada unaria tiene un mensaje de petición y un mensaje de respuesta. Una llamada server-streaming tiene un mensaje de petición y cero o más mensajes de respuesta.
 
-El pool gRPC usa el modo Dispatcher. Rapira gestiona el transporte y entrega mensajes protobuf binarios a PHP. Cada worker PHP procesa una llamada cada vez. No se admiten métodos en streaming. La escucha no termina TLS.
+El pool gRPC usa el modo Dispatcher. Rapira gestiona el transporte y entrega mensajes protobuf binarios a PHP. Cada worker PHP procesa una llamada cada vez. No se admiten métodos client-streaming ni streaming bidireccional. La escucha no termina TLS.
 
 ## Ejecutar un servicio de eco
 
@@ -196,6 +196,75 @@ Reinicia el servidor del ejemplo. La misma llamada del cliente ahora devuelve `{
 
 La [guía de código PHP generado](https://protobuf.dev/reference/php/php-generated/) describe los métodos de acceso a los mensajes y su serialización. Esta API de servidor no necesita la extensión gRPC de PHP.
 
+## Llamadas server-streaming {#server-streaming}
+
+Rapira atiende llamadas RPC server-streaming sobre gRPC, gRPC-Web binario y Connect streaming. Una petición unaria de Connect a un método server-streaming devuelve `UNIMPLEMENTED` con el estado HTTP 501.
+
+Añade un método server-streaming a `proto/echo.proto`:
+
+```protobuf
+service Echo {
+  rpc Echo(EchoMessage) returns (EchoMessage);
+  rpc Watch(EchoMessage) returns (stream EchoMessage);
+}
+```
+
+Vuelve a generar el descriptor set:
+
+```sh
+buf build proto --as-file-descriptor-set -o api.binpb
+```
+
+En el dispatcher PHP, comprueba si `receive()` devolvió una `UnaryCall` o una `ServerStreamingCall`. Pasa un `\Generator` que genere cadenas protobuf binarias con `yield` a `ServerStreamingCall::respond()`:
+
+```php
+<?php
+
+use Rapira\Exception\ClosedException;
+use Rapira\Exception\WorkDiscardedException;
+use Rapira\Grpc\ServerStreamingCall;
+use Rapira\Grpc\UnaryCall;
+
+$dispatcher = Rapira\get_dispatcher();
+
+try {
+    while (true) {
+        $call = $dispatcher->receive();
+
+        try {
+            if ($call instanceof ServerStreamingCall) {
+                $call->getResponseMetadata()->addHeader('x-stream', '1');
+                $call->respond((static function (string $request): \Generator {
+                    for ($i = 0; $i < 3; $i++) {
+                        yield $request;
+                    }
+                })($call->getMessage()));
+            } elseif ($call instanceof UnaryCall) {
+                $call->respond($call->getMessage());
+            }
+        } catch (WorkDiscardedException) {
+            continue;
+        }
+    }
+} catch (ClosedException) {
+    return;
+}
+```
+
+Llama al método en streaming con `grpcurl`:
+
+```sh
+grpcurl -plaintext -d '{"text":"hello"}' 127.0.0.1:50051 example.v1.Echo/Watch
+```
+
+Estas reglas se aplican a las llamadas server-streaming:
+
+- Rapira aplica contrapresión entre cada `yield` para que el worker no acumule en memoria un stream sin límite.
+- El primer `yield` envía las cabeceras de respuesta y fija los trailers para un stream `OK` correcto. Llamar a `addHeader()` o `addBinaryHeader()` después del primer `yield` lanza `Rapira\Grpc\Exception\HeadersAlreadyCommittedError`.
+- Llamar a `fail()` envía todos los trailers, incluidos los añadidos después del primer `yield`. Un stream que termina sin ejecutar `yield` envía sus cabeceras y todos sus trailers.
+- Si el cliente cancela, cierra la conexión o supera el plazo, Rapira lanza `WorkDiscardedException` en `yield`.
+- Si el generador lanza otro throwable, sale de `respond()` y la llamada permanece sin finalizar para que el handler pueda llamar a `fail()`. Volver a llamar a `respond()` dentro de un generador en ejecución lanza `Rapira\Exception\AlreadyFinalizedError`.
+
 ## Contrato del dispatcher
 
 `Rapira\get_dispatcher()` devuelve un `Rapira\Grpc\GrpcDispatcher` en un worker gRPC. Inicia el autoloader y los servicios compartidos de la aplicación antes del bucle.
@@ -204,12 +273,12 @@ La [guía de código PHP generado](https://protobuf.dev/reference/php/php-genera
 | --- | --- |
 | `name()` | Devuelve `"grpc"`. |
 | `getInfo(): GrpcDispatcherInfo` | Devuelve una instantánea de este worker. `pendingCount()` cuenta las llamadas en espera. `activeCount()` es `0` o `1`. |
-| `receive(int $timeout = -1)` | Devuelve la siguiente `UnaryCall`. El tiempo de espera se expresa en microsegundos. `-1` espera sin límite. Al alcanzar el límite, lanza `Rapira\Exception\TimeoutException`. |
-| `tryReceive()` | Devuelve una `UnaryCall`, o `null` cuando no hay ninguna llamada en espera. No espera. |
-| `getServices()` | Enumera los servicios atendidos con sus métodos, tipos de entrada, tipos de salida y clases de método. La lista incluye los métodos en streaming. Está disponible antes de la primera llamada. |
+| `receive(int $timeout = -1)` | Devuelve la siguiente `UnaryCall` o `ServerStreamingCall`. El tiempo de espera se expresa en microsegundos. `-1` espera sin límite. Al alcanzar el límite, lanza `Rapira\Exception\TimeoutException`. |
+| `tryReceive()` | Devuelve una `UnaryCall`, una `ServerStreamingCall` o `null` cuando no hay ninguna llamada en espera. No espera. |
+| `getServices()` | Enumera los servicios atendidos con sus métodos, tipos de entrada, tipos de salida y valores de `MethodKind` (`Unary`, `ServerStreaming`, `ClientStreaming`, `BidiStreaming`). Está disponible antes de la primera llamada. |
 | `$call->getContext()` | Devuelve el método, los metadatos, la dirección del par, el protocolo, la hora de recepción y el plazo de la llamada. |
 | `$call->getMessage()` | Devuelve el mensaje de la petición como protobuf binario en una cadena PHP. |
-| `$call->respond(string $message)` | Termina la llamada con una respuesta protobuf serializada. |
+| `$call->respond(...)` | Termina una `UnaryCall` con una cadena protobuf serializada, o consume un `\Generator` en una `ServerStreamingCall`. |
 | `$call->fail(Status $status)` | Termina la llamada con un estado de error gRPC. |
 | `$call->isCancelled()` | Indica si el cliente ha cancelado la llamada, si la conexión se ha cerrado o si ha vencido el plazo. |
 | `$call->isFinalized()` | Indica si la llamada ha terminado. |
@@ -218,7 +287,7 @@ Finaliza la llamada actual antes de recibir la siguiente. Mientras la llamada es
 
 Una llamada que PHP no finaliza se pierde. El cliente recibe entonces `INTERNAL` con el mensaje `internal error`. Un throwable no capturado también hace perder la llamada, y el cliente no ve su mensaje.
 
-Usa `$call->getContext()->method` para seleccionar un handler cuando el esquema tenga varios métodos. `$call->getContext()->protocol` es `Grpc`, `GrpcWeb` o `Connect`. Limpia el estado de la aplicación de una llamada antes de la siguiente iteración. El dispatcher no rellena las superglobales HTTP.
+Usa `$call->getContext()->method` para seleccionar un handler cuando el esquema tenga varios métodos. `$call->getContext()->protocol` es `Grpc`, `GrpcWeb` o `Connect` (`Protocol::Rest` está declarado como caso reservado y las compilaciones por defecto nunca lo emiten). Limpia el estado de la aplicación de una llamada antes de la siguiente iteración. El dispatcher no rellena las superglobales HTTP.
 
 ## Devolver errores y detalles
 
@@ -239,7 +308,7 @@ Rapira no captura `Rapira\Grpc\Exception\GrpcException`. Captúrala y pasa su pr
 
 El cliente recibe `UNAVAILABLE` cuando Rapira rechaza una llamada antes de que PHP la reciba. Esto ocurre cuando la cola del pool permanece llena durante 30 segundos, cuando el pool se detiene o cuando ningún worker del pool está listo durante una espera exponencial tras un arranque fallido. Un interceptor también puede rechazar una llamada antes de que PHP la reciba. El interceptor establece el estado, por ejemplo `UNAUTHENTICATED`. Consulta [Interceptores](#interceptors).
 
-## Metadatos
+## Metadatos {#metadata}
 
 Lee los metadatos de la petición desde `$call->getContext()->metadata`. `values($name)` devuelve todos los valores de un nombre, en orden de llegada, sin distinguir mayúsculas en el nombre. El array de solo lectura `entries` tiene los nombres en minúsculas.
 
@@ -260,6 +329,9 @@ $metadata->addTrailer('x-result', 'completed');
 Rapira convierte los nombres de metadatos de respuesta a minúsculas. Después, un nombre solo puede contener `0-9`, `a-z`, `_`, `-` y `.`, como especifica el [protocolo gRPC](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md#requests). Un nombre de transporte, un nombre no válido o un valor no válido lanza `\ValueError`. Los métodos de texto rechazan los nombres que terminan en `-bin`. Un nombre repetido añade un valor.
 
 `headers()` y `trailers()` devuelven instantáneas. En Connect, cada trailer es una cabecera con el prefijo `trailer-`. Envía metadatos de petición con la opción `-H 'x-request-id: demo-1'` de grpcurl.
+
+> [!NOTE]
+> `$call->getResponseMetadata()` devuelve el propio objeto de llamada (`UnaryCall` o `ServerStreamingCall`). Libera cualquier variable que guarde esa referencia cuando termine la llamada; de lo contrario, la llamada permanecerá viva entre iteraciones. Consulta [Versiones](/es/docs/releases/#v0-10-0-breaking-changes) si actualizas desde v0.9.
 
 ## Interceptores {#interceptors}
 
@@ -303,7 +375,7 @@ Una llamada sin un token válido recibe `UNAUTHENTICATED`. Una llamada unaria de
 - Una llamada sin token a un método desconocido recibe `UNAUTHENTICATED`, no `UNIMPLEMENTED`.
 - PHP sigue recibiendo el valor de `authorization` de una llamada aceptada.
 
-Rapira lee el archivo de tokens al arrancar. Un archivo que Rapira no puede leer, un archivo sin tokens y un token no válido impiden el arranque. Reinicia Rapira para cargar un archivo de tokens modificado. Una recarga conserva los tokens anteriores.
+Rapira lee el archivo de tokens al arrancar y compara los resúmenes SHA-256 de los tokens en tiempo constante. Un archivo que Rapira no puede leer, un archivo sin tokens y un token no válido impiden el arranque. Reinicia Rapira para cargar un archivo de tokens modificado. Una recarga conserva los tokens anteriores.
 
 ## Plazos y cancelación
 
@@ -348,7 +420,7 @@ Rapira carga el descriptor set al arrancar, antes de que arranquen los workers. 
 
 Por defecto, el pool atiende los servicios de los archivos que ningún otro archivo del conjunto importa. Un archivo que otro archivo importa es una dependencia, por ejemplo `google/longrunning/operations.proto`. Sus servicios no se atienden. Define `grpc.services` para nombrar los servicios atendidos, por ejemplo `["billing.v1.InvoiceService"]`. Usa esta clave cuando varias instancias de Rapira comparten un mismo conjunto, o para atender un servicio de un archivo importado.
 
-Un método en streaming, un método de un servicio que el pool no atiende y un método desconocido devuelven `UNIMPLEMENTED`. Al arrancar, Rapira registra una advertencia por cada método en streaming de un servicio atendido.
+Un método client-streaming o de streaming bidireccional, un método de un servicio que el pool no atiende y un método desconocido devuelven `UNIMPLEMENTED`. Al arrancar, Rapira registra una advertencia por cada método client-streaming o de streaming bidireccional de un servicio atendido.
 
 La reflexión está desactivada por defecto. Con `reflection = true`, Rapira atiende `grpc.reflection.v1` y `grpc.reflection.v1alpha`. `ListServices` devuelve los servicios atendidos. Todos los archivos y símbolos del descriptor set están disponibles, así que cualquier cliente puede leer el conjunto completo.
 

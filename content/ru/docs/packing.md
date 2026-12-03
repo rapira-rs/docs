@@ -80,11 +80,11 @@ VFS `/app` работает строго только для чтения. Оп�
 
 `include`, `require`, `include_once`, `require_once` и `fopen()` с `use_include_path` разрешают относительные пути относительно рабочего каталога VFS, не передавая `.` в каталог процесса на хосте. Явные каталоги хоста в `include_path` по-прежнему разрешаются в файловой системе хоста.
 
-Ограничения PHP `open_basedir` применяются к открытию файлов VFS, `stat`, чтению каталогов, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()` и методам `SplFileInfo`.
+Ограничения PHP `open_basedir` применяются к открытию файлов VFS, встроенным функциям `stat`, `copy()`, `linkinfo()`, чтению каталогов, `glob()`, `glob://`, `GlobIterator`, `realpath()`, `readlink()`, `chdir()`, `SplFileInfo` и `SplFileObject`.
 
 ### Поддерживаемые API PHP и дочерние процессы
 
-Перехватчики VFS охватывают потоки обычных файлов (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, разделяемый `flock` с `LOCK_SH` или `LOCK_UN`), функции `stat`, обход каталогов (`opendir`, `scandir`, `DirectoryIterator`, `RecursiveDirectoryIterator`), `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` и `glob()` / `glob://` / `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). Эксклюзивная блокировка `flock(..., LOCK_EX)` завершается ошибкой на потоках VFS.
+Перехватчики VFS охватывают потоки обычных файлов (`fopen`, `file_get_contents`, `parse_ini_file`, `fseek`, `feof`, разделяемый `flock` с `LOCK_SH` или `LOCK_UN`), функции `stat`, `copy`, `linkinfo`, обход каталогов (`opendir`, `scandir`, `DirectoryIterator`, `FilesystemIterator`, `RecursiveDirectoryIterator`), `realpath`, `readlink`, `SplFileInfo`, `SplFileObject` и `glob()` / `glob://` / `GlobIterator` (`GLOB_MARK`, `GLOB_NOSORT`, `GLOB_NOCHECK`, `GLOB_NOESCAPE`, `GLOB_BRACE`, `GLOB_ONLYDIR`). Эксклюзивная блокировка `flock(..., LOCK_EX)` завершается с ошибкой `EROFS` на потоках VFS.
 
 VFS `/app` существует только внутри Rapira и PHP. Дочерние процессы, запущенные через `proc_open()`, `exec()` или нативные расширения, не видят `/app`; они видят только файловую систему хоста и наследуют рабочий каталог процесса хоста.
 
@@ -119,7 +119,8 @@ VFS `/app` существует только внутри Rapira и PHP. Доч�
 
 В режиме VFS Rapira автоматически настраивает OPcache до его инициализации:
 
-- Глобально задаёт `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0` и `opcache.file_update_protection = 0`.
+- Глобально задаёт `opcache.validate_timestamps = 0`, `opcache.validate_permission = 0`, `opcache.file_update_protection = 0` и `opcache.revalidate_path = 1`.
+- Устанавливает все перехватчики функций VFS, `glob://` и SPL до запуска `opcache.preload`, поэтому скрипты предзагрузки внутри `/app` работают.
 - Подмешивает дайджест SHA-256 манифеста бандла в `zend_system_id`, поэтому записи `opcache.file_cache` никогда не пересекаются между разными версиями упакованного бандла.
 
 > [!NOTE]
@@ -183,7 +184,7 @@ docker run --init --read-only --tmpfs /tmp:rw,mode=1777 -p 8000:8000 my-app
 <summary>Встраивает ли <code>rapira pack</code> библиотеку <code>libphp.so</code>?</summary>
 <div class="faq-answer">
 
-`rapira pack` встраивает каталог вашего приложения в базовый исполняемый файл `rapira`. Команда не встраивает внешние разделяемые библиотеки. Если базовый бинарный файл `rapira` динамически слинкован с `libphp.so` (как в стандартных релизных пакетах и образах контейнеров), сохраните соответствующую `libphp.so` на хосте или используйте соответствующий образ контейнера `ghcr.io/rapira-rs/rapira`.
+`rapira pack` встраивает каталог вашего приложения в базовый исполняемый файл `rapira`. Команда не встраивает внешние разделяемые библиотеки. Используйте [статический релизный бинарник для Linux](/ru/docs/intro/installation/#static-linux) с `--base`, чтобы создать один самодостаточный файл со встроенным PHP и вашим приложением. Если базовый бинарник `rapira` динамически слинкован с `libphp.so`, сохраните соответствующую `libphp.so` на хосте или используйте соответствующий образ контейнера `ghcr.io/rapira-rs/rapira`.
 
 </div>
 </details>

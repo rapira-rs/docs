@@ -177,6 +177,27 @@ if (\Rapira\get_mode() === \Rapira\Mode::Worker) {
 
 **响应后的工作。**`rapira_finish_request()` 在 handler 结束前发送响应。之后，handler 可以执行更多工作，例如写入审计记录。有关详细信息，请参阅 [HTTP](/zh/docs/http)。
 
+## 检查存活对象 {#object-inspection}
+
+Rapira 在 Worker 和 Dispatcher 模式下提供了两个运行时函数，用于查找保留的对象和内存泄漏：
+
+- `\Rapira\count_objects(): array` 返回进程中存活对象的 `array<class-string, int<1, max>>`，按类计数且不增加强引用。
+- `\Rapira\get_objects(array $classes = []): \WeakMap` 返回包含存活对象的 `\WeakMap<object, null>`。传入类名或接口名可通过 `instanceof` 过滤，且不会触发自动加载。
+
+```php
+$counts = \Rapira\count_objects();
+\Rapira\log('live objects', \Rapira\LogLevel::Debug, [
+    'orders' => $counts[App\Order::class] ?? 0,
+]);
+
+$leaked = \Rapira\get_objects([App\Order::class]);
+foreach ($leaked as $order => $_) {
+    // 以弱引用方式检查保留的实例，避免阻止垃圾回收。
+}
+```
+
+这两个函数都会包含处于未回收引用循环中的对象，直到 PHP 的循环回收器释放它们。向 `$classes` 传入非字符串条目会抛出 `\TypeError`。
+
 ## IDE 存根
 
 Rapira 在 `crates/sapi` 和 `crates/plugins` 下的存根文件中声明其 PHP 函数和类。worker API 位于 [`rapira.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira.stub.php)。共享异常类位于 [`rapira_exception.stub.php`](https://github.com/rapira-rs/rapira/blob/main/crates/sapi/rapira_exception.stub.php)。这些文件声明签名、属性类型和类用途。将它们添加到项目，以启用 `\Rapira\handle_request()`、`\Rapira\get_mode()` 和其他 API 的 IDE 补全。

@@ -125,6 +125,7 @@ Rapira 原样发送其他 PHP 字段，例如重复的 `Set-Cookie`、`Vary` 和
 | `400` | 请求有多个 `Host` 字段。HTTP/1.1 请求没有 `Host` 字段或 `Host` 字段为空。请求体读取失败。在 Dispatcher 模式下，multipart 请求体无效，或 multipart 请求有多个 `Content-Type` 字段。 |
 | `408` | 在 `http.keepalive_timeout_secs` 内没有收到请求体数据。 |
 | `413` | 请求体大于 `http.max_body_size_mb`，或 multipart 请求体超过 `[http.uploads]` 的某个上限。 |
+| `431` | 请求头大于 64 KiB。 |
 | `500` | worker 池已停止。在 Dispatcher 模式下，Rapira 无法将上传的文件写入 `[http.uploads].dir`。 |
 | `502` | PHP worker 在发送响应头前结束。 |
 | `503` | 线程池队列持续满 30 秒。 |

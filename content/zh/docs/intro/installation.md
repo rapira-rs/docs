@@ -73,9 +73,9 @@ Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。
 
 [Rapira 发布页](https://github.com/rapira-rs/rapira/releases)包含 Linux 和 macOS 发布文件。[Rapira Windows 发布页](https://github.com/rapira-rs/rapira-windows/releases)包含 Windows 发布文件。使用[下载页](/zh/download)选择操作系统、架构、PHP 版本和包格式。下载页还显示 SHA-256 值。每个 `php8.5` 产物都有对应的 `php8.4` 和 `php8.6` 产物。
 
-在 Linux 上，如需标准文件路径和自动安装库依赖项，请使用软件包。如需单个目录、容器镜像、部署产物或无 root 权限的安装，请使用压缩包。Linux 压缩包还需要系统库。库列表请参阅 [Linux 与 macOS 压缩包](#linux-与-macos-压缩包)。
+在 Linux 上，如需标准文件路径和自动安装库依赖项，请使用软件包。如需单个目录、容器镜像、部署产物或无 root 权限的安装，请使用压缩包。带标签的发布还提供适用于 PHP 8.5 和 PHP 8.6 的[静态 Linux 二进制文件](#static-linux)，不需要 `lib/rapira/` 目录。标准 Linux 压缩包还需要系统库。库列表请参阅 [Linux 与 macOS 压缩包](#linux-与-macos-压缩包)。
 
-安装前，请用 `rapira-v0.9.0-SHA256SUMS.txt` 检查文件。请参阅[验证校验和](#验证校验和)。
+安装前，请用 `rapira-v0.10.0-SHA256SUMS.txt` 检查文件。请参阅[验证校验和](#验证校验和)。
 
 <section class="faq-section">
 <details class="faq-item">
@@ -93,8 +93,8 @@ Rapira 不使用也不更改已有的系统 PHP、php-fpm 池或 Homebrew PHP。
 下载 `.deb` 文件。使用 `apt` 按路径安装：
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-php8.5_0.9.0-1_amd64.deb
-sudo apt install ./rapira-php8.5_0.9.0-1_amd64.deb
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5_0.10.0-1_amd64.deb
+sudo apt install ./rapira-php8.5_0.10.0-1_amd64.deb
 rapira --version
 ```
 
@@ -126,8 +126,8 @@ PHP 8.4 和 PHP 8.5 软件包需要 glibc 2.34 和 OpenSSL 3.0 或更新版本�
 使用 `dnf` 安装 RPM：
 
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-php8.5-0.9.0-1.x86_64.rpm
-sudo dnf install ./rapira-php8.5-0.9.0-1.x86_64.rpm
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-php8.5-0.10.0-1.x86_64.rpm
+sudo dnf install ./rapira-php8.5-0.10.0-1.x86_64.rpm
 rapira --version
 ```
 
@@ -138,7 +138,7 @@ PHP 8.4 和 PHP 8.5 RPM 需要 glibc 2.34 和 OpenSSL 3.0 或更新版本，例�
 压缩包解压为一个目录，此目录包含整个服务器：
 
 ```text
-rapira-v0.9.0-php8.5-linux-x86_64/
+rapira-v0.10.0-php8.5-linux-x86_64/
 ├── bin/rapira
 ├── lib/rapira/
 ├── share/php/PHP_VERSION.txt
@@ -153,23 +153,38 @@ rapira-v0.9.0-php8.5-linux-x86_64/
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-php8.5-linux-x86_64.tar.gz
-tar xzf rapira-v0.9.0-php8.5-linux-x86_64.tar.gz
-sudo mv rapira-v0.9.0-php8.5-linux-x86_64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
+tar xzf rapira-v0.10.0-php8.5-linux-x86_64.tar.gz
+sudo mv rapira-v0.10.0-php8.5-linux-x86_64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-php8.5-macos-aarch64.tar.gz
-tar xzf rapira-v0.9.0-php8.5-macos-aarch64.tar.gz
-sudo mv rapira-v0.9.0-php8.5-macos-aarch64 /opt/rapira
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
+tar xzf rapira-v0.10.0-php8.5-macos-aarch64.tar.gz
+sudo mv rapira-v0.10.0-php8.5-macos-aarch64 /opt/rapira
 sudo ln -s /opt/rapira/bin/rapira /usr/local/bin/rapira
 rapira --version
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
+
+### 静态 Linux 二进制文件 {#static-linux}
+
+带标签的发布还提供适用于 PHP 8.5 和 PHP 8.6、架构为 `x86_64` 和 `aarch64` 的静态 Linux 归档文件（`-static.tar.gz`）。每个归档文件将 `libphp.a` 及其扩展库链接到单个 `rapira` 二进制文件中，没有 `lib/rapira/` 目录。nightly 构建不包含静态归档文件。
+
+下载、解压并将二进制文件安装到 `PATH` 中的任意位置：
+
+```bash
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+tar xzf rapira-v0.10.0-php8.6-linux-x86_64-static.tar.gz
+sudo install -m 0755 rapira-v0.10.0-php8.6-linux-x86_64-static/bin/rapira /usr/local/bin/rapira
+rapira --version
+```
+
+静态二进制文件要求主机上的 glibc 为 2.34 或更新版本。它会导出 PHP 符号，以便外部 `dlopen()` 扩展仍可加载。当未设置 `SSL_CERT_FILE` 和 `SSL_CERT_DIR` 时，Rapira 会在启动时探测标准的系统 CA 证书包路径。将静态二进制文件与 [`rapira pack`](/zh/docs/packing) 结合使用，即可为你的 PHP 应用构建单个自包含的可执行文件。
 
 ### 无 root 权限安装
 
@@ -177,7 +192,7 @@ rapira --version
 
 ```bash
 mkdir -p "$HOME/.local/opt" "$HOME/.local/bin"
-mv rapira-v0.9.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
+mv rapira-v0.10.0-php8.5-linux-x86_64 "$HOME/.local/opt/rapira"
 ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 "$HOME/.local/bin/rapira" --version
 ```
@@ -215,14 +230,14 @@ ln -s "$HOME/.local/opt/rapira/bin/rapira" "$HOME/.local/bin/rapira"
 {{< code-group >}}
 {{< code-tab label="Linux" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-SHA256SUMS.txt
-sha256sum -c --ignore-missing rapira-v0.9.0-SHA256SUMS.txt
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+sha256sum -c --ignore-missing rapira-v0.10.0-SHA256SUMS.txt
 ```
 {{< /code-tab >}}
 {{< code-tab label="macOS" >}}
 ```bash
-curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.9.0/rapira-v0.9.0-SHA256SUMS.txt
-grep rapira-v0.9.0-php8.5-macos-aarch64.tar.gz rapira-v0.9.0-SHA256SUMS.txt | shasum -a 256 -c
+curl -LO https://github.com/rapira-rs/rapira/releases/download/v0.10.0/rapira-v0.10.0-SHA256SUMS.txt
+grep rapira-v0.10.0-php8.5-macos-aarch64.tar.gz rapira-v0.10.0-SHA256SUMS.txt | shasum -a 256 -c
 ```
 {{< /code-tab >}}
 {{< /code-group >}}
@@ -230,6 +245,9 @@ grep rapira-v0.9.0-php8.5-macos-aarch64.tar.gz rapira-v0.9.0-SHA256SUMS.txt | sh
 ## Docker
 
 `ghcr.io/rapira-rs/rapira` 容器镜像基于 Debian Trixie，包含 Rapira、线程安全（ZTS）PHP 和常用的 PHP 扩展。请将你的应用添加到镜像中：
+
+> [!NOTE]
+> **从 v0.9 升级？** 该镜像现在是一个完整的 Debian Trixie ZTS PHP 镜像，而不再是用于 `COPY --from` 的 `scratch` 产物镜像。它也不再包含 `redis` 扩展。请参阅[破坏性变更与升级指南](/zh/docs/releases/#v0-10-0-breaking-changes)。
 
 ```dockerfile
 FROM ghcr.io/rapira-rs/rapira:php8.5
@@ -383,7 +401,7 @@ zend_extension=/usr/lib/rapira/opcache.so
 <summary>PHP 自己会在哪里查找 <code>php.ini</code>？</summary>
 <div class="faq-answer">
 
-PHP 先检查 `PHPRC`。然后检查 PHP 构建时设置的默认路径。此构建路径通常在目标系统上不存在。Rapira 不从当前目录读取 `php.ini`。
+PHP 先检查 `PHPRC`。然后检查 PHP 构建时设置的默认路径。在[静态 Linux 二进制文件](#static-linux)上，该默认路径为 `/etc/rapira/php` 和 `/etc/rapira/php/conf.d`。在动态构建上，该构建路径通常在目标系统上不存在。Rapira 不从当前目录读取 `php.ini`。
 
 </div>
 </details>

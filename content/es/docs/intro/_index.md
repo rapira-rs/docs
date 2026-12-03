@@ -10,7 +10,7 @@ Los responsables de RoadRunner diseñan e implementan Rapira. Un proceso del ser
 
 Cada protocolo tiene su propia escucha, su propia cola y su propio pool de workers PHP.
 
-El [blog](/es/blog/) contiene las novedades del proyecto.
+La página de [Versiones](/es/docs/releases/) enumera los cambios principales, ejemplos y pasos de actualización. El [blog](/es/blog/) contiene las novedades del proyecto.
 
 ## HTTP
 
