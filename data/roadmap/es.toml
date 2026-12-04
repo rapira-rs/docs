@@ -1,0 +1,76 @@
+heading = "Qué estamos construyendo"
+intro = "Rapira está en desarrollo activo rumbo a v1.0. Esta hoja de ruta sigue solo hitos principales y plugins. El alcance y el orden pueden cambiar a medida que avanza el trabajo."
+current_label = "Última versión"
+link_releases = "Notas de versión"
+link_milestones = "Hitos en GitHub"
+
+rail_aria = "Hitos de la hoja de ruta"
+rail_future = "Futuro"
+
+status_in_progress = "En progreso"
+status_planned = "Siguiente"
+status_future = "Futuro"
+status_shipped = "Publicado"
+
+active_heading = "En qué trabajamos ahora"
+planned_heading = "Qué viene después"
+future_heading = "Hitos futuros"
+future_sub = "Planificado después de v0.14.0"
+shipped_heading = "Publicado recientemente"
+shipped_all = "Todas las versiones"
+
+[items.otel]
+title = "Trazas con OpenTelemetry"
+description = "Integrar OpenTelemetry en el host de Rapira con propagación automática de trazas entre plugins y PHP. Añadir una API de host PHP para emitir spans personalizados."
+
+[items.async_try_receive]
+title = "`tryReceive()` asíncrono"
+description = "Sustituir la recepción bloqueante de trabajo para que un hilo worker ZTS ejecute múltiples peticiones y llamadas concurrentes con PHP Fibers."
+
+[items.client_kv]
+title = "API de plugins cliente y plugin KV"
+description = "Añadir plugins cliente sin pool mediante `Rapira\\get_client()` en todos los modos de ejecución. Publicar un plugin clave-valor con driver en memoria y soporte para backends externos."
+
+[items.lock_plugin]
+title = "Plugin de bloqueos distribuidos"
+description = "Ofrecer un cliente de bloqueos basados en concesiones con renovación de TTL y adquisición no bloqueante. Incluir drivers en memoria y Redis para coordinación entre nodos e idempotencia."
+
+[items.jobs_plugin]
+title = "Plugin de trabajos y colas"
+description = "Ejecutar workers de colas en segundo plano con pools aislados y confirmaciones duraderas de entrega. Empezar con el driver de RabbitMQ sobre el contrato de colas de Rapira."
+
+[items.temporal]
+title = "Plugin de Temporal"
+description = "Integrar `temporalio-sdk-core` en Rapira para ejecutar workflows y actividades duraderas. Ejecutar workflows PHP con Fibers y actividades en hilos worker ZTS."
+
+[items.queue_drivers]
+title = "Drivers de colas para Kafka, PostgreSQL y disco"
+description = "Ampliar el plugin `jobs` con grupos de consumidores de Apache Kafka, colas `SKIP LOCKED` de PostgreSQL y un driver integrado en disco sin bróker externo."
+
+[items.tls_http2_http3]
+title = "TLS nativo, HTTP/2 y HTTP/3"
+description = "Añadir terminación nativa de TLS y mTLS con certificados automáticos, HTTP/2 multiplexado sobre ALPN y un listener HTTP/3 basado en QUIC."
+
+[items.early_hints]
+title = "HTTP 103 Early Hints"
+description = "Enviar respuestas intermedias `103 Early Hints` antes de que PHP termine de renderizar para que los navegadores precarguen antes los recursos críticos."
+
+[items.websockets_broadcast]
+title = "WebSockets y plugin broadcast"
+description = "Gestionar conexiones WebSocket directamente en Rust y añadir un plugin pub/sub broadcast para envío de eventos en tiempo real."
+
+[items.nonblocking_io]
+title = "E/S de PHP no bloqueante"
+description = "Suspender PHP Fibers durante esperas de base de datos y red mediante hooks de E/S del host para que un hilo worker atienda otro trabajo."
+
+[shipped.v0_10_0]
+title = "Runtime ZTS de un solo proceso, `rapira pack` y streaming gRPC"
+description = "Hilos worker ZTS, ejecutables empaquetados con VFS `/app` en memoria, server-streaming de gRPC, compresión HTTP, PHP 8.6, binarios estáticos para Linux e imágenes Distroless."
+
+[shipped.v0_9_0]
+title = "Pools independientes por plugin, gRPC unario y observabilidad"
+description = "Pools dedicados de workers HTTP y gRPC, soporte gRPC/gRPC-Web/Connect, interceptores de middleware, métricas Prometheus `/metrics` y sondas `/livez` y `/readyz`."
+
+[shipped.v0_8_0]
+title = "Servidor HTTP/1.1 con Hyper y caché de archivos estáticos"
+description = "Sustitución de Pingora por Hyper y middleware Tower, introspección de runtime `Rapira\\Mode` y servicio de archivos estáticos con caché en memoria."

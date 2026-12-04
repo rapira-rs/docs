@@ -1,0 +1,118 @@
+current_release = "v0.10.0"
+milestones_url = "https://github.com/rapira-rs/rapira/milestones"
+issues_url = "https://github.com/rapira-rs/rapira/issues"
+
+[[rail]]
+version = "v0.10.0"
+status = "shipped"
+href = "#shipped"
+
+[[rail]]
+version = "v0.11.0"
+status = "in_progress"
+href = "#active"
+
+[[rail]]
+version = "v0.12.0"
+status = "planned"
+href = "#planned"
+
+[[rail]]
+version = "v0.13.0"
+status = "planned"
+href = "#planned"
+
+[[rail]]
+version = "v0.14.0"
+status = "planned"
+href = "#planned"
+
+[[rail]]
+key = "rail_future"
+status = "future"
+href = "#future"
+
+[active]
+version = "v0.11.0"
+milestone_url = "https://github.com/rapira-rs/rapira/milestone/6"
+
+  [[active.items]]
+  id = "otel"
+  status = "in_progress"
+  version = "v0.11.0"
+  milestone_url = "https://github.com/rapira-rs/rapira/milestone/6"
+  issues = [53]
+
+  [[active.items]]
+  id = "async_try_receive"
+  status = "in_progress"
+  version = "v0.11.0"
+  milestone_url = "https://github.com/rapira-rs/rapira/milestone/6"
+  issues = [364]
+
+[planned]
+range = "v0.12.0 - v0.14.0"
+
+  [[planned.items]]
+  id = "client_kv"
+  status = "planned"
+  version = "v0.12.0"
+  milestone_url = "https://github.com/rapira-rs/rapira/milestone/7"
+  issues = [365]
+
+  [[planned.items]]
+  id = "lock_plugin"
+  status = "planned"
+  version = "v0.13.0"
+  milestone_url = "https://github.com/rapira-rs/rapira/milestone/8"
+  issues = [366]
+
+  [[planned.items]]
+  id = "jobs_plugin"
+  status = "planned"
+  version = "v0.14.0"
+  milestone_url = "https://github.com/rapira-rs/rapira/milestone/11"
+  issues = [48]
+
+[[future]]
+id = "temporal"
+issues = [367]
+
+[[future]]
+id = "queue_drivers"
+issues = [371, 370, 369]
+
+[[future]]
+id = "tls_http2_http3"
+issues = [139, 377, 378, 70]
+
+[[future]]
+id = "early_hints"
+issues = [126]
+
+[[future]]
+id = "websockets_broadcast"
+issues = [66, 163]
+
+[[future]]
+id = "nonblocking_io"
+issues = [375]
+
+[[shipped]]
+id = "v0_10_0"
+version = "v0.10.0"
+date = "2026-12"
+release_doc = "/docs/releases"
+release_anchor = "v0-10-0"
+
+[[shipped]]
+id = "v0_9_0"
+version = "v0.9.0"
+date = "2026-10"
+release_url = "https://github.com/rapira-rs/rapira/releases/tag/v0.9.0"
+
+[[shipped]]
+id = "v0_8_0"
+version = "v0.8.0"
+date = "2026-09"
+release_url = "https://github.com/rapira-rs/rapira/releases/tag/v0.8.0"

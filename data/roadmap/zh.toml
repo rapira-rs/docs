@@ -1,0 +1,76 @@
+heading = "我们正在构建的内容"
+intro = "Rapira 正朝着 v1.0 积极开发。本路线图仅跟踪主要里程碑和核心插件。范围和顺序可能会随开发进展调整。"
+current_label = "最新版本"
+link_releases = "发布说明"
+link_milestones = "GitHub 里程碑"
+
+rail_aria = "路线图里程碑"
+rail_future = "未来规划"
+
+status_in_progress = "进行中"
+status_planned = "接下来"
+status_future = "未来规划"
+status_shipped = "已发布"
+
+active_heading = "当前正在推进"
+planned_heading = "接下来的计划"
+future_heading = "未来里程碑"
+future_sub = "计划于 v0.14.0 之后"
+shipped_heading = "近期已发布"
+shipped_all = "所有版本"
+
+[items.otel]
+title = "OpenTelemetry 链路追踪"
+description = "在 Rapira 宿主中内置 OpenTelemetry，在插件与 PHP 之间自动传播链路上下文。提供 PHP 宿主 API 以发送自定义 span。"
+
+[items.async_try_receive]
+title = "异步 `tryReceive()`"
+description = "替换阻塞式任务接收逻辑，使单个 ZTS worker 线程能够借助 PHP Fibers 同时处理多个并发请求和调用。"
+
+[items.client_kv]
+title = "客户端插件 API 与 KV 插件"
+description = "在所有执行模式下通过 `Rapira\\get_client()` 支持无池客户端插件。提供键值存储插件，内置内存驱动并支持外部存储后端。"
+
+[items.lock_plugin]
+title = "分布式锁插件"
+description = "提供基于租约的锁客户端，支持 TTL 续期与非阻塞获取。提供内存和 Redis 驱动，用于多节点协调与幂等控制。"
+
+[items.jobs_plugin]
+title = "任务与队列插件"
+description = "使用隔离的工作池运行后台队列 worker，并支持持久化投递确认。基于 Rapira 队列契约首先提供 RabbitMQ 驱动。"
+
+[items.temporal]
+title = "Temporal 插件"
+description = "在 Rapira 中嵌入 `temporalio-sdk-core` 以运行持久化工作流与活动。使用 PHP Fibers 执行工作流，并在 ZTS worker 线程上并行执行活动。"
+
+[items.queue_drivers]
+title = "Kafka、PostgreSQL 与磁盘队列驱动"
+description = "为 `jobs` 插件扩展 Apache Kafka 消费者组、PostgreSQL `SKIP LOCKED` 队列以及无需外部代理的内置磁盘持久化驱动。"
+
+[items.tls_http2_http3]
+title = "原生 TLS、HTTP/2 与 HTTP/3"
+description = "提供原生 TLS 和 mTLS 终止及自动证书签发、基于 ALPN 的 HTTP/2 多路复用，以及基于 QUIC 的 HTTP/3 监听器。"
+
+[items.early_hints]
+title = "HTTP 103 Early Hints"
+description = "在 PHP 完成页面渲染前发送 `103 Early Hints` 中间响应，让浏览器更早预加载关键静态资源。"
+
+[items.websockets_broadcast]
+title = "WebSockets 与 broadcast 插件"
+description = "在 Rust 中直接管理 WebSocket 连接，并新增用于实时事件推送的发布/订阅 broadcast 插件。"
+
+[items.nonblocking_io]
+title = "非阻塞 PHP I/O"
+description = "通过宿主 I/O 钩子在数据库和网络等待期间挂起 PHP Fibers，让单个 worker 线程继续处理其他任务。"
+
+[shipped.v0_10_0]
+title = "单进程 ZTS 运行时、`rapira pack` 与 gRPC 流式传输"
+description = "基于线程的 ZTS worker、带内存 `/app` VFS 的打包可执行文件、gRPC 服务端流式传输、HTTP 压缩、PHP 8.6、静态 Linux 二进制文件与 Distroless 镜像。"
+
+[shipped.v0_9_0]
+title = "独立插件工作池、gRPC 一元调用与可观测性"
+description = "独立的 HTTP 和 gRPC 工作池、gRPC/gRPC-Web/Connect 支持、中间件拦截器、Prometheus `/metrics` 以及 `/livez` 和 `/readyz` 探针。"
+
+[shipped.v0_8_0]
+title = "Hyper HTTP/1.1 服务器与静态文件缓存"
+description = "使用 Hyper 和 Tower 中间件替换 Pingora，引入 `Rapira\\Mode` 运行时自省，并新增带内存缓存的静态文件服务。"

@@ -21,6 +21,11 @@ key = "sidebar_group_intro"
   page = "/docs/releases"
   key = "sidebar_releases"
 
+  [[groups.items]]
+  page = "/roadmap"
+  key = "sidebar_roadmap"
+  pager = false
+
 [[groups]]
 key = "sidebar_group_writing"
 

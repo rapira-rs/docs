@@ -2,7 +2,7 @@
 {{- $flat := slice -}}
 {{- range hugo.Data.nav.groups -}}
   {{- range .items -}}
-    {{- if not .external -}}
+    {{- if and (not .external) (ne .pager false) -}}
       {{- $p := site.GetPage .page -}}
       {{- if $p -}}
         {{- $flat = $flat | append (dict "page" $p "title" (i18n .key)) -}}

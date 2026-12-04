@@ -1,0 +1,76 @@
+heading = "What we are building"
+intro = "Rapira is under active development on the path to v1.0. This roadmap tracks major milestones and plugins only. Scope and order can change as work progresses."
+current_label = "Latest release"
+link_releases = "Release notes"
+link_milestones = "GitHub milestones"
+
+rail_aria = "Roadmap milestones"
+rail_future = "Future"
+
+status_in_progress = "In progress"
+status_planned = "Up next"
+status_future = "Future"
+status_shipped = "Shipped"
+
+active_heading = "What we are working on now"
+planned_heading = "What we are working on next"
+future_heading = "Future milestones"
+future_sub = "Planned after v0.14.0"
+shipped_heading = "Recently shipped"
+shipped_all = "All releases"
+
+[items.otel]
+title = "OpenTelemetry tracing"
+description = "Bundle OpenTelemetry in the Rapira host with automatic trace propagation across plugins and PHP. Add a PHP host API to send custom spans."
+
+[items.async_try_receive]
+title = "Async `tryReceive()`"
+description = "Replace blocking work intake so one ZTS worker thread can run multiple concurrent requests and calls with PHP Fibers."
+
+[items.client_kv]
+title = "Client plugin API and KV plugin"
+description = "Add pool-less client plugins through `Rapira\\get_client()` across all execution modes. Ship a key-value plugin with an in-memory driver and external backend support."
+
+[items.lock_plugin]
+title = "Distributed lock plugin"
+description = "Provide a lease-based lock client with TTL renewal and non-blocking acquire. Ship in-memory and Redis drivers for multi-node coordination and idempotency."
+
+[items.jobs_plugin]
+title = "Jobs and queues plugin"
+description = "Run background queue workers with isolated pools and durable delivery acknowledgments. Start with the RabbitMQ driver on top of the Rapira queue contract."
+
+[items.temporal]
+title = "Temporal plugin"
+description = "Embed `temporalio-sdk-core` in Rapira to run durable workflows and activities. Execute PHP workflows with Fibers and run activities across ZTS worker threads."
+
+[items.queue_drivers]
+title = "Kafka, PostgreSQL, and disk queue drivers"
+description = "Extend the `jobs` plugin with Apache Kafka consumer groups, PostgreSQL `SKIP LOCKED` queues, and an embedded disk-backed driver with no external broker."
+
+[items.tls_http2_http3]
+title = "Native TLS, HTTP/2, and HTTP/3"
+description = "Add native TLS and mTLS termination with automatic certificates, multiplexed HTTP/2 over ALPN, and a QUIC-based HTTP/3 listener."
+
+[items.early_hints]
+title = "HTTP 103 Early Hints"
+description = "Send `103 Early Hints` interim responses before PHP finishes rendering so browsers preload critical assets earlier."
+
+[items.websockets_broadcast]
+title = "WebSockets and broadcast plugin"
+description = "Manage WebSocket connections directly in Rust and add a pub/sub broadcast plugin for real-time event push."
+
+[items.nonblocking_io]
+title = "Non-blocking PHP I/O"
+description = "Suspend PHP Fibers during database and network waits through host I/O hooks so one worker thread serves other work."
+
+[shipped.v0_10_0]
+title = "Single-process ZTS runtime, `rapira pack`, and gRPC streaming"
+description = "Thread-based ZTS workers, packed executables with in-memory `/app` VFS, gRPC server streaming, HTTP compression, PHP 8.6, static Linux binaries, and Distroless images."
+
+[shipped.v0_9_0]
+title = "Independent plugin pools, gRPC unary RPCs, and observability"
+description = "Dedicated HTTP and gRPC worker pools, gRPC/gRPC-Web/Connect support, middleware interceptors, Prometheus `/metrics`, and `/livez` and `/readyz` probes."
+
+[shipped.v0_8_0]
+title = "Hyper HTTP/1.1 server and static file cache"
+description = "Replaced Pingora with Hyper and Tower middleware, introduced `Rapira\\Mode` runtime introspection, and added cached static file serving."
