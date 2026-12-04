@@ -55,9 +55,9 @@ description = "Добавить нативную терминацию TLS и mTL
 title = "HTTP 103 Early Hints"
 description = "Отправлять промежуточные ответы `103 Early Hints` до завершения рендеринга в PHP, чтобы браузеры раньше предзагружали критические ресурсы."
 
-[items.websockets_sse]
-title = "WebSockets и Mercure-совместимый SSE-хаб"
-description = "Управлять WebSocket-соединениями напрямую в Rust и добавить встроенный Mercure-совместимый pub/sub-хаб Server-Sent Events для доставки событий в реальном времени."
+[items.websockets_broadcast]
+title = "WebSockets и плагин broadcast"
+description = "Управлять WebSocket-соединениями напрямую в Rust и добавить pub/sub-плагин broadcast для доставки событий в реальном времени."
 
 [items.nonblocking_io]
 title = "Неблокирующий ввод-вывод PHP"

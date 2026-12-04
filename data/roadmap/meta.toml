@@ -91,8 +91,8 @@ id = "early_hints"
 issues = [126]
 
 [[future]]
-id = "websockets_sse"
-issues = [66, 380]
+id = "websockets_broadcast"
+issues = [66, 163]
 
 [[future]]
 id = "nonblocking_io"

@@ -55,9 +55,9 @@ description = "Dodać natywną terminację TLS i mTLS z automatycznymi certyfika
 title = "HTTP 103 Early Hints"
 description = "Wysyłać pośrednie odpowiedzi `103 Early Hints` zanim PHP zakończy renderowanie, aby przeglądarki wcześniej pobierały kluczowe zasoby."
 
-[items.websockets_sse]
-title = "WebSockets i hub SSE zgodny z Mercure"
-description = "Zarządzać połączeniami WebSocket bezpośrednio w Ruście oraz dodać wbudowany hub pub/sub Server-Sent Events zgodny z Mercure do przesyłania zdarzeń na żywo."
+[items.websockets_broadcast]
+title = "WebSockets i wtyczka broadcast"
+description = "Zarządzać połączeniami WebSocket bezpośrednio w Ruście oraz dodać wtyczkę pub/sub broadcast do przesyłania zdarzeń w czasie rzeczywistym."
 
 [items.nonblocking_io]
 title = "Nieblokujące operacje I/O w PHP"

@@ -55,9 +55,9 @@ description = "提供原生 TLS 和 mTLS 终止及自动证书签发、基于 AL
 title = "HTTP 103 Early Hints"
 description = "在 PHP 完成页面渲染前发送 `103 Early Hints` 中间响应，让浏览器更早预加载关键静态资源。"
 
-[items.websockets_sse]
-title = "WebSockets 与兼容 Mercure 的 SSE 中心"
-description = "在 Rust 中直接管理 WebSocket 连接，并内置兼容 Mercure 的 Server-Sent Events 发布/订阅中心以实现实时推送。"
+[items.websockets_broadcast]
+title = "WebSockets 与 broadcast 插件"
+description = "在 Rust 中直接管理 WebSocket 连接，并新增用于实时事件推送的发布/订阅 broadcast 插件。"
 
 [items.nonblocking_io]
 title = "非阻塞 PHP I/O"
