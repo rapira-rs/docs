@@ -1,4 +1,5 @@
 {{- $docsPage := site.GetPage "/docs/intro" -}}
+{{- $roadmapPage := site.GetPage "/roadmap" -}}
 {{- $blogPage := site.GetPage "/blog" -}}
 {{- $dlPage := site.GetPage "/download" -}}
 {{- $stars := 0 -}}
@@ -12,6 +13,9 @@
       <nav class="primary-nav" aria-label="Primary">
         {{- with $docsPage }}
         <a class="nav-link{{ if eq $.Section "docs" }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_docs" }}</a>
+        {{- end }}
+        {{- with $roadmapPage }}
+        <a class="nav-link{{ if eq $.RelPermalink .RelPermalink }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_roadmap" }}</a>
         {{- end }}
         {{- with $blogPage }}
         <a class="nav-link{{ if eq $.Section "blog" }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_blog" }}</a>
@@ -101,6 +105,9 @@
   <nav class="mobile-nav-links" aria-label="Mobile">
     {{- with $docsPage }}
     <a class="mobile-nav-link{{ if eq $.Section "docs" }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_docs" }}</a>
+    {{- end }}
+    {{- with $roadmapPage }}
+    <a class="mobile-nav-link{{ if eq $.RelPermalink .RelPermalink }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_roadmap" }}</a>
     {{- end }}
     {{- with $blogPage }}
     <a class="mobile-nav-link{{ if eq $.Section "blog" }} is-active{{ end }}" href="{{ .RelPermalink }}">{{ i18n "nav_blog" }}</a>

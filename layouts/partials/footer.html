@@ -1,9 +1,13 @@
+{{- $roadmapPage := site.GetPage "/roadmap" -}}
 {{- $sponsorPage := site.GetPage "/sponsor" -}}
 {{- $rss := site.Home.OutputFormats.Get "RSS" -}}
 <footer class="site-footer">
   <div class="footer-inner">
     <span class="footer-copy">Rapira · {{ i18n "footer_license" }}</span>
     <div class="footer-links">
+      {{- with $roadmapPage }}
+      <a href="{{ .RelPermalink }}">{{ i18n "nav_roadmap" }}</a>
+      {{- end }}
       {{- with $sponsorPage }}
       <a href="{{ .RelPermalink }}">{{ i18n "footer_sponsor" }}</a>
       {{- end }}

@@ -1,4 +1,5 @@
 nav_docs = "Docs"
+nav_roadmap = "Roadmap"
 nav_blog = "Blog"
 nav_download = "Download"
 nav_benchmarks = "Benchmarks"
@@ -43,6 +44,7 @@ sidebar_installation = "Installation"
 sidebar_quickstart = "Quickstart"
 sidebar_build_from_source = "Build from source"
 sidebar_releases = "Releases"
+sidebar_roadmap = "Roadmap"
 
 sidebar_group_writing = "Writing your app"
 sidebar_execution_modes = "Execution modes"

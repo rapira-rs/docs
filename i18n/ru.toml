@@ -1,4 +1,5 @@
 nav_docs = "Документация"
+nav_roadmap = "Дорожная карта"
 nav_blog = "Блог"
 nav_download = "Скачать"
 nav_benchmarks = "Бенчмарки"
@@ -43,6 +44,7 @@ sidebar_installation = "Установка"
 sidebar_quickstart = "Быстрый старт"
 sidebar_build_from_source = "Сборка из исходников"
 sidebar_releases = "Релизы"
+sidebar_roadmap = "Дорожная карта"
 
 sidebar_group_writing = "Разработка приложения"
 sidebar_execution_modes = "Режимы выполнения"
